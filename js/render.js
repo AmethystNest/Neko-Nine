@@ -362,6 +362,143 @@ TH.roof={
   }
 };
 
+// ---------------------------------------------------------------------------
+// Extra stages (the night before everything): the alley and the roofs at sunset,
+// and the street by your apartment once night has come.
+// ---------------------------------------------------------------------------
+function duskSky(g,W,h,stops){
+  const sky=g.createLinearGradient(0,0,0,h);
+  stops.forEach(([k,c])=>sky.addColorStop(k,c));
+  g.fillStyle=sky; g.fillRect(0,0,W,h);
+}
+// low clouds lit from below by the sun that has just gone
+function duskClouds(g,W,seed,y0,y1,col){
+  const r=rng(seed);
+  for(let i=0;i<W/120;i++){
+    const x=r()*W, y=y0+r()*(y1-y0), w=90+r()*160, h=8+r()*10;
+    g.fillStyle=col; g.beginPath(); g.ellipse(x,y,w/2,h/2,0,0,TAU); g.fill();
+    g.fillStyle='rgba(255,190,140,.16)'; g.beginPath(); g.ellipse(x,y+h*0.3,w*0.42,h*0.25,0,0,TAU); g.fill();
+  }
+}
+TH.alleyEve={
+  edge:'#120c14', pit:'#030205', ceil:null, rain:true,
+  pitDetail(g,x0,x1,r){
+    // rainwater running in the bottom of the ditch, catching the last of the sky
+    rect(g,'rgba(120,90,110,.45)',x0,G+44,x1-x0,3);
+    for(let i=0;i<(x1-x0)/10;i++) rect(g,'rgba(255,190,150,.28)',x0+r()*(x1-x0-8),G+47+r()*10,3+r()*9,1);
+  },
+  door:TH.alley.door,
+  floor:floorPainter({body:'#3a3038',top:['#6a5560',4],seam:'rgba(0,0,0,.22)',step:120,rowH:46,
+    extra(g,x,y,w,h){ g.fillStyle='rgba(255,170,130,.12)'; for(const px of [160,700,1100]) if(px>x-60&&px<x+w+60){ g.beginPath(); g.ellipse(px,y+10,46,4,0,0,TAU); g.fill(); } }}),
+  bg(g,W){
+    // the strip of sky between the roofs, going from evening to night
+    duskSky(g,W,G,[[0,'#2a2140'],[0.18,'#7a3e5c'],[0.3,'#d0704a'],[0.4,'#f0a060'],[1,'#f0a060']]);
+    duskClouds(g,W,21,30,110,'rgba(90,45,70,.6)');
+    const r=rng(7);
+    // far buildings against the sunset, a few windows already lit
+    for(let x=0;x<W;x+=70){ const h=120+r()*120; rect(g,'#2a1f30',x,G-h-60,72,h+60); for(let wy=G-h-40;wy<G-60;wy+=26) for(let wx=x+10;wx<x+64;wx+=18) if(r()<.12) rect(g,'rgba(255,214,140,.55)',wx,wy,8,11); }
+    // the brick wall of the alley, warm in the last light
+    rect(g,'#5a3a34',0,150,W,G-150);
+    g.strokeStyle='rgba(0,0,0,.22)'; g.lineWidth=1.5;
+    for(let y=150,row=0;y<G;y+=16,row++){ g.beginPath(); g.moveTo(0,y); g.lineTo(W,y); g.stroke(); for(let x=(row%2)*20;x<W;x+=40){ g.beginPath(); g.moveTo(x,y); g.lineTo(x,y+16); g.stroke(); } }
+    const lit=g.createLinearGradient(0,150,0,G); lit.addColorStop(0,'rgba(255,150,100,.16)'); lit.addColorStop(1,'rgba(40,20,40,.25)');
+    g.fillStyle=lit; g.fillRect(0,150,W,G-150);
+    // eaves along the top of the wall, dripping
+    rect(g,'#2a2226',0,140,W,10); rect(g,'#4a3a3a',0,146,W,4);
+    for(let x=6;x<W;x+=22) rect(g,'rgba(190,200,230,.35)',x,150,1,4+((x*7)%9));
+    // a bicycle chained to the pipe, a stack of crates
+    rect(g,'#2a2d33',70,150,8,G-150);
+    g.strokeStyle='#1c1a20'; g.lineWidth=3; for(const cx of [110,160]){ g.beginPath(); g.arc(cx,G-18,16,0,TAU); g.stroke(); }
+    line(g,'#1c1a20',3,[110,G-18,132,G-40,160,G-18,140,G-18,132,G-40,126,G-48]);
+    // a shop sign not yet lit, and a lamppost just coming on
+    rect(g,'#2b2224',820,190,100,40); g.fillStyle='#8a5a5a'; g.font='bold 18px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('喫茶',870,211);
+    rect(g,'#1c1e24',470,190,6,G-190); rect(g,'#1c1e24',470,190,30,5);
+    g.fillStyle='rgba(255,226,160,.07)'; g.beginPath(); g.moveTo(492,198); g.lineTo(430,G); g.lineTo(570,G); g.fill();
+    circ(g,'#ffe6a8',496,198,4);
+  }
+};
+TH.roofEve={
+  edge:'#0c0810', pit:'#030205', ceil:null, rain:true,
+  pitDetail(g,x0,x1,r){
+    // the street far below: the lamps are coming on one by one
+    for(let x=x0+10+r()*20;x<x1-4;x+=46+r()*30){ glow(g,x,G+112,12,'rgba(255,190,110,A)',0.16); rect(g,'rgba(255,220,160,.55)',x-1,G+111,2,2); }
+  },
+  door:{frame:'#3b3236',panel:'#6a5a58',line:'rgba(0,0,0,.35)',knob:'#d8c48a'},
+  // clay roof tiles, rows stepping down the slope of each roof
+  floor:floorPainter({body:'#5a3a32',top:['#a8664a',6],seam:null,step:100,
+    extra(g,x,y,w,h){
+      for(let ry=y+8,row=0;ry<y+60;ry+=10,row++){
+        rect(g,row%2?'#6a4236':'#734a3c',x,ry,w,10);
+        g.fillStyle='rgba(0,0,0,.22)'; for(let tx=Math.floor(x/18)*18+(row%2)*9;tx<x+w;tx+=18) g.fillRect(tx,ry,2,10);
+        rect(g,'rgba(255,200,150,.14)',x,ry,w,2);
+      }
+      rect(g,'#3a2a2a',x,y+60,w,h-60);
+      const r=rng(Math.floor(x)+5);
+      for(let wy=y+76;wy<y+h;wy+=40) for(let wx=Math.floor(x/34)*34+10;wx<x+w-8;wx+=34){ g.fillStyle=r()<0.22?'rgba(255,214,140,.5)':'rgba(20,14,24,.55)'; g.fillRect(wx,wy,14,18); }
+    }}),
+  bg(g,W){
+    duskSky(g,W,WH,[[0,'#2a2348'],[0.35,'#5a3a66'],[0.6,'#c06a5a'],[0.75,'#f0a060'],[1,'#f6c27a']]);
+    // the sun has just set behind the far hills
+    glow(g,W*0.62,330,320,'rgba(255,170,100,A)',0.35);
+    duskClouds(g,W,33,60,190,'rgba(80,50,80,.5)');
+    const r=rng(5);
+    // the town spreading out below, lights coming on
+    for(let x=0;x<W;x+=26){ const h=16+r()*50; rect(g,'#2a2034',x,345-h,28,h+300); for(let wy=355-h;wy<345;wy+=9) for(let wx=x+4;wx<x+24;wx+=6) if(r()<.08) rect(g,'rgba(255,210,140,.7)',wx,wy,2,3); }
+    // a power line sagging across the sky, and the antenna the crow sits on
+    g.strokeStyle='rgba(30,20,30,.7)'; g.lineWidth=1.5; g.beginPath(); g.moveTo(0,150); g.quadraticCurveTo(W*0.25,200,W*0.5,160); g.quadraticCurveTo(W*0.75,205,W,150); g.stroke();
+    rect(g,'#241c26',756,310,4,90); line(g,'#241c26',2,[736,322,780,322]); line(g,'#241c26',2,[742,338,774,338]);
+    rect(g,'#2c2430',60,350,70,70); rect(g,'#221a26',56,344,78,8);
+  }
+};
+TH.street={
+  edge:'#06070c', pit:'#010103', ceil:null, rain:true,
+  pitDetail(g,x0,x1,r){
+    rect(g,'rgba(60,80,110,.4)',x0,G+40,x1-x0,2);
+    for(let i=0;i<(x1-x0)/12;i++) rect(g,'rgba(150,180,230,.22)',x0+r()*(x1-x0-8),G+43+r()*10,3+r()*8,1);
+  },
+  door:TH.alley.door,
+  floor:floorPainter({body:'#2a2c33',top:['#4c505a',4],seam:'rgba(0,0,0,.22)',step:60,rowH:30,
+    extra(g,x,y,w,h){ g.fillStyle='rgba(255,220,150,.10)'; for(const px of [720,1420]) if(px>x-70&&px<x+w+70){ g.beginPath(); g.ellipse(px,y+9,60,4,0,0,TAU); g.fill(); } }}),
+  bg(g,W){
+    duskSky(g,W,G,[[0,'#090c1a'],[1,'#1a1f33']]);
+    const r=rng(17);
+    for(let x=0;x<W;x+=64){ const h=110+r()*130; rect(g,'#121626',x,G-h-50,66,h+50); for(let wy=G-h-30;wy<G-50;wy+=24) for(let wx=x+9;wx<x+58;wx+=16) if(r()<.22) rect(g,'rgba(255,214,140,.32)',wx,wy,7,10); }
+    // a low wall along the street
+    rect(g,'#2e2f38',0,G-70,W,70); rect(g,'#3a3b46',0,G-74,W,6);
+    g.strokeStyle='rgba(0,0,0,.25)'; g.lineWidth=1; for(let x=0;x<W;x+=48){ g.beginPath(); g.moveTo(x,G-68); g.lineTo(x,G); g.stroke(); }
+    // a vending machine glowing halfway along
+    const vx=760; rect(g,'#c8ccd2',vx,G-130,56,130); rect(g,'#eef4ff',vx+6,G-122,44,56);
+    for(let i=0;i<3;i++) for(let j=0;j<3;j++) rect(g,['#d8583a','#3a8ad8','#e8c23a'][(i+j)%3],vx+9+j*14,G-118+i*17,9,12);
+    rect(g,'#2b2b2b',vx+10,G-46,36,10);
+    glow(g,vx+28,G-80,110,'rgba(220,235,255,A)',0.22);
+    // the building you live in: an entrance with a light over it, and the windows of the floor above.
+    // (Inside, a corridor leads to 201; here we only see it from the street.)
+    const ax=W-430;
+    rect(g,'#34343f',ax,G-300,340,300); rect(g,'#40404b',ax,G-304,340,8);
+    rect(g,'#2a2a34',ax,G-156,340,6);
+    for(let i=0;i<5;i++){
+      const wx=ax+22+i*64;
+      // ground floor windows, two lit
+      if(i!==0) rect(g,(i===2||i===4)?'rgba(255,214,140,.5)':'#1a1c26',wx,G-120,40,34);
+      // first floor windows: nobody home up there yet tonight
+      rect(g,i===3?'rgba(255,214,140,.45)':'#1a1c26',wx,G-250,40,34);
+      rect(g,'#2a2a34',wx-2,G-252,44,3); rect(g,'#2a2a34',wx-2,G-122,44,3);
+    }
+    // the entrance: glass doors, a small roof, a lamp
+    const ex=ax+20;
+    rect(g,'#24242e',ex-6,G-92,52,92);
+    g.fillStyle='rgba(255,226,170,.55)'; g.fillRect(ex,G-86,19,86); g.fillRect(ex+21,G-86,19,86);
+    rect(g,'#24242e',ex+19,G-86,2,86);
+    rect(g,'#2a2a34',ex-16,G-100,72,8);
+    glow(g,ex+20,G-60,80,'rgba(255,220,160,A)',0.18);
+    rect(g,'#3a3a44',ex-12,G-5,64,5);
+    // a streetlamp by the entrance, where someone has stopped
+    rect(g,'#1c1e24',W-60,150,6,G-150); rect(g,'#1c1e24',W-120,150,66,5);
+    g.fillStyle='rgba(255,226,160,.12)'; g.beginPath(); g.moveTo(W-110,158); g.lineTo(W-180,G); g.lineTo(W-30,G); g.fill();
+    circ(g,'#ffe6a8',W-112,158,5);
+  }
+};
+
 TH.station={
   edge:'#0d0f12', pit:'#030304', ceil:90,
   pitDetail(g,x0,x1){
@@ -426,6 +563,104 @@ TH.dark={
 // Entity drawing
 // ---------------------------------------------------------------------------
 const P=K;
+// --- art for the extra stages -------------------------------------------------
+// A cardboard box. wet (0..1) darkens it from the bottom up, as rain soaks in.
+function drawCardboard(g,x,y,w,h,wet,t,flat){
+  rect(g,'#b48a5a',x,y,w,h);
+  rect(g,'#c99c68',x,y,w,4);
+  if(!flat){ line(g,'#8a6440',1.5,[x+w*0.5,y,x+w*0.5,y+h*0.45]); rect(g,'rgba(220,200,160,.55)',x+w*0.5-5,y,10,h*0.4); }
+  else { rect(g,'rgba(220,200,160,.5)',x,y+1,w,4); }
+  const wg=g.createLinearGradient(0,y+h,0,y+h*(1-wet));
+  wg.addColorStop(0,'rgba(60,36,18,.75)'); wg.addColorStop(1,'rgba(60,36,18,0)');
+  g.fillStyle=wg; g.fillRect(x,y+h*(1-wet),w,h*wet);
+  g.strokeStyle='rgba(60,40,20,.6)'; g.lineWidth=1.5; g.strokeRect(x+0.5,y+0.5,w-1,h-1);
+  // a handwritten word on the side
+  if(!flat&&h>30){ g.fillStyle='rgba(60,40,24,.6)'; g.font='bold 9px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('みかん',x+w*0.5,y+h*0.68); }
+  for(let i=0;i<3;i++) rect(g,'rgba(200,220,255,.35)',x+((i*23+t*30)%w),y+2+((t*90+i*17)%(h-4)),1,3);
+}
+// The broken gutter. Between pours it drips, and it shudders just before it lets go.
+function drawPour(g,e,w){
+  const x=e.x, y=e.y, t=w.t, cx=x+e.w/2;
+  // the gutter along the eave, with its split end hanging down
+  rect(g,'#3a3f48',x-60,y-10,e.w+120,8); rect(g,'#525866',x-60,y-10,e.w+120,2);
+  g.save(); g.translate(cx,y-2); g.rotate(e.st==='wait'?Math.sin(t*70)*0.06:0.02);
+  rect(g,'#3a3f48',-e.w/2-4,0,e.w+8,6); g.restore();
+  if(e.h<=0.5){
+    const n=e.st==='wait'?6:2;
+    for(let i=0;i<n;i++){ const k=(t*1.6+i/n)%1; rect(g,'rgba(190,210,240,.65)',x+6+((i*13)%(e.w-12)),y+6+k*(G-y-10),2,6); }
+    if(e.st==='wait') for(let i=0;i<4;i++) rect(g,'rgba(210,225,250,.6)',x+4+i*(e.w-8)/3,y+6,2,4+Math.sin(t*40+i)*3);
+    return;
+  }
+  // a solid sheet of water: exactly the width and length that hurts
+  const bot=y+e.h;
+  const gr=g.createLinearGradient(0,y,0,bot); gr.addColorStop(0,'rgba(170,195,230,.85)'); gr.addColorStop(1,'rgba(120,150,200,.75)');
+  g.fillStyle=gr; g.fillRect(x,y,e.w,e.h);
+  for(let i=0;i<6;i++){ const xx=x+3+i*(e.w-6)/5, off=(t*700+i*53)%40; for(let yy=y+off-40;yy<bot;yy+=40) rect(g,'rgba(235,245,255,.55)',xx,Math.max(y,yy),1.5,16); }
+  rect(g,'rgba(255,255,255,.25)',x,y,3,e.h); rect(g,'rgba(255,255,255,.25)',x+e.w-3,y,3,e.h);
+  if(bot>=G-4){ for(let i=0;i<7;i++){ const a=(t*9+i*0.9)%1; circ(g,'rgba(220,235,255,'+(0.7*(1-a)).toFixed(2)+')',cx+(i-3)*10*a*1.6,G-4-Math.sin(a*Math.PI)*14,2); } }
+}
+// People hurrying home under umbrellas. The canopy is the top of what you can stand on.
+const UMB=['#2a3550','#4a4a52','rgba(200,215,230,.55)','#3a2a3a'];
+function drawUmbrellaCrowd(g,c,w){
+  c.people.forEach((p,i)=>{
+    const s=p.s; if(!s.on) return;
+    const x=s.x, y=s.y, W_=s.w, cx=x+W_/2, bob=Math.abs(Math.sin(w.t*5+p.bob))*1.5;
+    const fade=Math.max(0,Math.min(1,(s.x-c.endX)/40));
+    g.save(); g.globalAlpha=fade;
+    // the person underneath, a little narrower than the umbrella
+    const top=y+12;
+    circ(g,'#181922',cx,top+9+bob,7);
+    g.fillStyle='#181922'; g.beginPath(); g.moveTo(cx-9,top+17+bob); g.lineTo(cx+9,top+17+bob); g.lineTo(cx+11,top+(G-top)*0.66); g.lineTo(cx-11,top+(G-top)*0.66); g.fill();
+    const st=Math.sin(w.t*6+p.bob)*4;
+    rect(g,'#181922',cx-7+st,top+(G-top)*0.64,6,(G-top)*0.36); rect(g,'#181922',cx+1-st,top+(G-top)*0.64,6,(G-top)*0.36);
+    line(g,'#2a2a30',2,[cx,y+4,cx,top+22+bob]);
+    // the canopy
+    g.fillStyle=UMB[i%UMB.length];
+    g.beginPath(); g.moveTo(x-1,y+12); g.quadraticCurveTo(x+W_*0.1,y-1,cx,y-1); g.quadraticCurveTo(x+W_*0.9,y-1,x+W_+1,y+12);
+    for(let k=4;k>=0;k--) g.quadraticCurveTo(x+W_*(k+0.5)/5,y+9,x+W_*k/5-(k===0?1:0),y+12);
+    g.fill();
+    rect(g,'rgba(255,255,255,.12)',cx-6,y+1,12,2);
+    line(g,'#2a2a30',2,[cx,y-1,cx,y-5]);
+    // rain bouncing off it
+    for(let k=0;k<3;k++){ const a=(w.t*3+k*0.33+i*0.17)%1; circ(g,'rgba(210,225,255,'+(0.6*(1-a)).toFixed(2)+')',x+W_*(0.2+k*0.3)+(k-1)*a*10,y-2-Math.sin(a*Math.PI)*6,1.4); }
+    g.restore();
+  });
+}
+// The end of the first stage: an eave over a dry patch of ground and an open box to curl up in.
+function drawShelter(g,x,y,t){
+  rect(g,'#2a2226',x-60,y-112,120,8); rect(g,'#4a3a3a',x-60,y-106,120,3);
+  for(let dx=-56;dx<60;dx+=12) rect(g,'rgba(190,200,230,.45)',x+dx,y-103,1,3+((dx*7+300)%5));
+  g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(x-56,y-2,112,2);
+  glow(g,x,y-30,60,'rgba(255,190,140,A)',0.12+0.03*Math.sin(t*2));
+  // the box, lying on its side with its flaps open
+  rect(g,'#9a7448',x-26,y-30,52,30); rect(g,'#5a4026',x-22,y-26,44,24);
+  g.fillStyle='#b48a5a'; g.beginPath(); g.moveTo(x-26,y-30); g.lineTo(x-34,y-40); g.lineTo(x-6,y-36); g.lineTo(x-2,y-30); g.fill();
+  g.beginPath(); g.moveTo(x+26,y-30); g.lineTo(x+32,y-38); g.lineTo(x+8,y-36); g.lineTo(x+2,y-30); g.fill();
+  rect(g,'#6a4a2c',x-22,y-6,44,4);
+}
+// You, crouching in the rain with your umbrella. Once the kitten reaches you, it tilts over it.
+function drawOwner(g,x,y,t,k){
+  const bx=x+24;
+  glow(g,x,y-50,120,'rgba(255,214,150,A)',0.2+0.05*Math.sin(t*2));
+  // crouched: knees, coat, a bag on the ground
+  rect(g,'#2a2d3a',bx-2,y-34,22,34);
+  circ(g,'#2a2d3a',bx+8,y-6,9);
+  g.fillStyle='#3a3f52'; g.beginPath(); g.moveTo(bx-6,y-36); g.lineTo(bx+22,y-36); g.lineTo(bx+20,y-6); g.lineTo(bx-4,y-6); g.fill();
+  circ(g,'#e8cfb4',bx+8,y-46,9);
+  g.fillStyle='#2a2a30'; g.beginPath(); g.arc(bx+8,y-48,9.5,Math.PI,TAU); g.fill();
+  rect(g,'#2a2a30',bx-2,y-50,4,8);
+  rect(g,'#5a4a3a',bx+20,y-14,14,14);
+  // a hand held out toward the kitten
+  line(g,'#3a3f52',4,[bx-2,y-26,bx-12,y-18]); circ(g,'#e8cfb4',bx-13,y-17,3);
+  // the umbrella, swinging from over you to over the kitten
+  const a=-0.15-k*0.75, hx=bx+10, hy=y-40;
+  g.save(); g.translate(hx,hy); g.rotate(a);
+  line(g,'#2a2a30',2,[0,0,0,-46]);
+  g.fillStyle='#3a5a9a'; g.beginPath(); g.moveTo(-34,-40); g.quadraticCurveTo(-30,-66,0,-68); g.quadraticCurveTo(30,-66,34,-40);
+  for(let i=4;i>=0;i--) g.quadraticCurveTo(-34+68*(i+0.5)/5,-46,-34+68*i/5,-40);
+  g.fill(); rect(g,'rgba(255,255,255,.14)',-10,-64,20,3);
+  g.restore();
+}
 P.Block.prototype.draw=function(g,w,T){
   const s=this.solids[0];
   if(this.style==='vending'){
@@ -433,6 +668,7 @@ P.Block.prototype.draw=function(g,w,T){
     for(let i=0;i<3;i++) for(let j=0;j<2;j++) rect(g,['#d8583a','#3a8ad8','#e8c23a'][(i+j)%3],s.x+8+j*16,s.y+12+i*10,10,7);
     rect(g,'#2b2b2b',s.x+8,s.y+56,s.w-16,10); glow(g,s.x+s.w/2,s.y+25,40,'rgba(255,255,255,A)',0.15);
   }else if(this.style==='bench'){ rect(g,'#7a5a3a',s.x,s.y,s.w,6); rect(g,'#3a3a3a',s.x+6,s.y+6,4,s.h-6); rect(g,'#3a3a3a',s.x+s.w-10,s.y+6,4,s.h-6); }
+  else if(this.style==='box'){ drawCardboard(g,s.x,s.y,s.w,s.h,0.35,w.t); }
   else { rect(g,'#555',s.x,s.y,s.w,s.h); }
 };
 P.TrapFloor.prototype.draw=function(g,w,T){
@@ -477,6 +713,30 @@ P.DropFloor.prototype.draw=function(g,w,T){
     g.fillStyle=gg; g.fillRect(this.x,y,this.w,12);
     line(g,'rgba(255,255,255,.6)',1.5,[this.x+8,y+10,this.x+22,y+2]);
     rect(g,'rgba(255,220,150,.25)',this.x,y+12,this.w,40);
+    return;
+  }
+  if(this.style==='box'){
+    // a box someone threw out, wedged in the ditch, its top flush with the road: it gives under you
+    const k=this.st==='wait'?Math.min(1,this.tm/this.delay):this.st==='fall'?1:0;
+    const sag=k*5;
+    g.save(); if(this.st==='wait'){ g.translate(s.x+s.w/2,s.y); g.rotate(Math.sin(w.t*40)*0.012*k); g.translate(-(s.x+s.w/2),-s.y); }
+    drawCardboard(g,s.x,s.y+sag,s.w,this.thick,0.55+k*0.4,w.t,true);
+    g.restore();
+    return;
+  }
+  if(this.style==='tile'){
+    // a few loose tiles bridging the gap between two roofs
+    const shake=this.st==='wait'?Math.sin(w.t*60)*1.2:0;
+    const x=s.x+shake, y=s.y;
+    rect(g,'#3a2a2a',x,y+8,s.w,this.thick-6);
+    for(let tx=x,i=0;tx<x+s.w;tx+=18,i++){
+      const tw=Math.min(18,x+s.w-tx), dy=(i%2)*1.5+(this.st==='wait'?Math.sin(w.t*50+i)*1.2:0);
+      rect(g,i%3===1?'#9a5a42':'#a8664a',tx,y+dy,tw-1,8);
+      rect(g,'rgba(255,200,150,.2)',tx,y+dy,tw-1,2);
+      rect(g,'rgba(0,0,0,.25)',tx+tw-2,y+dy,1,8);
+    }
+    rect(g,'#734a3c',x,y+8,s.w,4);
+    if(this.st==='idle') line(g,'rgba(20,10,10,.6)',1,[x+30,y+1,x+40,y+7]);
     return;
   }
   if(this.style==='ledge'){
@@ -562,6 +822,7 @@ P.FallBlock.prototype.drawBody=function(g,x,y,W_,h){
   }else{ rect(g,'#777',x,y,W_,h); }
 };
 P.Spikes.prototype.draw=function(g,w,T){
+  if(this.style==='pour'){ drawPour(g,this,w); return; }
   if(this.h<=0.5) return;
   if(this.style==='jet'){
     // dirty water bursting up from the drain
@@ -1069,6 +1330,7 @@ P.Umbrella.prototype.draw=function(g,w,T){
   glow(g,this.x,this.y-24,26,'rgba(160,200,255,A)',0.25+0.1*Math.sin(w.t*3));
 };
 P.Crowd.prototype.draw=function(g,w,T){
+  if(this.umbrella){ drawUmbrellaCrowd(g,this,w); return; }
   for(const p of this.people){
     const s=p.s; if(!s.on) continue;
     const x=s.x, y=s.y, bob=Math.abs(Math.sin(w.t*5+p.bob))*2;
@@ -1272,13 +1534,19 @@ const R={
 
     this.dynBack(g,w,T);
     // doors sit in the background: arrows, bells and falling things pass in front of them
-    if(w.goal) drawDoor(g,w.goal.x,w.goal.y||G,T.door,w.t,{glow:w.def.final||T.dark,leak:w.def.final});
+    if(w.goal){
+      const gs=w.def.goalStyle;
+      if(gs==='shelter') drawShelter(g,w.goal.x,w.goal.y||G,w.t);
+      else if(gs==='owner') drawOwner(g,w.goal.x,w.goal.y||G,w.t,w.cleared?Math.min(1,(w.clearT||0)/0.6):0,false);
+      else drawDoor(g,w.goal.x,w.goal.y||G,T.door,w.t,{glow:w.def.final||T.dark,leak:w.def.final});
+    }
     for(const e of w.ents) if(e.kind==='fakedoor') e.draw(g,w,T);
     for(const e of w.ents) if(e.draw && !e.front && e.kind!=='fakedoor') e.draw(g,w,T);
     if(ui.cp) drawCheckpoint(g,ui.cp,w.t,this.whiteOf(this.imgs.sit));
     if(ui.known && ui.known.size){ for(const e of w.ents){ if(!ui.known.has(e.idx)||!e.hintRect) continue; const r=e.hintRect(w); if(r) drawHint(g,r,w.t); } }
     const homeT=(w.def.final&&w.cleared)?w.clearT:-1;
-    if(homeT>=0) this.drawHomeLight(g,w,homeT,dt);
+    // the warm screen glow still comes when the kitten reaches you, but no door opens there
+    if(homeT>=0 && w.def.goalStyle!=='owner') this.drawHomeLight(g,w,homeT,dt);
     this.drawGhosts(g,w,dt);
     this.drawCat(g,w,ui);
     for(const e of w.ents) if(e.draw && e.front) e.draw(g,w,T);

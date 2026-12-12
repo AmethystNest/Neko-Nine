@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const E=window.NEKO_ENGINE, R=window.NEKO_RENDER;
-const {PROLOGUE,PROLOGUE2,STAGES}=window.NEKO_STORY;
+const {PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE}=window.NEKO_STORY;
 const $=id=>document.getElementById(id);
 
 // Game over sends you back to the start of the stage you reached (9 lives restored).
@@ -56,11 +56,15 @@ const TRAP_QUOTES={
   'crowd':        ["満員電車は猫にはきつい","押さないでください　押されました"],
   'scan':         ["「動かないでください」って言われてた","じっとしてるの苦手なんだ"],
   'shadow':       ["自分の影に追いつかれた","立ち止まったら昨日に捕まる"],
-  'collapse':     ["足元から世界が崩れた","振り返ったら床がなかった"]
+  'collapse':     ["足元から世界が崩れた","振り返ったら床がなかった"],
+  // the extra stages
+  'spike:pour':   ["雨どい　仕事しすぎ","滝に打たれるにはまだ早い"],
+  'dropfloor:box':["段ボールは濡れると弱い","箱入り猫になりそこねた"],
+  'dropfloor:tile':["瓦も滑る","屋根の上は猫の領分のはずなのに"]
 };
 // Falling into any pit, trapdoor or moving floor runs this gag in order (once per playthrough).
 const FALL_GAG=["次回作　鳥で","まだ猫です","鳥の企画通った？","羽だけでも先に実装して","もう飛べる気がしてきた","飛べませんでした"];
-const FALL_KEYS=new Set(['trapdoor','pit','dropfloor','dropfloor:crumble','dropfloor:glass','dropfloor:ledge','fall']);
+const FALL_KEYS=new Set(['trapdoor','pit','dropfloor','dropfloor:crumble','dropfloor:glass','dropfloor:ledge','dropfloor:box','dropfloor:tile','fall']);
 // How often a trap line wins over the random pool.
 const TRAP_QUOTE_RATE=0.5;
 // How often the "lives left" line is used when there is one for this count.
@@ -141,7 +145,12 @@ function wantTheme(){
 // Memoized per stage+loop: a fresh object every call broke reference-equality checks
 // elsewhere (e.g. the dusk reveal surviving a death) for every lap-2 stage.
 const _stageDefCache={};
+// Lap 3 is the extra: the night before the first one, when Nine had no name yet.
+// It opens once the dawn (the second lap) has been walked.
+function lapStages(lap){ return lap===3?PREQUEL:STAGES; }
+function stageNo(i,lap){ return ((lap||S.loop)===3?'EXTRA ':'STAGE ')+(i+1); }
 function stageDef(i){
+  if(S.loop===3) return PREQUEL[i];
   const d=STAGES[i];
   if(!(S.loop===2&&d.loop2)) return d;
   return _stageDefCache[i]||(_stageDefCache[i]=Object.assign({},d,d.loop2));
@@ -163,7 +172,15 @@ const S={
   respawnAt:0, diedAt:0, clearAt:0, playTime:0, clock:0, paused:false, fallGag:0, loop:1
 };
 const input={left:false,right:false,jump:false,press:false};
-let imgs=null, ICON='';
+let imgs=null, ICON='', kittenImgs=null;
+// in the extra stages Nine is a kitten with nothing around its neck yet
+function useLook(lap){
+  if(!imgs) return;
+  const k=lap===3;
+  if(k&&!kittenImgs) kittenImgs=window.NEKO_SPRITES.build('stray');
+  const want=k?kittenImgs:imgs;
+  if(R.imgs!==want){ R.imgs=want; ICON=want.icon; }
+}
 
 // ---------------------------------------------------------------------------
 // HUD
@@ -243,12 +260,12 @@ function enterStage(i,withStory){
   const def=stageDef(i);
   // a retry keeps this stage's mercy (checkpoint, trap hints); a new stage starts fresh
   const go=()=>startStage(i,withStory==='retry'?false:!!withStory);
-  const card={no:'STAGE '+(i+1)+(S.loop===2?'　·　夜明け':''),name:def.name};
+  const card={no:stageNo(i)+(S.loop===2?'　·　夜明け':''),name:def.name};
   // after the ending, the same nights are told from your side
   const you=S.loop===2 && def.storyYou;
   const story=you?def.storyYou:def.story;
   // chain straight into the stage story so the screen never drops to the old stage in between
-  if(withStory==='prologue') showStory(S.loop===2?PROLOGUE2:PROLOGUE,null,()=>showStory(story,card,go,you),S.loop===2);
+  if(withStory==='prologue') showStory(S.loop===3?PREQUEL_PROLOGUE:S.loop===2?PROLOGUE2:PROLOGUE,null,()=>showStory(story,card,go,you),S.loop===2);
   else if(withStory) showStory(story,card,go,you);
   else showStory([],card,go);
 }
@@ -276,11 +293,12 @@ function syncMercyUI(){
 function startStage(i,fresh){
   if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; M.t0=S.playTime; M.gameOvers=0; M.wingMode=false; }
   S.stage=i;
+  useLook(S.loop);
   S.world=new E.World(stageDef(i),spawnOpts());
   rollFlap(S.world);
   R.ghosts=[]; R.parts=[];
   S.ui.snapCam=true; S.ui.deathQuote=''; input.press=false;
-  $('msg').textContent='STAGE '+(i+1);
+  $('msg').textContent=stageNo(i);
   updateLifeUI();
   setHud(true);
   syncMercyUI();
@@ -355,12 +373,12 @@ function recordClear(){
   if(old && !better.length) return;
   rec[key]=old?{d:Math.min(d,old.d),t:Math.min(t,old.t)}:{d,t};
   writeSave({rec});
-  if(better.length && !STAGES[S.stage].final) toast('記録更新 ・ '+better.join(' ・ '));
+  if(better.length && !stageDef(S.stage).final) toast('記録更新 ・ '+better.join(' ・ '));
 }
 function onClear(){
   recordClear();
   M.wingMode=false;
-  const last=!!STAGES[S.stage].final;
+  const last=!!stageDef(S.stage).final;
   // the last door opens onto light: give it time, and let the music and rain go quiet
   S.clearAt=S.clock+(last?3.2:1.7);
   if(last){ AU.stopMusic(2.4); AU.setRain(0); setHud(false); }
@@ -382,7 +400,7 @@ function showGameOver(){
   goTimers.forEach(clearTimeout); goTimers=[];
   quote.textContent='';
   icons.forEach(el=>{ el.src=ICON; el.classList.remove('vanish'); });
-  over.querySelector('.retryNote').textContent=RESTART_FROM_STAGE1?'STAGE 1 から':('STAGE '+(S.stage+1)+(M.cpReached?' の道しるべから':' から'));
+  over.querySelector('.retryNote').textContent=RESTART_FROM_STAGE1?stageNo(0)+' から':(stageNo(S.stage)+(M.cpReached?' の道しるべから':' から'));
   over.classList.remove('retryMoment');
   over.classList.add('show','lifeCount'); over.setAttribute('aria-hidden','false');
   $('retryBtn').disabled=false;
@@ -466,6 +484,22 @@ function endingLines(dawn,d,left){
     ['cat','おかえり']
   ];
 }
+const PREQUEL_END_CARD={no:'EXTRA　·　END',name:'そしてはじまりの夜へ'};
+function startPrequelEnd(){
+  S.mode='story';
+  setHud(false);
+  writeSave({preDone:true,stage:0,deaths:0,playTime:0,loop:2,seen3:PREQUEL.length});
+  AU.setRain(0.35);
+  AU.music('home');
+  AU.play('mew',0.6);
+  const parts=PREQUEL_EPILOGUE;
+  const next=k=>{
+    if(k>=parts.length){ toTitle(); return; }
+    const [who,lines]=parts[k], last=k===parts.length-1;
+    showStory(lines,last?PREQUEL_END_CARD:null,()=>next(k+1),who==='you');
+  };
+  next(0);
+}
 function startEnding(){
   const fromDoor=S.mode==='play';
   S.mode='ending';
@@ -526,8 +560,10 @@ document.addEventListener('pointerdown',()=>{ if(S.mode==='ending' && END.phase=
 // What's new: shown once on the title after the game was updated. A first-time
 // player (nothing saved yet) never sees it; the version is just noted.
 // ---------------------------------------------------------------------------
-const GAME_VERSION='1.2';
+const GAME_VERSION='1.3';
 const WHATS_NEW=[
+  '夜明けを見たあとに　前日譚「なまえのない夜」が遊べるようになりました',
+  'ナインにまだ名前がなかったころの　雨の夜の3ステージです',
   '罠やギミックの効果音を　それぞれに合った音にしました',
   '文章の句読点を減らしました',
   '効果音を録音された音に入れ替えました',
@@ -565,11 +601,13 @@ function toTitle(){
   const sv=loadSave();
   const has=sv.stage>0;
   $('btnStart').hidden=has; $('btnContinue').hidden=!has; $('btnNew').hidden=!has;
-  $('btnContinue').innerHTML='つづきから<small>STAGE '+((sv.stage||0)+1)+'</small>';
+  $('btnContinue').innerHTML='つづきから<small>'+stageNo(sv.stage||0,sv.loop)+'</small>';
   t.classList.toggle('cleared',!!sv.cleared);
   $('btnSelect').hidden=!sv.cleared;
   $('btnArchive').hidden=!((sv.seen1||0)>0||clearsOf(sv)>0);
   $('lapTabs').hidden=clearsOf(sv)<1;
+  $('lapTab3').hidden=!dawnOf(sv);
+  useLook(1);
   window.NEKO_TITLE.cleared=!!sv.cleared;
   window.NEKO_TITLE.dawn=dawnOf(sv);
   window.NEKO_TITLE.clears=clearsOf(sv);
@@ -611,10 +649,10 @@ function titleTap(e,fromStage,picked,lap){
 }
 // After the first ending, a new game asks which night to walk: the first, or the dawn.
 function newGame(e){
-  if(clearsOf(loadSave())>=1){ e.stopPropagation(); AU.unlock(); sheet('lap',true); return; }
+  if(clearsOf(loadSave())>=1){ e.stopPropagation(); AU.unlock(); $('btnLap3').hidden=!dawnOf(loadSave()); sheet('lap',true); return; }
   writeSave({stage:0,deaths:0}); titleTap(e,0,false,1);
 }
-for(const n of [1,2]) $('btnLap'+n).addEventListener('click',e=>{ sheet('lap',false); writeSave({stage:0,deaths:0,loop:n}); titleTap(e,0,false,n); });
+for(const n of [1,2,3]) $('btnLap'+n).addEventListener('click',e=>{ sheet('lap',false); writeSave({stage:0,deaths:0,loop:n}); titleTap(e,0,false,n); });
 $('btnLapClose').addEventListener('click',()=>sheet('lap',false));
 // Stage select (unlocked after the ending): only stages you've actually reached that lap, spoiler-free otherwise.
 STAGES.forEach((d,i)=>{
@@ -623,12 +661,17 @@ STAGES.forEach((d,i)=>{
   b.addEventListener('click',e=>{ if(b.disabled) return; sheet('select',false); writeSave({stage:i,deaths:0,loop:selLap}); titleTap(e,i,true,selLap); });
   $('stageGrid').appendChild(b);
 });
-function seenOf(sv,lap){ return lap===2?Math.max(sv.seen2||0,dawnOf(sv)?10:0):Math.max(sv.seen1||0,clearsOf(sv)>=1?10:0); }
+function seenOf(sv,lap){
+  if(lap===3) return dawnOf(sv)?Math.max(sv.seen3||0,sv.preDone?PREQUEL.length:0):0;
+  return lap===2?Math.max(sv.seen2||0,dawnOf(sv)?10:0):Math.max(sv.seen1||0,clearsOf(sv)>=1?10:0);
+}
 function updateStageGrid(){
-  const sv=loadSave(), seen=seenOf(sv,selLap), recs=sv.rec||{};
+  const sv=loadSave(), seen=seenOf(sv,selLap), recs=sv.rec||{}, list=lapStages(selLap);
   document.querySelectorAll('#stageGrid button').forEach((b,i)=>{
+    b.hidden=i>=list.length; if(b.hidden) return;
+    b.querySelector('small').textContent=stageNo(i,selLap);
     const open=seen>=i+1, r=recs[selLap+'-'+(i+1)];
-    b.disabled=!open; b.querySelector('span').textContent=open?STAGES[i].name:'？？？';
+    b.disabled=!open; b.querySelector('span').textContent=open?list[i].name:'？？？';
     b.querySelector('.rec').textContent=open&&r?'最少ミス '+r.d+' ・ '+fmtTime(r.t):'';
   });
 }
@@ -636,7 +679,7 @@ function updateStageGrid(){
 let selLap=1;
 function setSelLap(n){ selLap=n; document.querySelectorAll('#lapTabs button').forEach(b=>b.classList.toggle('on',+b.dataset.lap===n)); updateStageGrid(); }
 document.querySelectorAll('#lapTabs button').forEach(b=>b.addEventListener('click',()=>setSelLap(+b.dataset.lap)));
-$('btnSelect').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); const sv=loadSave(); setSelLap(sv.loop||(clearsOf(sv)>=1?2:1)); sheet('select',true); });
+$('btnSelect').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); const sv=loadSave(); const l=sv.loop||(clearsOf(sv)>=1?2:1); setSelLap(l===3&&!dawnOf(sv)?2:l); sheet('select',true); });
 $('btnSelectClose').addEventListener('click',()=>sheet('select',false));
 $('btnStart').addEventListener('click',newGame);
 $('btnContinue').addEventListener('click',e=>titleTap(e,loadSave().stage||0));
@@ -658,6 +701,13 @@ function archiveEntries(){
     out.push({no:'PROLOGUE',name:'同じ夜をもう一度',open:true,lines:PROLOGUE2.map(t=>['you',t])});
     STAGES.forEach((d,i)=>out.push({no:'STAGE '+(i+1),name:d.name,open:seen2>=i+1,lines:(d.storyYou||[]).map(t=>['you',t]).concat(L2[i].memories?[['note','— 廊下の壁に浮かんだ声 —']].concat(mem(L2[i].memories)):[])}));
     out.push({no:'ENDING',name:'朝',open:dawn,lines:endingLines(true,null,3)});
+  }
+  if(dawn){
+    const seen3=seenOf(sv,3);
+    out.push({grp:'なまえのない夜'});
+    out.push({no:'PROLOGUE',name:'雨のにおい',open:seen3>=1,lines:PREQUEL_PROLOGUE.map(t=>['cat',t])});
+    PREQUEL.forEach((d,i)=>out.push({no:'EXTRA '+(i+1),name:d.name,open:seen3>=i+1,lines:d.story.map(t=>['cat',t])}));
+    out.push({no:'EPILOGUE',name:'名前',open:!!sv.preDone,lines:[].concat(...PREQUEL_EPILOGUE.map(([w,ls])=>ls.map(t=>[w,t])))});
   }
   if(dawn) out.push({grp:'窓辺'},{no:'FLOWER',name:'ブルースター',open:true,lines:[
     ['note','ブルースター　星のかたちをした淡い青の花'],['note','花言葉は「信じあう心」'],
@@ -918,7 +968,7 @@ function loop(now){
     if(S.respawnAt && S.clock>=S.respawnAt){ S.respawnAt=0; respawn(); }
     if(S.clearAt && S.clock>=S.clearAt){
       S.clearAt=0;
-      if(STAGES[S.stage].final) startEnding();
+      if(stageDef(S.stage).final){ if(S.loop===3) startPrequelEnd(); else startEnding(); }
       else enterStage(S.stage+1,true);
     }
   }
@@ -989,7 +1039,7 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   if(q.has('stage')||q.has('ending')) S.noSave=true;
   if(q.has('title')){ $('splash').classList.add('hide'); toTitle(); }
   if(q.has('loop')) S.loop=+q.get('loop')||1;
-  if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(STAGES.length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
+  if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(lapStages(S.loop).length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
   if(q.has('ending')){ $('splash').classList.add('hide'); $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; S.deaths=+q.get('ending')||37; S.lives=3; startEnding(); }
   window.__neko={S,input,R,END,startStage,startEnding};
   requestAnimationFrame(loop);

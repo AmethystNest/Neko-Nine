@@ -229,6 +229,7 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
 .sheet button.item small{display:block;margin-top:4px;font:600 11.5px/1.3 var(--serif);letter-spacing:.06em;color:#9f97c8}
 .lapTabs{display:flex;gap:8px;margin:-2px 0 2px}
 .lapTabs[hidden]{display:none}
+.lapTabs button[hidden],.stageGrid button[hidden],.sheet button.item[hidden]{display:none}
 .lapTabs button{flex:1;border:1px solid #34305e;background:none;color:#b5acd8;border-radius:999px;padding:6px 10px;font:700 13px/1 var(--serif);letter-spacing:.1em;cursor:pointer}
 .lapTabs button.on{background:#2a2650;color:#efe9ff;border-color:#6f66b8}
 .archiveBox{width:min(92vw,640px);max-height:calc(100dvh - 24px)}
@@ -351,7 +352,7 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
 </div></div>
 <div id="select" class="sheet" aria-hidden="true"><div class="box selectBox">
   <h2>Stages</h2>
-  <div class="lapTabs" id="lapTabs"><button type="button" data-lap="1">はじまりの夜</button><button type="button" data-lap="2">夜明け</button></div>
+  <div class="lapTabs" id="lapTabs"><button type="button" data-lap="1">はじまりの夜</button><button type="button" data-lap="2">夜明け</button><button type="button" data-lap="3" id="lapTab3" hidden>なまえのない夜</button></div>
   <div class="stageGrid" id="stageGrid"></div>
   <button class="item" id="btnSelectClose" type="button">とじる</button>
 </div></div>
@@ -359,6 +360,7 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
   <h2>Which night?</h2>
   <button class="item" id="btnLap1" type="button">はじまりの夜<small>1周目 ・ ナインが君を探す夜</small></button>
   <button class="item" id="btnLap2" type="button">夜明け<small>2周目 ・ 君の側から見た同じ夜</small></button>
+  <button class="item" id="btnLap3" type="button" hidden>なまえのない夜<small>前日譚 ・ 名前をもらう前の夜</small></button>
   <button class="item" id="btnLapClose" type="button">とじる</button>
 </div></div>
 <div id="archive" class="sheet" aria-hidden="true"><div class="box archiveBox">

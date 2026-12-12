@@ -28,4 +28,8 @@ jobs:
         run: node tests/loop.test.js
       - name: Wing rescue
         run: node tests/wingmode.test.js
+      - name: Extra stages (the night before)
+        run: node tests/prequel.test.js
+      - name: Extra stages at 144 Hz steps
+        run: DT=144 node tests/prequel.test.js
       # save.test.js needs a real browser (Playwright) and skips itself without one.
