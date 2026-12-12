@@ -60,7 +60,7 @@ const L={
     if(P.dead||w.cleared) return '';
     if(this.pitFalls&&pit&&P.x>pit.x-420&&P.x<pit.x) return '橋は逃げる　穴のすぐ手前か空中で乗り換えよう';
     if(P.lane||P.laneT>0.01) this.used=true;
-    if(!this.used) return IS_TOUCH()?'上下にスワイプで　奥と手前を行き来できる':'S か ↓ キーで　奥と手前を行き来できる';
+    if(!this.used) return IS_TOUCH()?'「奥へ」ボタンで　奥と手前を行き来できる':'S か ↓ キーで　奥と手前を行き来できる';
     if(w.goal&&w.goal.lane===1&&P.lane===0&&P.x>w.goal.x-90) return 'ドアは奥の壁ぎわ';
     return '';
   },
