@@ -36,4 +36,22 @@ jobs:
         run: node tests/lanes.test.js
       - name: Stage 1 in two lanes at 144 Hz steps
         run: DT=144 node tests/lanes.test.js
+      - name: Stage 2 in two lanes (preview)
+        run: node tests/lanes2.test.js && DT=144 node tests/lanes2.test.js
+      - name: Stage 3 in two lanes (preview)
+        run: node tests/lanes3.test.js && DT=144 node tests/lanes3.test.js
+      - name: Stage 4 in two lanes (preview)
+        run: node tests/lanes4.test.js && DT=144 node tests/lanes4.test.js
+      - name: Stage 5 in two lanes (preview)
+        run: node tests/lanes5.test.js && DT=144 node tests/lanes5.test.js
+      - name: Stage 6 in two lanes (preview)
+        run: node tests/lanes6.test.js && DT=144 node tests/lanes6.test.js
+      - name: Stage 7 in two lanes (preview)
+        run: node tests/lanes7.test.js && DT=144 node tests/lanes7.test.js
+      - name: Stage 8 in two lanes (preview)
+        run: node tests/lanes8.test.js && DT=144 node tests/lanes8.test.js
+      - name: Stage 9 in two lanes (preview)
+        run: node tests/lanes9.test.js && DT=144 node tests/lanes9.test.js
+      - name: Stage 10 in two lanes (preview)
+        run: node tests/lanes10.test.js && DT=144 node tests/lanes10.test.js
       # save.test.js needs a real browser (Playwright) and skips itself without one.

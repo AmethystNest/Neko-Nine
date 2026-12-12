@@ -501,5 +501,228 @@ const LANES1=Object.assign({},STAGES[0],{
   ]
 });
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1};
+// Stage 2 in two lanes: the alley is narrow. The pot falls into whichever lane you are walking in,
+// and the truck is as wide as the alley, so stepping aside does not help: get on its roof. The
+// roadworks plate lies in the front lane; the back lane is an open hole.
+const LANES2=Object.assign({},STAGES[1],{
+  lanes:true,
+  floors:[[0,350],[500,680],[880,1000]],
+  floorsBack:[[0,350],[500,680],[880,1000]],
+  checkpoint:{x:590},
+  goal:{x:905,lane:1},
+  ents:F=>[
+    F.Deco({type:'window',x:304,y:150,lane:1}),
+    F.FallBlock({x:292,w:24,h:24,y0:130,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:1,
+      when:(w,e)=>{ if(w.P.x<205) return false; e.lane=w.P.lane; return true; }}),
+    F.Truck({startX:1010,minX:470,speed:520,wide:true,roof:'#d4d7dc',when:w=>w.P.x>=640&&w.P.x<760}),
+    F.TrapFloor({x:680,w:200,dir:'mid',delay:0.05,speed:900,style:'plate',lane:0,armed:w=>!!w.flags.wallDone})
+  ]
+});
+
+// Stage 3 in two lanes: the presses stay in the front lane. The back lane looks like the way round
+// them, but it is a belt running back toward a gap: walk on it and it carries you in; hop along it
+// and it is a way past the presses and the falling floor. Both bolts fly down your lane.
+const LANES3=Object.assign({},STAGES[2],{
+  lanes:true,
+  floors:[[0,600],[740,1000]],
+  floorsBack:[[0,250],[330,1000]],
+  checkpoint:{x:560},
+  goal:{x:920,lane:0},
+  ents:F=>{
+    const A=F.Crusher({x:330,w:90,h:150,tx:285,delay:0.2,fallSpeed:920,hold:0.55,riseSpeed:430,lane:0});
+    const B=F.Crusher({x:420,w:90,h:150,delay:0.05,fallSpeed:1100,hold:0.7,riseSpeed:430,lane:0,
+      when:w=>w.P.x>=408 && A.st==='done'});
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    return [A,B,
+      F.Shot({from:'left',y:G-22,w:54,h:8,speed:720,delay:0.1,style:'bolt',lane:0,when:yours(w=>B.st==='hold'&&w.P.x<540)}),
+      F.DropFloor({x:600,w:140,delay:0.14,speed:520,lane:0}),
+      F.Shot({from:'right',y:G-22,w:54,h:8,speed:900,delay:0.0,style:'bolt',lane:0,when:yours(w=>w.P.x>=800)}),
+      F.Conveyor({x:330,w:270,v:-330,lane:1})
+    ];
+  }
+});
+
+// Stage 4 in two lanes: the first jet and the stone come up in the lane you are in. By the exit a
+// jet stands in each lane, too tall to jump, and they take turns: the one in your lane goes first.
+// Wait for yours to drop, or step across to the one that is down.
+const LANES4=Object.assign({},STAGES[3],{
+  lanes:true,
+  floors:[[0,432],[528,1000]],
+  floorsBack:[[0,432],[528,1000]],
+  checkpoint:{x:555},
+  goal:{x:905,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    // the two jets by the exit: from the first step past x 735, a 2 s rhythm; your lane's jet first
+    const PER=2.0;
+    const jet=k=>F.Spikes({x:779,w:92,maxH:200,riseSpeed:900,hold:0.5,fallSpeed:900,repeat:true,offT:0.02,style:'jet',se:'waterjet',lane:k,
+      when:w=>{ const f=w.flags;
+        if(f.jetT===undefined){ if(w.P.x<735||w.P.dead) return false; f.jetT=w.t; f.jetL=w.P.lane; }
+        const ph=(w.t-f.jetT)%PER, first=k===f.jetL;
+        return first?ph<0.1:(ph>=PER/2&&ph<PER/2+0.1); }});
+    return [
+      F.Spikes({x:292,w:96,maxH:42,delay:0.12,riseSpeed:300,hold:0.48,fallSpeed:220,style:'jet',se:'waterjet',lane:0,when:yours(w=>w.P.x>=280)}),
+      F.DropFloor({x:432,w:96,delay:0.5,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:0}),
+      F.FallBlock({x:649,w:82,h:86,y0:90-86,delay:0.16,speed:760,solid:true,style:'stone',shadow:true,lane:0,when:yours(w=>w.P.x>=565)}),
+      jet(0), jet(1)
+    ];
+  }
+});
+
+// Stage 5 in two lanes: the laser fence, the lift and the shutter fill both lanes. The two sliding
+// blocks are now walls too tall to jump: the first comes down your lane, the second down the other
+// one a moment later. Step across for the first, and back for the second.
+const LANES5=Object.assign({},STAGES[4],{
+  lanes:true,
+  floors:[[0,1000]],
+  floorsBack:[[0,1000]],
+  checkpoint:{x:505},
+  goal:{x:905,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    const go=w=>{ const f=w.flags; if(f.wallL===undefined){ if(w.P.x<500||w.P.dead) return false; f.wallL=w.P.lane; } return true; };
+    const wall=(first,delay)=>F.Shot({from:'right',y:G-115,w:74,h:230,speed:760,delay,style:'block',se:'slide',lane:0,
+      when:(w,e)=>{ if(!go(w)) return false; e.lane=first?w.flags.wallL:1-w.flags.wallL; return true; }});
+    return [
+      F.Laser({x:250,y0:90,y1:G,tx:150,warm:0.28,onT:0.72,offT:0.62,both:true}),
+      F.Lift({x:335,w:100,rise:272,speed:440,both:true}),
+      F.SpikeRow({x:335,w:100,y:90,h:38,dirn:'down',both:true}),
+      F.Arc({x:585,w:28,maxH:G-60,delay:0.22,riseSpeed:560,hold:0.3,lane:0,when:yours(w=>w.P.x>=470)}),
+      wall(true,0.35), wall(false,1.45),
+      F.Shutter({x:766,w:58,top:90,tx:735,delay:0.05,dropSpeed:1350,holdClosed:1.6,riseSpeed:520,gap:70,wide:true,roof:'#9aa3ab'})
+    ];
+  }
+});
+
+// Stage 6 in two lanes: the lightning strikes across both lanes. Each gust of wind now blows down
+// one lane, the one you are in when it starts: step out of it into the calm lane and jump there.
+// The crows still come down your lane, at the height of your jump and then low behind you.
+const LANES6=Object.assign({},STAGES[5],{
+  lanes:true,
+  floors:[[0,360,420],[470,530,400],[590,640,400],[800,1000,430]],
+  floorsBack:[[0,360,420],[470,530,400],[590,640,400],[800,1000,430]],
+  checkpoint:{x:612,y:400},
+  goal:{x:915,y:430,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    const wind=F.Wind({x0:600,x1:840,v:-175,onT:1.3,offT:1.7,phase:0,follow:true,lane:0});
+    return [
+      F.Lightning({lock:0.5,strike:1.0,predict:true,width:34,both:true,when:w=>w.P.x>=150&&w.P.x<360}),
+      F.DropFloor({x:530,w:60,y:400,thick:14,delay:0.04,gravity:1800,style:'glass',se:'glass',lane:0}),
+      wind,
+      F.Shot({from:'right',y:225,w:34,h:18,speed:1000,delay:0,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
+        when:yours(w=>w.P.ground&&w.P.x>=590&&w.P.x<=640&&!wind.blowing(w))}),
+      F.Shot({from:'left',x0:560,y:430-20,w:34,h:18,speed:760,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
+        when:yours(w=>w.P.ground&&w.P.x>=800)})
+    ];
+  }
+});
+
+// Stage 7 in two lanes: the trains cross both lanes. Two moving walkways run side by side, the
+// back one against you, too fast to walk up. When the front one turns round to throw you back,
+// the back one turns too and carries you on: step across.
+const LANES7=Object.assign({},STAGES[6],{
+  lanes:true,
+  floors:[[0,1000],[1120,1600]],
+  floorsBack:[[0,1000],[1120,1600]],
+  checkpoint:{x:900},
+  goal:{x:1520,lane:0},
+  ents:F=>{
+    const front=F.Conveyor({x:1120,w:300,v:140,rx:1290,rv:-430,lane:0});
+    const back=F.Conveyor({x:1120,w:300,v:-280,rv:330,lane:1,pair:front});
+    return [
+      F.Block({x:300,y:G-84,w:46,h:84,style:'vending',lane:0}),
+      F.Crossing({x0:600,x1:820,tx:530,trains:[{at:1.1,dur:0.75},{enter:2.0,delay:0.6,dur:0.75}],bells:[[0,2.0]],both:true}),
+      F.Bonk({x:990,y:G-180,w:80,h:36,style:'ad'}),
+      front, back,
+      F.Bonk({x:1288,y:G-176,w:110,h:34,style:'ad'})
+    ];
+  }
+});
+
+// Stage 8 in two lanes: the pendulums hang between the lanes and reach both; the ledge and the bell
+// span both lanes. There is a spring
+// in each lane: the front one still throws you into the spikes, the one in the back is gentler and
+// lifts you onto the ledge. The door at the bottom is in the back lane.
+const LANES8=Object.assign({},STAGES[7],{
+  lanes:true,
+  floors:[[0,760],[1040,1400]],
+  floorsBack:[[0,760],[1040,1400]],
+  checkpoint:{x:648},
+  goal:{x:1300,lane:1},
+  ents:F=>[
+    F.Pendulum({px:245,py:90,len:290,amp:0.72,period:2.2,phase:0,r:20,mid:true}),
+    F.Pendulum({px:480,py:90,len:290,amp:0.72,period:2.2,phase:1.1,r:20,mid:true}),
+    F.Spring({x:690,w:40,power:1150,lane:0}),
+    F.Spikes({x:630,w:160,y:90,maxH:34,dirn:'down',delay:0,riseSpeed:900,permanent:true,both:true,when:w=>w.P.vy<-900}),
+    F.DropFloor({x:790,w:135,y:250,thick:20,delay:0.02,speed:1100,style:'ledge',se:'trapdoor',both:true,
+      when:(w,e)=>w.P.ground&&w.P.ref===e.s&&w.P.x>=896}),
+    F.FakeDoor({x:905,y:250,lane:0}),
+    F.SpikeRow({x:760,w:280,y:G+120,h:26,both:true}),
+    F.Crusher({x:1240,w:84,h:78,delay:0.12,fallSpeed:1100,lockGoal:true,hold:0.7,riseSpeed:380,style:'bell',se:'bellslam',both:true,
+      when:w=>w.P.ground&&w.P.x>=1160&&w.P.y>=G-1}),
+    F.Spring({x:690,w:40,power:820,lane:1})
+  ]
+});
+
+// Stage 9 in two lanes: your shadow walks your steps, lane changes too. The pit in the middle is
+// wider now, with a plank swinging in each lane, out of step: ride the front one out, step across
+// to the back one as they pass, and ride that one to the far side. The rock falls in your lane;
+// the trapdoor under the lantern is only in the front lane.
+const LANES9=Object.assign({},STAGES[8],{
+  lanes:true, width:2780,
+  floors:[[0,420],[520,700],[800,1000],[1480,1900],[1980,2060],[2170,2780]],
+  floorsBack:[[0,420],[520,700],[800,1000],[1480,1900],[1980,2780]],
+  checkpoint:{x:1510},
+  goal:{x:2660,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    return [
+      F.Shadow({tx:170,delay:1.8}),
+      F.DropFloor({x:700,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:0}),
+      F.Mover({x:1010,y:G-14,w:110,h:16,ax:'x',range:100,period:2.4,style:'plank',lane:0}),
+      F.Mover({x:1240,y:G-14,w:110,h:16,ax:'x',range:-100,period:2.4,style:'plank',lane:1}),
+      F.FallBlock({x:1620,w:40,h:40,y0:-60,delay:0.08,gravity:2600,style:'rock',landSE:'blockfall',shadow:true,lane:0,when:yours(w=>w.P.x>=1480)}),
+      F.Light({x:2115,y:300,r:130,warm:true,lantern:true}),
+      F.TrapFloor({x:2060,w:110,dir:'mid',delay:0.03,speed:900,lane:0})
+    ];
+  }
+});
+
+// Stage 10 in two lanes: the way home, every lane gimmick of the journey once more. Each lane has
+// its own loose floorboards and its own gap that moves to where you land, but only the gap in the
+// lane you jump from moves: change lanes in the air, as on the first night, and land past it.
+// The lamps hang between the lanes; the pot falls in your lane; your shadow changes lanes where you
+// did; the door home is at the back.
+const LANES10=Object.assign({},STAGES[9],{
+  lanes:true,
+  floors:[[0,470],[1030,1480],[1580,1900],[2000,3150]],
+  floorsBack:[[0,470],[1030,1480],[1580,1900],[2000,3150]],
+  checkpoint:{x:1430},
+  goal:{x:3050,locked:false,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    const pit=k=>F.ShiftPit({x0:610,x1:1030,px:700,pw:120,minShift:40,maxShift:150,look:150,speed:800,lane:k});
+    return [
+      F.TrapFloor({x:470,w:140,dir:'lr',delay:0.03,speed:900,lane:0}),
+      pit(0),
+      F.Pendulum({px:1190,py:90,len:262,amp:0.4,period:1.8,phase:0,r:18,style:'lamp',mid:true}),
+      F.Pendulum({px:1300,py:90,len:262,amp:0.4,period:1.8,phase:0.9,r:18,style:'lamp',mid:true}),
+      F.Wind({x0:1440,x1:1575,v:-240,onT:1.3,offT:1.5,phase:0,both:true}),
+      F.Deco({type:'window',x:1702,y:150,lane:1}),
+      F.FallBlock({x:1690,w:24,h:24,y0:130,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:0,when:yours(w=>w.P.x>=1590)}),
+      F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:0}),
+      F.Shadow({tx:2150,delay:1.6}),
+      F.Light({x:3050,y:370,r:170,warm:true,doorGlow:true}),
+      F.TrapFloor({x:470,w:140,dir:'lr',delay:0.03,speed:900,lane:1}),
+      pit(1),
+      F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:1})
+    ];
+  }
+});
+
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10,LANES};
 })(typeof window!=='undefined'?window:globalThis);

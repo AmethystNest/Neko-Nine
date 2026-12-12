@@ -440,9 +440,13 @@ class ShiftPit extends Ent{
   }
   update(w,dt){
     const P=w.P;
-    if(!this.done && !P.dead && !P.ground && P.vx>0 &&
+    // two lanes: only the gap in the lane you jumped from moves (for that jump)
+    if(P.ground) this.skip=false;
+    let go=!this.done && !P.dead && !P.ground && P.vx>0 &&
        P.jumpX>=this.p0-this.look && P.jumpX<=this.p0+16 &&
-       P.x>=this.p0+(this.trigIn||10)){
+       P.x>=this.p0+(this.trigIn||10);
+    if(go && w.def.lanes && this.lane!==undefined){ if(this.skip) go=false; else if(this.lane!==P.lane){ this.skip=true; go=false; } }
+    if(go){
       const g=CFG.gravity, vy=P.vy, dy=G-P.y;
       const t=(-vy+Math.sqrt(Math.max(0,vy*vy+2*g*dy)))/g;
       const land=P.x+P.vx*t;
@@ -801,11 +805,16 @@ class Wind extends Ent{
     const was=this.active;
     this.active=ph<this.onT;
     this.level=this.active?Math.min(1,ph/0.15):Math.max(0,1-(ph-this.onT)/0.25);
-    if(this.active&&!was) w.emit('gust',{});
-    w.flags.wind=this.level*Math.sign(this.v);
+    if(this.active&&!was){ w.emit('gust',{}); if(this.follow&&w.def.lanes) this.lane=w.P.lane; }
+    // two lanes: a gust blows down one lane, and the rain only leans in it
+    const here=!w.def.lanes||this.lane===undefined||this.lane===w.P.lane;
+    w.flags.wind=here?this.level*Math.sign(this.v):0;
   }
+  // is the wind blowing where the cat is (its lane, in the two-lane stages)
+  blowing(w){ return this.active&&(!w.def.lanes||this.lane===undefined||this.lane===w.P.lane); }
   drift(w){
     const P=w.P;
+    if(w.def.lanes && this.lane!==undefined && this.lane!==P.lane) return 0;
     if(P.x<this.x0||P.x>this.x1) return 0;
     return this.v*this.level*(P.ground?0.35:1);
   }
@@ -815,13 +824,17 @@ class Wind extends Ent{
 class Conveyor extends Ent{
   init(){ this.kind='conveyor'; this.cur=this.v; this.off=0; this.alwaysUpdate=true; }
   update(w,dt){
-    if(this.rx!==undefined && !this.reversed && !w.P.dead && w.P.x>=this.rx && w.P.ground){ this.reversed=true; w.se('gearshift'); w.shake(2); }
+    const mine=!w.def.lanes||this.lane===undefined||this.lane===w.P.lane;
+    if(this.rx!==undefined && !this.reversed && !w.P.dead && w.P.x>=this.rx && w.P.ground && mine){ this.reversed=true; w.se('gearshift'); w.shake(2); }
+    // two walkways side by side: this one turns round with the other
+    if(this.pair && !this.reversed && this.pair.reversed) this.reversed=true;
     const tgt=this.reversed?this.rv:this.v;
     this.cur=approach(this.cur,tgt,900*dt);
     this.off+=this.cur*dt;
   }
   drift(w){
     const P=w.P;
+    if(w.def.lanes && this.lane!==undefined && this.lane!==P.lane) return 0;
     if(P.vy<0 || Math.abs(P.y-(this.y===undefined?G:this.y))>6) return 0;
     if(P.x+HW+3<=this.x||P.x-HW-3>=this.x+this.w) return 0;
     return this.cur;
@@ -1111,10 +1124,12 @@ class Shadow extends Ent{
     if(this.st==='idle'){ if(this.triggered(w)){ this.st='follow'; this.clock=0; w.se('shadow'); } else return; }
     this.clock+=dt;
     if(this.pos && !P.dead){ this.mt=(this.mt||0)+dt; if(Math.abs(this.pos[1]-P.x)<90 && this.mt>1.6){ this.mt=0; w.se('shadowmew'); } }
-    if(!P.dead) this.path.push([this.clock,P.x,P.y,P.facing,P.frame,P.ground]);
+    if(!P.dead) this.path.push([this.clock,P.x,P.y,P.facing,P.frame,P.ground,P.lane]);
     const t=this.clock-this.delay;
     while(this.path.length>1 && this.path[1][0]<=t) this.path.shift();
     this.pos=t>=0&&this.path.length?this.path[0]:null;
+    // two lanes: it changes lanes where you did
+    if(w.def.lanes&&this.pos) this.lane=this.pos[6]||0;
   }
   hazards(){
     if(!this.pos) return null;

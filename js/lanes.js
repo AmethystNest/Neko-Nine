@@ -1,9 +1,10 @@
-// nekoNine - stage 1 in two lanes (a prototype, preview build with ?lanes only).
-// The hallway gets a front lane and a back lane along the wall. The physics is the usual engine (a
-// solid with a lane only touches the cat in that lane); this file only draws it. Nine, the box, the
-// robot vacuum and the door are pixel sprites baked from Ink Studio models (tools/ink, js/ink-hall.js).
-// With three.js the lanes are real depth: each stretch of floor is a block, and the sprites stand at
-// their lane's depth. Without it (?2d, or no WebGL) the back lane is drawn a little higher.
+// nekoNine - the main stages in two lanes (preview build with ?lanes only).
+// Each place gets a front lane and a back lane along the wall. The physics is the usual engine (a
+// solid or a hazard with a lane only touches the cat in that lane); this file only draws it. Nine, the
+// box, the robot vacuum and the hallway door are pixel sprites (tools/ink, js/ink-hall.js); everything
+// else is drawn by the stage's own 2D code, moved to its lane.
+// With three.js the lanes are real depth: each stretch of floor is a block, and the things in a lane
+// stand at that lane's depth. Without it (?2d, or no WebGL) the back lane is drawn a little higher.
 (function(){
 'use strict';
 const E=window.NEKO_ENGINE, G=E.G, WH=E.WH, clamp=E.clamp;
@@ -16,9 +17,18 @@ const PADW=260, FOV=30, TAN=Math.tan(FOV*Math.PI/360);
 const Y2=[G-10,G-38], TOP2=G-50, MID2=G-24;
 const laneZ=t=>LZ[0]+(LZ[1]-LZ[0])*t;
 const dy2=t=>Y2[0]-G+(Y2[1]-Y2[0])*t;
+// solids that are something to stand on: they get a block of floor in the 3D view
+const PLATFORM={floor:1,lift:1,mover:1,lightfloor:1,banner:1};
+// things this file draws itself (sprites, or as plain floor)
+const OWN=e=>e.kind==='robo'||e.kind==='lanepit'||e.kind==='trapdoor'||(e.kind==='block'&&e.style==='box');
+
 function mkcv(w,h){ const c=document.createElement('canvas'); c.width=Math.max(1,Math.ceil(w)); c.height=Math.max(1,Math.ceil(h)); return c; }
 function hsh(i){ const x=Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); }
 const IS_TOUCH=()=>document.body.classList.contains('touch');
+// the hallway and the flat are wooden floors; every other place takes its colours from its own floor
+const WOOD=t=>t==='hall'||t==='home';
+function hex(c){ const m=/^#?([0-9a-f]{6})$/i.exec(c||''); if(!m) return [90,90,96]; const n=parseInt(m[1],16); return [n>>16&255,n>>8&255,n&255]; }
+function mixc(a,b,k){ const A=hex(a),B=hex(b); return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'; }
 
 const L={
   ready:false,
@@ -62,6 +72,7 @@ const L={
     if(P.lane||P.laneT>0.01) this.used=true;
     if(!this.used) return IS_TOUCH()?'「奥へ」ボタンで　奥と手前を行き来できる':'S か ↓ キーで　奥と手前を行き来できる';
     if(w.goal&&w.goal.lane===1&&P.lane===0&&P.x>w.goal.x-90) return 'ドアは奥の壁ぎわ';
+    if(w.goal&&w.goal.lane===0&&P.lane===1&&P.x>w.goal.x-90) return 'ドアは手前の道';
     return '';
   },
   drawHelp(R,w){
@@ -76,14 +87,26 @@ const L={
   },
   // the things in the lanes, for both views
   things(w){
-    const out={box:[],robo:null,pit:null,trap:null};
+    const out={box:[],robo:null,pit:null,trap:[],shift:[]};
     for(const e of w.ents){
       if(e.kind==='block'&&e.style==='box') out.box.push(e);
       else if(e.kind==='robo') out.robo=e;
       else if(e.kind==='lanepit') out.pit=e;
-      else if(e.kind==='trapdoor') out.trap=e;
+      else if(e.kind==='trapdoor') out.trap.push(e);
+      else if(e.kind==='pit') out.shift.push(e);
     }
     return out;
+  },
+  // which lane a thing is drawn in (between 0 and 1 while it moves; things in both lanes are in front)
+  laneOf(e){
+    if(e.kind==='robo') return e.laneT();
+    if(e.lane!==undefined) return e.lane;
+    return 0;
+  },
+  // the solids drawn as plain floor: the stage's floors, and the trapdoor's stretch until it opens
+  floorSolids(w,lane){
+    const pit=this.things(w).pit;
+    return w.S.filter(s=>s.kind==='floor'&&(s.lane||0)===lane&&s.on!==false&&s.w>0.5&&!(pit&&s.owner===pit)&&(!s.owner||s.owner.kind==='trapdoor'||s.owner.kind==='pit'));
   },
   camera(R,w,ui,dt){
     const v=R.view(w), P=w.P;
@@ -96,15 +119,22 @@ const L={
     R.xf={v,cam:R.cam,sx,sy};
     return R.xf;
   },
-  finish(R,ui,dt){
-    const out=R.g;
-    out.setTransform(R.dpr,0,0,R.dpr,0,0);
-    R.flashA=Math.max(0,R.flashA-dt*3.2);
-    if(R.flashA>0){ out.fillStyle=`rgba(220,230,255,${R.flashA*0.55})`; out.fillRect(0,0,R.W,R.H); }
-    const vg=out.createRadialGradient(R.W/2,R.H/2,R.H*0.35,R.W/2,R.H/2,R.H*0.95);
-    vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.35)');
-    out.fillStyle=vg; out.fillRect(0,0,R.W,R.H);
-    if(ui.lastLife){ const a=0.12+0.1*Math.sin(performance.now()/260); out.fillStyle=`rgba(160,0,20,${a})`; out.fillRect(0,0,R.W,6); out.fillRect(0,R.H-6,R.W,6); out.fillRect(0,0,6,R.H); out.fillRect(R.W-6,0,6,R.H); }
+  // the doors: the hallway's own sprite on the wall, or the place's door in its lane
+  drawGoal(R,g,w,T,homeT,dt){
+    if(!w.goal) return;
+    const gs=w.def.goalStyle, x=w.goal.x, y=w.goal.y||G;
+    if(gs==='shelter') R.drawShelter(g,x,y,w.t);
+    else if(gs==='owner') R.drawOwner(g,x,y,w.t,w.cleared?Math.min(1,(w.clearT||0)/0.6):0,false);
+    else R.drawDoor(g,x,y,T.door,w.t,{glow:w.def.final||T.dark,leak:w.def.final});
+    if(homeT>=0&&gs!=='owner') R.drawHomeLight(g,w,homeT,dt);
+  },
+  homeT(w){ return (w.def.final&&w.cleared)?w.clearT:-1; },
+  // the whole picture's effects (darkness, rain flashes, the vignette...), then the help line
+  finish(R,w,ui,dt,homeT,flat){
+    const {v,cam,sx,sy}=R.xf;
+    R.g.setTransform(R.dpr,0,0,R.dpr,0,0);
+    R.postFx(w,ui,dt,v,cam,sx,sy,homeT,flat?{dy:e=>dy2(this.laneOf(e)),catDy:dy2(w.P.laneT)}:null);
+    this.drawHelp(R,w);
   },
   // wooden floorboards seen from above, x0..x0+w, depth d (rows run along the hall)
   boards(g,x0,w,d,seed){
@@ -119,12 +149,69 @@ const L={
     }
   },
 
+  // the top of a floor in any other place: its own colours, seams running along the lane
+  tiles2(g,x0,w,d,T,back){
+    const o=(T.floor&&T.floor.o)||{body:'#555'}, top=o.top?o.top[0]:o.body;
+    g.fillStyle=mixc(top,o.body,back?0.55:0.3); g.fillRect(0,0,w,d);
+    const step=o.step||100;
+    g.fillStyle=o.seam||'rgba(0,0,0,.2)';
+    g.fillRect(0,Math.round(d/2),w,1);
+    for(let x=-((x0+(back?step/2:0))%step);x<w;x+=step) g.fillRect(x,0,1,d);
+    g.fillStyle='rgba(255,255,255,.07)'; g.fillRect(0,0,w,1);
+  },
+  top2(g,x0,w,d,T,theme,back){
+    if(WOOD(theme)) this.boards2(g,x0,w,d,back?3:7);
+    else this.tiles2(g,x0,w,d,T,back);
+  },
+  // the stage's own drawing of a thing, moved down by dy (the back lane is drawn higher)
+  drawEnt(g,e,w,T,dy){
+    // something as deep as the alley (in both lanes): its top runs back from the front lane to the back one
+    if(e.wide){
+      const top=dy2(1)-dy2(0);
+      g.save(); g.translate(0,dy);
+      for(const s of e.solids){ if(s.on===false) continue; g.fillStyle=e.roof||'#c4c8cf'; g.fillRect(s.x,s.y+top,s.w,-top); g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(s.x,s.y+top,s.w,2); }
+      g.restore();
+    }
+    // floors that move or fall: their top in the lane, as the floors around them
+    const lane=dy===dy2(1)?1:0;
+    for(const s of e.solids){
+      if(!PLATFORM[s.kind]||s.on===false||s.w<0.5||s.hidden) continue;
+      for(const l of e.both&&!lane?[1,0]:[lane]){
+        const d=l?MID2-TOP2:G-MID2;
+        g.save(); g.translate(s.x,(l?TOP2:MID2)+s.y-G); this.top2(g,s.x,s.w,d,T,w.def.theme,!!l); g.restore();
+      }
+    }
+    if(e.kind==='wind'&&e.lane!==undefined&&e.level>0.02) this.gust2(g,e,w,dy);
+    if(dy){ g.save(); g.translate(0,dy); e.draw(g,w,T); g.restore(); }
+    else e.draw(g,w,T);
+  },
+  // where the lightning will strike, seen in depth: the stage's faint glow is lost there, so a brighter column
+  aim3(g,e,w){
+    const locked=e.tm>=e.lock, a=locked?0.7+0.3*Math.sin(w.t*50):0.45, fy=e.floorY(w), x=e.target, hw=e.width/2;
+    const gr=g.createLinearGradient(0,0,0,fy); gr.addColorStop(0,'rgba(190,215,255,0)'); gr.addColorStop(1,`rgba(190,215,255,${0.42*a})`);
+    g.fillStyle=gr; g.fillRect(x-hw,0,hw*2,fy);
+    g.fillStyle=`rgba(225,238,255,${0.75*a})`; g.fillRect(x-1.5,fy-160,3,160);
+  },
+  // a gust in the two lanes: streaks of rain blown sideways along its lane, so you can see which lane it is in
+  gust2(g,e,w,dy){
+    const dir=Math.sign(e.v)||-1, span=e.x1-e.x0+160, sp=Math.abs(e.v)*4;
+    g.save(); g.translate(0,dy); g.lineCap='round';
+    for(let i=0;i<22;i++){
+      const r1=hsh(i*7.3+1), r2=hsh(i*3.1+5), len=26+r2*34;
+      const x=e.x0-80+((r1*span+dir*w.t*sp*(0.7+0.6*r2))%span+span)%span;
+      const y=G-150+r2*125+Math.sin(w.t*3+i)*3;
+      g.strokeStyle=`rgba(205,220,250,${(0.22+0.3*r1)*e.level})`; g.lineWidth=1.2+r1;
+      g.beginPath(); g.moveTo(x,y); g.lineTo(x-dir*len,y+2); g.stroke();
+    }
+    g.restore();
+  },
+
   // -------------------------------------------------------------------------------- the 2D view
   frame2d(R,w,ui,dt){
-    const g=R.g, T=R.TH[w.def.theme], P=w.P, th=this.things(w);
+    const g=R.g, theme=w.def.theme, T=R.TH[theme], P=w.P, th=this.things(w), hall=theme==='hall';
     const {v,cam,sx,sy}=this.camera(R,w,ui,dt);
     // the wall, drawn once
-    const key=w.W+'|'+R.W+'x'+R.H+'|'+R.dpr;
+    const key=w.def.name+'|'+w.W+'|'+R.W+'x'+R.H+'|'+R.dpr;
     if(this.wallKey!==key){
       this.wallKey=key;
       const s=v.scale*R.dpr, c=this.wall2||(this.wall2=mkcv(1,1));
@@ -143,39 +230,53 @@ const L={
     g.save(); g.translate(sx,v.oy+sy); g.scale(v.scale,v.scale); g.translate(-cam,0);
     g.beginPath(); g.rect(0,-200,w.W,WH+400); g.clip();
     g.imageSmoothingEnabled=false;
-    const pit=th.pit, pk=pit?pit.plank():null;
-    const floors=lane=>w.S.filter(s=>s.kind==='floor'&&s.lane===lane&&s.on!==false&&!(pit&&s.owner===pit));
+    if(R.dynBack) R.dynBack(g,w,T);
+    const pit=th.pit, pk=pit?pit.plank():null, homeT=this.homeT(w);
+    const ents=w.ents.filter(e=>e.draw&&!OWN(e)&&e.kind!=='fakedoor');
+    const inLane=(e,l)=>e.mid?l===1:(e.both&&l===1&&!e.solids.some(s=>PLATFORM[s.kind]))||(this.laneOf(e)>=0.5?1:0)===l;
     // the back half of the floor
-    for(const s of floors(1)){ g.save(); g.translate(s.x,TOP2); this.boards2(g,s.x,s.w,MID2-TOP2,3); g.restore(); }
+    for(const s of this.floorSolids(w,1)){ g.save(); g.translate(s.x,TOP2+s.y-G); this.top2(g,s.x,s.w,MID2-TOP2,T,theme,true); g.restore(); }
     const plank=()=>{ const sh=pk.shake?Math.sin(w.t*60)*2:0, y=TOP2+(MID2-TOP2)*(1-pk.laneT);
       g.save(); g.translate(pit.x+sh,y); g.fillStyle='#a07a52'; g.fillRect(0,0,pit.w,MID2-TOP2); g.fillStyle='rgba(60,40,24,.5)'; for(let x=40;x<pit.w;x+=80) g.fillRect(x,0,1,MID2-TOP2);
       g.fillStyle='#5a4028'; g.fillRect(0,MID2-TOP2,pit.w,4); g.restore(); };
     if(pk&&pk.laneT>=0.5) plank();
-    // the door, the box, and whatever stands in the back lane
-    if(w.goal) this.put(g,this.spr.door,w.goal.x,TOP2+2);
-    for(const e of th.box){ const s=e.solids[0]; this.put(g,this.spr.box,s.x+s.w/2,s.y+s.h+dy2(1)); }
+    // the door: the hallway's sits on the wall; elsewhere it stands in its lane
+    if(w.goal&&hall) this.put(g,this.spr.door,w.goal.x,TOP2+2);
+    for(const e of w.ents) if(e.kind==='fakedoor'){ g.save(); g.translate(0,dy2(this.laneOf(e))); e.draw(g,w,T); g.restore(); }
+    if(w.goal&&!hall&&(w.goal.lane||0)===1){ g.save(); g.translate(0,dy2(1)); this.drawGoal(R,g,w,T,homeT,dt); g.restore(); }
+    for(const e of th.box){ if((e.lane||0)!==1) continue; const s=e.solids[0]; this.put(g,this.spr.box,s.x+s.w/2,s.y+s.h+dy2(1)); }
+    // whatever stands in the back lane
+    for(const e of ents) if(inLane(e,1)&&!e.front&&!e.mid) this.drawEnt(g,e,w,T,dy2(1));
     const robo=th.robo, rt=robo?robo.laneT():0;
-    const drawRobo=()=>{ if(!robo||!robo.on&&robo.x===robo.x0&&false) return; this.put(g,(w.t%0.8)<0.4?this.spr.roboLit:this.spr.robo,robo.x,G+dy2(rt),robo.dir<0); };
+    const drawRobo=()=>{ if(robo) this.put(g,(w.t%0.8)<0.4?this.spr.roboLit:this.spr.robo,robo.x,G+dy2(rt),robo.dir<0); };
     const catLane=P.laneT;
     const drawCat=()=>{ g.save(); g.translate(0,dy2(catLane)); R.drawCat(g,w,ui); g.restore(); };
     if(robo&&rt>=0.5) drawRobo();
     if(catLane>=0.5) drawCat();
+    for(const e of ents) if(inLane(e,1)&&e.front&&!e.mid) this.drawEnt(g,e,w,T,dy2(1));
+    // things that hang between the lanes (and reach both), drawn once between them
+    for(const e of ents) if(e.mid) this.drawEnt(g,e,w,T,dy2(0.5));
     // the front half of the floor, and its edge going down
-    for(const s of floors(0)){
-      g.save(); g.translate(s.x,MID2); this.boards2(g,s.x,s.w,G-MID2,7); g.restore();
-      g.fillStyle='rgba(30,18,10,.45)'; g.fillRect(s.x,MID2,s.w,2);
-      T.floor(g,s.x,G,s.w,WH+60-G);
+    for(const s of this.floorSolids(w,0)){
+      const oy=s.y-G;
+      g.save(); g.translate(s.x,MID2+oy); this.top2(g,s.x,s.w,G-MID2,T,theme,false); g.restore();
+      g.fillStyle='rgba(30,18,10,.45)'; g.fillRect(s.x,MID2+oy,s.w,2);
+      T.floor(g,s.x,s.y,s.w,WH+60-s.y);
     }
     if(pk&&pk.laneT<0.5) plank();
+    if(w.goal&&!hall&&(w.goal.lane||0)===0){ g.save(); g.translate(0,dy2(0)); this.drawGoal(R,g,w,T,homeT,dt); g.restore(); }
+    for(const e of th.box){ if((e.lane||0)!==0) continue; const s=e.solids[0]; this.put(g,this.spr.box,s.x+s.w/2,s.y+s.h+dy2(0)); }
+    for(const e of ents) if(inLane(e,0)&&!e.front) this.drawEnt(g,e,w,T,dy2(0));
     if(robo&&rt<0.5) drawRobo();
     if(ui.cp) R.drawCheckpoint(g,{x:ui.cp.x,y:Y2[0],reached:ui.cp.reached},w.t,R.whiteOf(R.imgs.sit));
     this.hints(R,g,w,ui,th,true);
     if(catLane<0.5) drawCat();
+    for(const e of ents) if(inLane(e,0)&&e.front) this.drawEnt(g,e,w,T,dy2(0));
     g.save(); g.translate(0,dy2(catLane)); R.drawGhosts(g,w,dt); g.restore();
-    g.save(); g.translate(0,dy2(0)); R.drawParts(g,dt); g.restore();
+    g.save(); g.translate(0,dy2(0)); if(R.ambient) R.ambient(g,w,T); R.drawParts(g,dt); g.restore();
+    if(T.rain&&R.drawRain) R.drawRain(g,w,v,cam,dt);
     g.restore();
-    this.finish(R,ui,dt);
-    this.drawHelp(R,w);
+    this.finish(R,w,ui,dt,homeT,true);
     return true;
   },
   boards2(g,x0,w,d,seed){
@@ -224,18 +325,32 @@ const L={
   keep(x){ this.disp.push(x); return x; },
   mat(o){ return this.keep(new this.T3.MeshBasicMaterial(o)); },
   col(c){ return this.mat({color:new this.T3.Color(c)}); },
-  // a block of floor: boards on top, the hallway's floor painter on the front
-  block(x,w,lane,T,thin){
-    const T3=this.T3, h=thin||WH+420-G, d=ZF-ZM;
-    const top=mkcv(w,d), tg=top.getContext('2d'); this.boards(tg,x,w,d,lane*5+3);
+  // the top of a block of floor in the 3D view
+  topCanvas(x,w,d,lane,T,theme){
+    const top=mkcv(w,d), tg=top.getContext('2d');
+    if(WOOD(theme)) this.boards(tg,x,w,d,lane*5+3);
+    else{
+      const o=(T.floor&&T.floor.o)||{body:'#555'}, base=o.top?o.top[0]:o.body, step=o.step||100;
+      tg.fillStyle=mixc(base,o.body,lane?0.5:0.25); tg.fillRect(0,0,w,d);
+      tg.fillStyle=o.seam||'rgba(0,0,0,.2)';
+      for(let r=1;r<4;r++) tg.fillRect(0,Math.round(r*d/4),w,1);
+      for(let xx=-((x+lane*step/2)%step);xx<w;xx+=step) tg.fillRect(xx,0,1,d);
+      tg.fillStyle='rgba(255,255,255,.06)'; tg.fillRect(0,0,w,1);
+    }
     const sh=tg.createLinearGradient(0,0,0,22); sh.addColorStop(0,'rgba(0,0,0,'+(lane?0.4:0.18)+')'); sh.addColorStop(1,'rgba(0,0,0,0)'); tg.fillStyle=sh; tg.fillRect(0,0,w,22);
+    return top;
+  },
+  // a block of floor: its top, and the place's floor painter on the front
+  block(x,w,lane,T,thin,y,theme){
+    const T3=this.T3, top0=y===undefined?G:y, h=thin||WH+420-top0, d=ZF-ZM;
+    const top=this.topCanvas(x,w,d,lane,T,theme||'hall');
     const fr=mkcv(w,h), fg=fr.getContext('2d');
     if(thin){ fg.fillStyle='#6a4a30'; fg.fillRect(0,0,w,h); fg.fillStyle='rgba(255,230,190,.18)'; fg.fillRect(0,0,w,2); fg.fillStyle='rgba(0,0,0,.35)'; fg.fillRect(0,h-3,w,3); }
-    else { fg.translate(-x,-G); T.floor(fg,x,G,w,h); }
+    else { fg.translate(-x,-top0); T.floor(fg,x,top0,w,h); }
     if(lane){ fg.setTransform(1,0,0,1,0,0); fg.fillStyle='rgba(0,0,0,.25)'; fg.fillRect(0,0,w,h); }
     const side=this.endMat;
     const m=new T3.Mesh(this.keep(new T3.BoxGeometry(w,h,d)),[side,side,this.mat({map:this.tex(top)}),side,this.mat({map:this.tex(fr)}),this.darkMat]);
-    m.position.set(x+w/2,-(G+h/2),lane?(ZW+ZM)/2:(ZM+ZF)/2);
+    m.position.set(x+w/2,-(top0+h/2),lane?(ZW+ZM)/2:(ZM+ZF)/2);
     return m;
   },
   // a flat sprite standing at a depth: pixel art with a hard edge, so it can write depth
@@ -253,50 +368,87 @@ const L={
     if(key===this.key) return;
     this.dispose();
     this.key=key;
-    const T3=this.T3, R=this.R, T=R.TH[w.def.theme], W=w.W;
+    const T3=this.T3, R=this.R, theme=w.def.theme, T=R.TH[theme], W=w.W, hall=theme==='hall';
     const S=this.scene=new T3.Scene();
     this.r.setClearColor(new T3.Color('#050407'),1);
     this.unitPlane=this.keep(new T3.PlaneGeometry(1,1));
+    this.unitBox=this.keep(new T3.BoxGeometry(1,1,1));
     // the wall, with the ceiling above it
     {
       const ww=W+PADW*2, y0=-360, y1=G;
       const c=mkcv(ww,y1-y0), g=c.getContext('2d');
       g.translate(PADW,-y0);
-      g.fillStyle='#bfae8a'; g.fillRect(-PADW,y0,ww,-y0);
+      g.fillStyle=T.edge||'#bfae8a'; g.fillRect(-PADW,y0,ww,-y0);
+      if(hall){ g.fillStyle='#bfae8a'; g.fillRect(-PADW,y0,ww,-y0); }
       T.bg(g,W+PADW);
       g.save(); g.setTransform(-1,0,0,1,PADW,0); g.drawImage(c,PADW,0,PADW,y1-y0,0,0,PADW,y1-y0); g.restore();
       const m=new T3.Mesh(this.keep(new T3.PlaneGeometry(ww,y1-y0)),this.mat({map:this.tex(c)}));
       m.position.set(-PADW+ww/2,-(y0+y1)/2,ZW);
       S.add(m);
       // a dark floor far below, so a gap reads as deep
-      const pit=new T3.Mesh(this.unitPlane,this.col('#020103')); pit.rotation.x=-Math.PI/2; pit.scale.set(ww,ZF-ZW-2,1); pit.position.set(-PADW+ww/2,-(WH+60),(ZW+ZF)/2); S.add(pit);
+      const pit=new T3.Mesh(this.unitPlane,this.col(T.pit||'#020103')); pit.rotation.x=-Math.PI/2; pit.scale.set(ww,ZF-ZW-2,1); pit.position.set(-PADW+ww/2,-(WH+60),(ZW+ZF)/2); S.add(pit);
     }
-    const endC=mkcv(4,128), eg=endC.getContext('2d'); const gr=eg.createLinearGradient(0,0,0,128); gr.addColorStop(0,'#5a4a3a'); gr.addColorStop(0.3,'#241c16'); gr.addColorStop(1,'#050403'); eg.fillStyle=gr; eg.fillRect(0,0,4,128);
+    const endC=mkcv(4,128), eg=endC.getContext('2d'); const gr=eg.createLinearGradient(0,0,0,128); gr.addColorStop(0,hall?'#5a4a3a':'#3a3a42'); gr.addColorStop(0.3,hall?'#241c16':'#18181e'); gr.addColorStop(1,'#050403'); eg.fillStyle=gr; eg.fillRect(0,0,4,128);
     this.endMat=this.mat({map:this.tex(endC,false)}); this.darkMat=this.col('#070508');
     // the floors that never move
     for(const f of w.statics){
       if(f.kind!=='floor') continue;
       const x=f.x<=0?f.x-PADW:f.x, x1=f.x+f.w>=W?f.x+f.w+PADW:f.x+f.w;
-      S.add(this.block(x,x1-x,f.lane||0,T));
+      S.add(this.block(x,x1-x,f.lane||0,T,0,f.y,theme));
     }
-    // the floors that do: the trapdoor's stretch, the plank over the gap
+    // the floors that do: each trapdoor's stretch, the plank over the gap
     this.dyn=[];
     const th=this.things(w);
-    if(th.trap){
-      const e=th.trap, m=this.block(e.x,e.w,e.lane||0,T); S.add(m);
+    th.trap.forEach((e,i)=>{
+      const m=this.block(e.x,e.w,e.lane||0,T,0,e.y,theme); S.add(m);
       const z=m.position.z;
-      this.dyn.push((w,th)=>{ const e=th.trap; if(!e){ m.visible=false; return; } const s=e.s; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/e.w; m.position.set(s.x+s.w/2,m.position.y,z); });
-    }
+      this.dyn.push((w,th)=>{ const e=th.trap[i]; if(!e){ m.visible=false; return; } const s=e.s; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/e.w; m.position.set(s.x+s.w/2,m.position.y,z); });
+    });
+    // the floor either side of a gap that moves to where you land
+    th.shift.forEach((e,i)=>{
+      for(const k of ['L','R']){
+        const span=e.x1-e.x0, m=this.block(e.x0,span,e.lane||0,T,0,G,theme); S.add(m);
+        const z=m.position.z;
+        this.dyn.push((w,th)=>{ const p=th.shift[i]; if(!p){ m.visible=false; return; } const s=p[k]; m.visible=s.w>0.5; if(!m.visible) return; m.scale.x=s.w/span; m.position.set(s.x+s.w/2,m.position.y,z); });
+      }
+    });
     if(th.pit){
-      const e=th.pit, m=this.block(e.x,e.w,0,T,16);
+      const e=th.pit, m=this.block(e.x,e.w,0,T,16,undefined,theme);
       // the plank is lighter than the floor around it, so it reads as a loose board
       m.material[2]=this.mat({map:this.tex((()=>{ const c=mkcv(e.w,ZF-ZM), g=c.getContext('2d'); g.fillStyle='#a5805a'; g.fillRect(0,0,e.w,ZF-ZM); g.fillStyle='rgba(60,40,24,.45)'; for(let y=0;y<ZF-ZM;y+=ZF-ZM>>2) g.fillRect(0,y,e.w,1); for(let x=60;x<e.w;x+=100) g.fillRect(x,0,1,ZF-ZM); return c; })())});
       S.add(m);
       this.dyn.push((w,th)=>{ const e=th.pit; if(!e) return; const p=e.plank(), sh=p.shake?Math.sin(w.t*60)*2.5:0; m.position.set(e.x+e.w/2+sh,m.position.y,laneZ(p.laneT)); });
     }
+    // floors that move or fall (lifts, drop floors...): plain blocks that follow them, the thing's
+    // own drawing stands on the lane's front edge
+    {
+      const o=(T.floor&&T.floor.o)||{body:'#555'};
+      const topM=[0,1].map(l=>this.col(mixc(o.top?o.top[0]:o.body,o.body,l?0.5:0.25)));
+      const frontM=this.col(o.body||'#333');
+      this.movers=[];
+      this.wides=[];
+      this.wideMesh=c=>{ const top=this.col(c), side=this.col(mixc(c,'#000000',0.25)); const m=new T3.Mesh(this.unitBox,[side,side,top,this.darkMat,this.darkMat,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
+      this.moverMesh=lane=>{ const m=new T3.Mesh(this.unitBox,[this.endMat,this.endMat,topM[lane],this.endMat,frontM,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
+    }
+    // belts lie flat on their lane's floor: a strip whose grooves run the way it moves
+    for(const e of w.ents){
+      if(e.kind!=='conveyor') continue;
+      const lane=e.lane||0, d=lane?ZM-ZW:ZF-ZM, c=mkcv(64,32), g=c.getContext('2d');
+      const stream=e.style==='stream';
+      g.fillStyle=stream?'rgba(120,160,210,.45)':'#2d3136'; g.fillRect(0,0,64,32);
+      g.fillStyle=stream?'rgba(230,240,255,.6)':'#e8c040';
+      for(let y=6;y<32;y+=10){ g.beginPath(); g.moveTo(40,y-4); g.lineTo(28,y); g.lineTo(40,y+4); g.lineTo(44,y+4); g.lineTo(32,y); g.lineTo(44,y-4); g.fill(); }
+      if(!stream){ g.fillStyle='#8a9098'; g.fillRect(0,0,64,2); g.fillRect(0,30,64,2); }
+      const t=this.tex(c); t.wrapS=this.T3.RepeatWrapping; t.repeat.set(e.w/64,1);
+      const m=new T3.Mesh(this.unitPlane,this.mat({map:t,transparent:stream}));
+      m.rotation.x=-Math.PI/2; m.scale.set(e.w,d-6,1); m.position.set(e.x+e.w/2,-(e.y===undefined?G:e.y)+0.6,lane?(ZW+ZM)/2:(ZM+ZF)/2); S.add(m);
+      const i=w.ents.indexOf(e);
+      // the chevrons point left; mirrored while the belt runs right
+      this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const r=e.cur>0?-1:1; t.repeat.x=r*e.w/64; t.offset.x=-r*e.off/64; });
+    }
     // sprites at their depth
     this.sprites=[];
-    if(w.goal){ const m=this.bill(this.spr.door); this.at(m,w.goal.x,G,ZW+4); }
+    if(w.goal&&hall){ const m=this.bill(this.spr.door); this.at(m,w.goal.x,G,ZW+4); }
     for(const e of th.box){ const s=e.solids[0], m=this.bill(this.spr.box); this.at(m,s.x+s.w/2,s.y+s.h+2,laneZ(e.lane||0)); }
     if(th.robo){
       const e=th.robo, a=this.bill(this.spr.robo), b=this.bill(this.spr.roboLit);
@@ -310,6 +462,13 @@ const L={
     this.cc=mkcv(4,4); this.cg=this.cc.getContext('2d'); this.ctex=this.tex(this.cc);
     this.catM=new T3.Mesh(this.unitPlane,this.mat({map:this.ctex,transparent:true,depthWrite:false,alphaTest:0.01}));
     this.catM.renderOrder=12; S.add(this.catM);
+    // the stage's things, drawn by its own 2D code onto sheets: one in each lane (just behind the cat's
+    // line, so the cat walks in front of what stands in its lane) and one on each lane's front edge for
+    // the moving floors, so their drawing is the front of their block
+    this.sheets={};
+    const sheet=(name,z,order)=>{ const c=mkcv(4,4), s={c,g:c.getContext('2d'),z,used:false};
+      s.t=this.tex(c); s.m=new T3.Mesh(this.unitPlane,this.mat({map:s.t,transparent:true,depthWrite:false,alphaTest:0.01})); s.m.renderOrder=order; s.m.visible=false; S.add(s.m); this.sheets[name]=s; };
+    sheet('back',LZ[1]-6,9); sheet('front',LZ[0]-6,10); sheet('backEdge',ZM+0.8,11); sheet('frontEdge',ZF+0.8,13);
     // sparks, hints and the checkpoint lantern, on a sheet in the front lane
     this.fc=mkcv(4,4); this.fg=this.fc.getContext('2d'); this.ftex=this.tex(this.fc);
     this.fxM=new T3.Mesh(this.unitPlane,this.mat({map:this.ftex,transparent:true,depthWrite:false,alphaTest:0.004}));
@@ -323,13 +482,28 @@ const L={
     if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; return true; }
     return false;
   },
+  // start a sheet for this frame: the visible stretch of the stage, k canvas pixels per game pixel
+  sheetBegin(s,x0,y0,pw,ph,k){
+    if(this.canvasFor(s.c,null,null,Math.ceil(pw*k),Math.ceil(ph*k))){ s.t.dispose(); s.t=this.tex(s.c); s.m.material.map=s.t; s.m.material.needsUpdate=true; }
+    const g=s.g; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,s.c.width,s.c.height);
+    g.setTransform(k,0,0,k,-x0*k,-y0*k); g.imageSmoothingEnabled=false;
+    s.box=[x0,y0,pw,ph]; s.used=false;
+    return g;
+  },
+  sheetEnd(s){
+    s.m.visible=s.used;
+    if(!s.used) return;
+    const [x0,y0,pw,ph]=s.box;
+    s.t.needsUpdate=true;
+    s.m.scale.set(pw,ph,1); s.m.position.set(x0+pw/2,-(y0+ph/2),s.z);
+  },
   frame3d(R,w,ui,dt){
     if(this.failed) return false;
     try{ this.draw3d(R,w,ui,dt); return true; }
     catch(err){ console.warn('3D view stopped',err); this.failed=true; return false; }
   },
   draw3d(R,w,ui,dt){
-    const T3=this.T3, P=w.P;
+    const T3=this.T3, P=w.P, theme=w.def.theme, T=R.TH[theme], hall=theme==='hall';
     this.build(w);
     const {v,cam,sx,sy}=this.camera(R,w,ui,dt);
     const Wi=Math.max(2,Math.round(R.W)), Hi=Math.max(2,Math.round(R.H));
@@ -343,6 +517,37 @@ const L={
     // so the moving parts always follow the entities of the world being drawn now
     const th=this.things(w);
     for(const f of this.dyn) f(w,th);
+    // blocks under the floors that move
+    {
+      let n=0;
+      for(const e of w.ents){
+        if(OWN(e)) continue;
+        const lane=this.laneOf(e)>=0.5?1:0;
+        for(const s of e.solids){
+          if(!PLATFORM[s.kind]||s.on===false||s.w<0.5) continue;
+          const h=Math.min(s.h||12,WH+420-s.y);
+          let m=this.movers[n]; if(!m||m.lane!==lane){ if(m) m.visible=false; m=this.movers[n]=this.moverMesh(lane); m.lane=lane; }
+          m.visible=true;
+          if(e.both){ m.scale.set(s.w,Math.max(2,h),ZF-ZW-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),(ZW+ZF)/2); }
+          else { m.scale.set(s.w,Math.max(2,h),ZF-ZM-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),lane?(ZW+ZM)/2:(ZM+ZF)/2); }
+          n++;
+        }
+      }
+      for(let i=n;i<this.movers.length;i++) if(this.movers[i]) this.movers[i].visible=false;
+      // things as deep as the place (in both lanes), like the alley's truck: a box from the wall to the front
+      let k=0;
+      for(const e of w.ents){
+        if(!e.wide) continue;
+        for(const s of e.solids){
+          if(s.on===false||s.w<0.5) continue;
+          const h=Math.min(s.h||12,WH+420-s.y);
+          let m=this.wides[k]; if(!m) m=this.wides[k]=this.wideMesh(e.roof||'#c4c8cf');
+          m.visible=true; m.scale.set(s.w,h,ZF-ZW-8); m.position.set(s.x+s.w/2,-(s.y+h/2),(ZW+ZF)/2+2);
+          k++;
+        }
+      }
+      for(let i=k;i<this.wides.length;i++) this.wides[i].visible=false;
+    }
     // Nine
     {
       const k=2, bw=170, bh=260, x0=Math.round(P.x-bw/2), y0=Math.round(Math.min(P.y,WH+20)+50-bh);
@@ -357,22 +562,44 @@ const L={
     {
       let fy=null;
       if(P.ground) fy=P.y;
-      else for(const s of w.SP) if(s.kind==='floor'&&s.on!==false&&P.x>=s.x&&P.x<=s.x+s.w&&s.y>=P.y-2) fy=fy===null?s.y:Math.min(fy,s.y);
+      else for(const s of w.SP) if(PLATFORM[s.kind]&&s.on!==false&&P.x>=s.x&&P.x<=s.x+s.w&&s.y>=P.y-2) fy=fy===null?s.y:Math.min(fy,s.y);
       const show=!P.dead&&fy!==null&&fy-P.y<220;
       this.shadow.visible=show;
       if(show){ const a=1-clamp((fy-P.y)/220,0,1); this.shadow.scale.set(34*(0.6+0.4*a),22*(0.6+0.4*a),1); this.shadow.position.set(P.x,-fy+0.8,laneZ(P.laneT)); this.shadow.material.opacity=0.45*a; }
     }
-    // sparks, hints, the checkpoint
+    const x0=Math.floor(cam-160), y0=-120, pw=Math.ceil(v.viewW+320), ph=WH+40-y0;
+    // the stage's things, each on its lane's sheet
+    {
+      const k=clamp(Math.ceil(v.scale*2)/2,1,1.5), homeT=this.homeT(w), SH=this.sheets;
+      const gs={};
+      for(const n in SH) gs[n]=this.sheetBegin(SH[n],x0,y0,pw,ph,k);
+      const vis=e=>{ const r=e.x!==undefined?e.x:0; return r>x0-400&&r<x0+pw+400; };
+      if(R.dynBack){ R.dynBack(gs.back,w,T); }
+      if(w.goal&&!hall){ const n=(w.goal.lane||0)===1?'back':'front'; this.drawGoal(R,gs[n],w,T,homeT,dt); SH[n].used=true; }
+      for(const pass of [0,1]) for(const e of w.ents){
+        if(!e.draw||OWN(e)||!!e.front!==!!pass) continue;
+        if(e.x!==undefined&&!vis(e)&&e.kind!=='wind'&&e.kind!=='lightning'&&e.kind!=='dark'&&e.kind!=='shadow') continue;
+        const lane=this.laneOf(e)>=0.5?1:0, edge=e.wide||e.solids.some(s=>PLATFORM[s.kind]);
+        const n=e.mid?'backEdge':(lane?'back':'front')+(edge?'Edge':'');
+        if(e.both&&!edge&&!lane){ e.draw(gs.back,w,T); SH.back.used=true; }
+        if(e.kind==='wind'&&e.lane!==undefined&&e.level>0.02) this.gust2(gs[n],e,w,0);
+        if(e.kind==='lightning'&&e.st==='aim'&&e.target!==undefined){ for(const m of e.both?['back','front']:[n]){ this.aim3(gs[m],e,w); SH[m].used=true; } }
+        e.draw(gs[n],w,T); SH[n].used=true;
+      }
+      for(const n in SH) this.sheetEnd(SH[n]);
+    }
+    // sparks, hints, the checkpoint, the weather
     {
       const k=clamp(Math.ceil(v.scale*4)/4,1,2);
-      const x0=Math.floor(cam-160), y0=-120, pw=Math.ceil(v.viewW+320), ph=WH+40-y0;
       if(this.canvasFor(this.fc,null,null,Math.ceil(pw*k),Math.ceil(ph*k))){ this.ftex.dispose(); this.ftex=this.tex(this.fc); this.fxM.material.map=this.ftex; this.fxM.material.needsUpdate=true; }
       const g=this.fg; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,this.fc.width,this.fc.height);
       g.setTransform(k,0,0,k,-x0*k,-y0*k); g.imageSmoothingEnabled=false;
       if(ui.cp) R.drawCheckpoint(g,ui.cp,w.t,R.whiteOf(R.imgs.sit));
       this.hints(R,g,w,ui,null,false);
       R.drawGhosts(g,w,dt);
+      if(R.ambient) R.ambient(g,w,T);
       R.drawParts(g,dt);
+      if(T.rain&&R.drawRain) R.drawRain(g,w,v,cam,dt);
       this.ftex.needsUpdate=true;
       this.fxM.scale.set(pw,ph,1); this.fxM.position.set(x0+pw/2,-(y0+ph/2),LZ[0]+2);
     }
@@ -381,8 +608,7 @@ const L={
     out.setTransform(1,0,0,1,0,0); out.imageSmoothingEnabled=false;
     if(this.blit) this.blit(out,R.cv.width,R.cv.height);
     else out.drawImage(this.r.domElement,0,0,R.cv.width,R.cv.height);
-    this.finish(R,ui,dt);
-    this.drawHelp(R,w);
+    this.finish(R,w,ui,dt,this.homeT(w),false);
   }
 };
 window.NEKO_LANES=L;
