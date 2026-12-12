@@ -171,6 +171,13 @@ const L={
       for(const s of e.solids){ if(s.on===false) continue; g.fillStyle=e.roof||'#c4c8cf'; g.fillRect(s.x,s.y+top,s.w,-top); g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(s.x,s.y+top,s.w,2); }
       g.restore();
     }
+    // floors that move or fall: their top in the lane, as the floors around them
+    const lane=this.laneOf(e)>=0.5?1:0;
+    for(const s of e.solids){
+      if(!PLATFORM[s.kind]||s.on===false||s.w<0.5||s.hidden) continue;
+      const d=lane?MID2-TOP2:G-MID2;
+      g.save(); g.translate(s.x,(lane?TOP2:MID2)+s.y-G); this.top2(g,s.x,s.w,d,T,w.def.theme,!!lane); g.restore();
+    }
     if(dy){ g.save(); g.translate(0,dy); e.draw(g,w,T); g.restore(); }
     else e.draw(g,w,T);
   },
@@ -388,6 +395,22 @@ const L={
       this.wides=[];
       this.wideMesh=c=>{ const top=this.col(c), side=this.col(mixc(c,'#000000',0.25)); const m=new T3.Mesh(this.unitBox,[side,side,top,this.darkMat,this.darkMat,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
       this.moverMesh=lane=>{ const m=new T3.Mesh(this.unitBox,[this.endMat,this.endMat,topM[lane],this.endMat,frontM,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
+    }
+    // belts lie flat on their lane's floor: a strip whose grooves run the way it moves
+    for(const e of w.ents){
+      if(e.kind!=='conveyor') continue;
+      const lane=e.lane||0, d=lane?ZM-ZW:ZF-ZM, c=mkcv(64,32), g=c.getContext('2d');
+      const stream=e.style==='stream';
+      g.fillStyle=stream?'rgba(120,160,210,.45)':'#2d3136'; g.fillRect(0,0,64,32);
+      g.fillStyle=stream?'rgba(230,240,255,.6)':'#e8c040';
+      for(let y=6;y<32;y+=10){ g.beginPath(); g.moveTo(40,y-4); g.lineTo(28,y); g.lineTo(40,y+4); g.lineTo(44,y+4); g.lineTo(32,y); g.lineTo(44,y-4); g.fill(); }
+      if(!stream){ g.fillStyle='#8a9098'; g.fillRect(0,0,64,2); g.fillRect(0,30,64,2); }
+      const t=this.tex(c); t.wrapS=this.T3.RepeatWrapping; t.repeat.set(e.w/64,1);
+      const m=new T3.Mesh(this.unitPlane,this.mat({map:t,transparent:stream}));
+      m.rotation.x=-Math.PI/2; m.scale.set(e.w,d-6,1); m.position.set(e.x+e.w/2,-(e.y===undefined?G:e.y)+0.6,lane?(ZW+ZM)/2:(ZM+ZF)/2); S.add(m);
+      const i=w.ents.indexOf(e);
+      // the chevrons point left; mirrored while the belt runs right
+      this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const r=e.cur>0?-1:1; t.repeat.x=r*e.w/64; t.offset.x=-r*e.off/64; });
     }
     // sprites at their depth
     this.sprites=[];

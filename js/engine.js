@@ -822,6 +822,7 @@ class Conveyor extends Ent{
   }
   drift(w){
     const P=w.P;
+    if(w.def.lanes && this.lane!==undefined && this.lane!==P.lane) return 0;
     if(P.vy<0 || Math.abs(P.y-(this.y===undefined?G:this.y))>6) return 0;
     if(P.x+HW+3<=this.x||P.x-HW-3>=this.x+this.w) return 0;
     return this.cur;

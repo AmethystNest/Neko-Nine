@@ -519,8 +519,31 @@ const LANES2=Object.assign({},STAGES[1],{
   ]
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2];
+// Stage 3 in two lanes: the presses stay in the front lane. The back lane looks like the way round
+// them, but it is a belt running back toward a gap: walk on it and it carries you in; hop along it
+// and it is a way past the presses and the falling floor. Both bolts fly down your lane.
+const LANES3=Object.assign({},STAGES[2],{
+  lanes:true,
+  floors:[[0,600],[740,1000]],
+  floorsBack:[[0,250],[330,1000]],
+  checkpoint:{x:560},
+  goal:{x:920,lane:0},
+  ents:F=>{
+    const A=F.Crusher({x:330,w:90,h:150,tx:285,delay:0.2,fallSpeed:920,hold:0.55,riseSpeed:430,lane:0});
+    const B=F.Crusher({x:420,w:90,h:150,delay:0.05,fallSpeed:1100,hold:0.7,riseSpeed:430,lane:0,
+      when:w=>w.P.x>=408 && A.st==='done'});
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; return true; };
+    return [A,B,
+      F.Shot({from:'left',y:G-22,w:54,h:8,speed:720,delay:0.1,style:'bolt',lane:0,when:yours(w=>B.st==='hold'&&w.P.x<540)}),
+      F.DropFloor({x:600,w:140,delay:0.14,speed:520,lane:0}),
+      F.Shot({from:'right',y:G-22,w:54,h:8,speed:900,delay:0.0,style:'bolt',lane:0,when:yours(w=>w.P.x>=800)}),
+      F.Conveyor({x:330,w:270,v:-330,lane:1})
+    ];
+  }
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES};
 })(typeof window!=='undefined'?window:globalThis);

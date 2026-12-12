@@ -13,6 +13,7 @@ function run(def,script,opts={}){
     inp.left=!!c.l; inp.right=!!c.r; inp.jump=!!c.j;
     if(c.p&&st===0) inp.press=true;
     if(c.ln&&st===0) inp.lane=c.ln;
+    if(c.fn) c.fn(w,inp,st);
     w.step(dt,inp); w.events.length=0;
     st+=dt; T+=dt;
     if(w.P.dead) return {res:'dead',cause:w.P.cause,x:+w.P.x.toFixed(1),lane:w.P.lane,step:si};
