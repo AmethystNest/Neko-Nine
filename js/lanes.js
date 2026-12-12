@@ -13,6 +13,8 @@ const TAU=Math.PI*2;
 // 3D: the wall, the line between the lanes, the front edge; the two lanes' centres
 const ZW=-130, ZM=-45, ZF=40, LZ=[(ZM+ZF)/2,(ZW+ZM)/2];
 const PADW=260, FOV=30, TAN=Math.tan(FOV*Math.PI/360);
+// the camera: how much closer than the flat view, how far it looks down, at what height and depth
+const CAM={near:0.84,tilt:0.56,aim:80,z:-45};
 // 2D: where each lane's floor is drawn (the cat's feet), and the top of the floor
 const Y2=[G-10,G-38], TOP2=G-50, MID2=G-24;
 const laneZ=t=>LZ[0]+(LZ[1]-LZ[0])*t;
@@ -25,6 +27,17 @@ const LANE_SHADE={lit:1.2,floor:0.62,back:0.55,front:0.7};
 // things this file draws itself (sprites, or as plain floor)
 const OWN=e=>e.kind==='robo'||e.kind==='lanepit'||e.kind==='trapdoor'||(e.kind==='block'&&e.style==='box');
 
+// Another Side is a paper diorama: every sprite is a printed card with a white cut edge round it (not
+// under the feet, so it still stands where it did), and the sheets of paper have a little grain.
+const PAPER='#f3ecdc', CARD_EDGE='#a99c80';
+function stick(src){
+  const c=mkcv(src.width+2,src.height+1), g=c.getContext('2d');
+  for(const [dx,dy] of [[0,1],[2,1],[1,0],[0,0],[2,0]]) g.drawImage(src,dx,dy);
+  g.globalCompositeOperation='source-in'; g.fillStyle=PAPER; g.fillRect(0,0,c.width,c.height);
+  g.globalCompositeOperation='source-over'; g.drawImage(src,1,1);
+  return c;
+}
+function grainCv(){ const c=mkcv(96,96), g=c.getContext('2d'); for(let i=0;i<96*96;i+=3){ const r=hsh(i*1.7+3); g.fillStyle=r<0.5?'rgba(0,0,0,'+(0.05+r*0.06)+')':'rgba(255,248,230,'+(0.03+(r-0.5)*0.05)+')'; g.fillRect(i%96,(i/96)|0,1,1); } return c; }
 function mkcv(w,h){ const c=document.createElement('canvas'); c.width=Math.max(1,Math.ceil(w)); c.height=Math.max(1,Math.ceil(h)); return c; }
 function hsh(i){ const x=Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); }
 const IS_TOUCH=()=>document.body.classList.contains('touch');
@@ -91,12 +104,12 @@ const L={
       const im=new Image();
       im.onload=()=>{ try{
         this.sheet=im;
-        const c=n=>this.cut('cat_'+n);
+        const c=n=>stick(this.cut('cat_'+n));
         const f={idle:c('idle'),idleBlink:c('idleBlink'),walk:[c('walk0'),c('walk1'),c('walk2'),c('walk3')],
           jump:{rise:c('rise'),apex:c('apex'),fall:c('fall'),land:c('land')},sit:c('sit'),sitBlink:c('sitBlink')};
         f.icon=f.idle.toDataURL(); f.design='maru'; f.ink=true;
         this.cat=f;
-        this.spr={box:this.cut('box'),robo:this.cut('robo'),roboLit:this.cut('robo_lit'),door:this.cut('door')};
+        this.spr={box:stick(this.cut('box')),robo:stick(this.cut('robo')),roboLit:stick(this.cut('robo_lit')),door:stick(this.cut('door'))};
         this.ready=true; ok(this);
         this.loadKitten();
       }catch(e){ no(e); } };
@@ -114,7 +127,7 @@ const L={
     const KA=window.NEKO_INK_KITTEN; if(!KA||this.kitten) return;
     const im=new Image();
     im.onload=()=>{ try{
-      const c=n=>this.cut('cat_'+n,KA,im);
+      const c=n=>stick(this.cut('cat_'+n,KA,im));
       const f={idle:c('idle'),idleBlink:c('idleBlink'),walk:[c('walk0'),c('walk1'),c('walk2'),c('walk3')],
         jump:{rise:c('rise'),apex:c('apex'),fall:c('fall'),land:c('land')},sit:c('sit'),sitBlink:c('sitBlink')};
       f.icon=f.idle.toDataURL(); f.design='stray'; f.ink=true;
@@ -398,7 +411,7 @@ const L={
   // the top of a block of floor in the 3D view
   topCanvas(x,w,d,lane,T,theme){
     const top=mkcv(w,d), tg=top.getContext('2d');
-    if(WOOD(theme)) this.boards(tg,x,w,d,lane*5+3);
+    if(WOOD(theme)) this.boardsPaper(tg,x,w,d,lane*5+3);
     else{
       const o=(T.floor&&T.floor.o)||{body:'#555'}, base=o.top?o.top[0]:o.body, step=o.step||100;
       tg.fillStyle=mixc(base,o.body,lane?0.5:0.25); tg.fillRect(0,0,w,d);
@@ -411,15 +424,29 @@ const L={
     // the line where the two lanes meet: a groove along the front lane's back edge, lit on its near side
     if(!lane){ tg.fillStyle='rgba(0,0,0,.6)'; tg.fillRect(0,0,w,4); tg.fillStyle='rgba(255,255,255,.2)'; tg.fillRect(0,4,w,1); }
     else { tg.fillStyle='rgba(0,0,0,.3)'; tg.fillRect(0,d-2,w,2); }
+    // paper: grain, and the white edge where the printed sheet was cut, along the front
+    tg.fillStyle=tg.createPattern(this.grain,'repeat'); tg.fillRect(0,0,w,d);
+    if(!lane){ tg.fillStyle='rgba(243,236,220,.75)'; tg.fillRect(0,d-2,w,2); }
     return top;
   },
-  // a block of floor: its top, and the place's floor painter on the front
+  // the front of a block of floor: a sheet of cardboard, its printed top edge, the wave of the
+  // corrugation in the cut, and below that it goes dark, so a gap still reads as deep
+  kraft(g,x,w,h){
+    g.fillStyle='#ad885e'; g.fillRect(0,0,w,h);
+    g.fillStyle='#ece2cb'; g.fillRect(0,0,w,3);
+    g.fillStyle='#8a6844'; for(let xx=-((x%7)+7)%7;xx<w;xx+=7){ g.beginPath(); g.ellipse(xx,10,2.6,4.6,0,0,Math.PI*2); g.fill(); }
+    g.fillStyle='#c8a679'; g.fillRect(0,16,w,2);
+    g.fillStyle=g.createPattern(this.grain,'repeat'); g.fillRect(0,0,w,Math.min(h,140));
+    const gr=g.createLinearGradient(0,22,0,200); gr.addColorStop(0,'rgba(5,4,8,0)'); gr.addColorStop(0.35,'rgba(5,4,8,.55)'); gr.addColorStop(1,'rgba(5,4,8,1)');
+    g.fillStyle=gr; g.fillRect(0,22,w,h-22);
+  },
+  // a block of floor: its top, and a cardboard front
   block(x,w,lane,T,thin,y,theme){
     const T3=this.T3, top0=y===undefined?G:y, h=thin||WH+420-top0, d=ZF-ZM;
     const top=this.topCanvas(x,w,d,lane,T,theme||'hall');
     const fr=mkcv(w,h), fg=fr.getContext('2d');
     if(thin){ fg.fillStyle='#6a4a30'; fg.fillRect(0,0,w,h); fg.fillStyle='rgba(255,230,190,.18)'; fg.fillRect(0,0,w,2); fg.fillStyle='rgba(0,0,0,.35)'; fg.fillRect(0,h-3,w,3); }
-    else { fg.translate(-x,-top0); T.floor(fg,x,top0,w,h); }
+    else this.kraft(fg,x,w,h);
     if(lane){ fg.setTransform(1,0,0,1,0,0); fg.fillStyle='rgba(0,0,0,.25)'; fg.fillRect(0,0,w,h); }
     const side=this.endMat;
     const tm=this.mat({map:this.tex(top)}); if(this.laneTops) this.laneTops[lane?1:0].push(tm);
@@ -429,14 +456,85 @@ const L={
   },
   // a flat sprite standing at a depth: pixel art with a hard edge, so it can write depth
   bill(cv,o={}){
-    const T3=this.T3;
-    const m=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(cv),transparent:true,alphaTest:o.soft?0.01:0.5,depthWrite:!o.soft}));
+    const T3=this.T3, map=this.tex(cv);
+    const m=new T3.Mesh(this.unitPlane,this.mat({map,transparent:true,alphaTest:o.soft?0.01:0.5,depthWrite:!o.soft}));
     m.scale.set(cv.width*2,cv.height*2,1);
     m.renderOrder=o.order||8;
+    // the card's thickness: the same cut-out a little behind and above, in the colour of its edge
+    const e=new T3.Mesh(this.unitPlane,this.mat({map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5}));
+    e.position.set(0,1.6/(cv.height*2),-2.4/1); e.renderOrder=m.renderOrder-1; m.add(e);
+    // and its shadow on the floor
+    if(o.shadow!==false){ const sh=new T3.Mesh(this.unitPlane,this.blobMat); sh.rotation.x=-Math.PI/2; sh.renderOrder=6; this.scene.add(sh); m.userData.sh=sh; }
     this.scene.add(m);
     return m;
   },
-  at(m,x,y,z,flip){ const w=Math.abs(m.scale.x); m.scale.x=flip?-w:w; m.position.set(x,-(y-m.scale.y/2),z); },
+  at(m,x,y,z,flip){ const w=Math.abs(m.scale.x); m.scale.x=flip?-w:w; m.position.set(x,-(y-m.scale.y/2),z);
+    const sh=m.userData.sh; if(sh){ sh.visible=m.visible; sh.scale.set(w*1.15,Math.max(14,w*0.32),1); sh.position.set(x+w*0.14,-y+0.7,z-3); } },
+  // ---- the hallway as a paper diorama (Another Side): the wall is a sheet with a hole cut for the
+  // window and the night behind it; the lamp, the photo and the moon are cards on it
+  hallWall(g,W){
+    g.fillStyle='#d6c7a4'; g.fillRect(-PADW,0,W+PADW*2,G);
+    g.strokeStyle='rgba(150,128,92,.16)'; g.lineWidth=2;
+    for(let x=-PADW+12;x<W+PADW;x+=23){ g.beginPath(); g.moveTo(x+hsh(x)*2,0); g.lineTo(x+hsh(x+1)*2,G); g.stroke(); }
+    g.fillStyle='rgba(120,96,60,.07)';
+    g.beginPath(); g.ellipse(205,300,64,22,-.15,0,TAU); g.fill(); g.beginPath(); g.ellipse(820,280,80,26,.1,0,TAU); g.fill();
+    g.strokeStyle='rgba(72,62,49,.16)'; g.lineWidth=2; g.beginPath(); g.moveTo(145,168); g.lineTo(157,180); g.lineTo(150,195); g.lineTo(165,207); g.stroke();
+    // the night: darker up by the ceiling, the lamps' light on the paper
+    g.save(); g.globalCompositeOperation='multiply';
+    const n=g.createLinearGradient(0,0,0,G); n.addColorStop(0,'#55507a'); n.addColorStop(0.55,'#a59fbe'); n.addColorStop(1,'#d2cbe0'); g.fillStyle=n; g.fillRect(-PADW,0,W+PADW*2,G);
+    g.restore();
+    for(const lx of this.hallLamps(W)){ const gr=g.createRadialGradient(lx,215,8,lx,215,220); gr.addColorStop(0,'rgba(255,214,140,.42)'); gr.addColorStop(1,'rgba(255,214,140,0)'); g.save(); g.globalCompositeOperation='lighter'; g.fillStyle=gr; g.fillRect(lx-230,-60,460,G+60); g.restore(); }
+    // baseboard
+    g.fillStyle='#5c3d27'; g.fillRect(-PADW,G-16,W+PADW*2,16); g.fillStyle='#734d33'; g.fillRect(-PADW,G-16,W+PADW*2,3);
+    // the window: a hole, with its frame drawn round it
+    g.clearRect(634,162,100,92);
+    g.fillStyle='#3a2a1e'; g.fillRect(628,156,112,6); g.fillRect(628,254,112,6); g.fillRect(628,156,6,104); g.fillRect(734,156,6,104);
+    g.fillRect(682,162,4,92); g.fillRect(634,206,100,4);
+  },
+  hallLamps(W){ const out=[]; for(let x=455;x<W+PADW;x+=640) out.push(x); return out; },
+  // a card on the wall: drawn at twice the size, with its cut edge, its thickness and its shadow on the wall
+  wallCard(draw,w,h,x,y,z,o={}){
+    const T3=this.T3, S=this.scene, k=2, src=mkcv(w*k,h*k), sg=src.getContext('2d'); sg.scale(k,k); draw(sg);
+    const c=mkcv(w*k+4,h*k+4), g=c.getContext('2d');
+    for(const [dx,dy] of [[0,0],[2,0],[4,0],[0,2],[4,2],[0,4],[2,4],[4,4]]) g.drawImage(src,dx,dy);
+    g.globalCompositeOperation='source-in'; g.fillStyle=o.edge||PAPER; g.fillRect(0,0,c.width,c.height); g.globalCompositeOperation='source-over'; g.drawImage(src,2,2);
+    const map=this.tex(c,false), cw=c.width/k, ch=c.height/k;
+    const m=new T3.Mesh(this.unitPlane,this.mat({map,transparent:true,alphaTest:0.5})); m.scale.set(cw,ch,1); m.position.set(x+cw/2,-(y+ch/2),z); m.renderOrder=3; S.add(m);
+    const e=new T3.Mesh(this.unitPlane,this.mat({map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5})); e.scale.copy(m.scale); e.position.set(m.position.x,m.position.y+1.2,z-1.8); e.renderOrder=2; S.add(e);
+    if(o.shadow!==false){
+      const b=6, sc=mkcv(c.width+b*4,c.height+b*4), shg=sc.getContext('2d'), sil=mkcv(c.width,c.height), sl=sil.getContext('2d');
+      sl.drawImage(c,0,0); sl.globalCompositeOperation='source-in'; sl.fillStyle='#0c0818'; sl.fillRect(0,0,c.width,c.height);
+      shg.globalAlpha=0.05; for(let i=-b;i<=b;i+=2) for(let j=-b;j<=b;j+=2) shg.drawImage(sil,b*2+i,b*2+j);
+      const sm=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sc,false),transparent:true,depthWrite:false})); sm.scale.set(sc.width/k,sc.height/k,1);
+      sm.position.set(m.position.x+(o.dx===undefined?5:o.dx),m.position.y-6,ZW+0.6); sm.renderOrder=1; S.add(sm);
+    }
+    return m;
+  },
+  hallCards(W){
+    const S=this.scene, T3=this.T3, ZB=ZW-34;
+    // the night behind the window, and the moon a little in front of it
+    const sky=mkcv(240,200), kg=sky.getContext('2d'), gr=kg.createLinearGradient(0,0,0,200); gr.addColorStop(0,'#141634'); gr.addColorStop(1,'#33305e'); kg.fillStyle=gr; kg.fillRect(0,0,240,200);
+    for(let i=0;i<70;i++){ kg.fillStyle='rgba(255,248,220,'+(0.35+hsh(i)*0.6)+')'; kg.fillRect(hsh(i*3.1)*240|0,hsh(i*7.7)*200|0,hsh(i*5.3)<0.2?2:1,hsh(i*5.3)<0.2?2:1); }
+    kg.fillStyle=kg.createPattern(this.grain,'repeat'); kg.fillRect(0,0,240,200);
+    const sm=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sky,false)})); sm.scale.set(240,200,1); sm.position.set(684,-208,ZB); S.add(sm);
+    this.wallCard(g=>{ g.fillStyle='#fff1c0'; g.beginPath(); g.arc(13,13,12,0,TAU); g.fill(); g.globalCompositeOperation='destination-out'; g.beginPath(); g.arc(19,9,11,0,TAU); g.fill(); },26,26,690,172,ZB+12,{edge:'#e9dca6',shadow:false});
+    // the photo: a person and a cat
+    this.wallCard(g=>{ g.fillStyle='#5a4632'; g.fillRect(0,0,58,44); g.fillStyle='#efe4cc'; g.fillRect(5,5,48,34); g.fillStyle='#8a7760'; g.beginPath(); g.arc(22,16,5,0,TAU); g.fill(); g.fillRect(16,21,12,14); g.fillStyle='#222'; g.fillRect(35,28,12,7); g.beginPath(); g.arc(45,26,4,0,TAU); g.fill(); },58,44,170,205,ZW+2.5);
+    // the lamps
+    for(const lx of this.hallLamps(W)) this.wallCard(g=>{ g.fillStyle='#3a2a1e'; g.fillRect(9,0,13,4); g.fillRect(13,3,5,20); g.fillStyle='#f0d68a'; g.beginPath(); g.moveTo(7,22); g.lineTo(24,22); g.lineTo(30,42); g.lineTo(1,42); g.closePath(); g.fill(); g.strokeStyle='#3a2a1e'; g.lineWidth=2; g.stroke(); },31,44,lx-15,168,ZW+2.5);
+  },
+  // wooden floorboards printed on paper: each board outlined in ink, with a little grain drawn along it
+  boardsPaper(g,x0,w,d,seed){
+    g.fillStyle='#a8774c'; g.fillRect(0,0,w,d);
+    const rows=5, rh=d/rows, cols=['#b17f52','#a3734a','#b98a5c','#9c6d45'];
+    for(let r=0;r<rows;r++){
+      let x=-((x0+hsh(r+seed)*150)%150)-150;
+      for(let i=0;x<w;i++){ const pw=95+hsh(r*31+i+seed)*90; g.fillStyle=cols[(hsh(r*7+i*13+seed)*4)|0]; g.fillRect(x,r*rh,pw,rh);
+        g.strokeStyle='rgba(60,35,20,.55)'; g.lineWidth=1; g.strokeRect(x+0.5,r*rh+0.5,pw-1,rh-1);
+        g.strokeStyle='rgba(80,50,30,.22)'; g.beginPath(); g.moveTo(x+4,r*rh+rh*0.5); g.bezierCurveTo(x+pw*0.3,r*rh+rh*0.35,x+pw*0.6,r*rh+rh*0.65,x+pw-4,r*rh+rh*0.5); g.stroke();
+        x+=pw; }
+    }
+  },
   build(w){
     const key=w.def.name+'|'+w.W;
     if(key===this.key) return;
@@ -448,22 +546,39 @@ const L={
     this.r.setClearColor(new T3.Color('#050407'),1);
     this.unitPlane=this.keep(new T3.PlaneGeometry(1,1));
     this.unitBox=this.keep(new T3.BoxGeometry(1,1,1));
+    {
+      const c=mkcv(64,64), g=c.getContext('2d'), rg=g.createRadialGradient(32,32,0,32,32,32);
+      rg.addColorStop(0,'rgba(8,5,16,.75)'); rg.addColorStop(0.55,'rgba(8,5,16,.35)'); rg.addColorStop(1,'rgba(8,5,16,0)'); g.fillStyle=rg; g.fillRect(0,0,64,64);
+      this.blobMat=this.mat({map:this.tex(c,false),transparent:true,depthWrite:false});
+    }
+    this.grain=this.grain||grainCv();
     // the wall, with the ceiling above it
     {
       const ww=W+PADW*2, y0=-360, y1=G;
       const c=mkcv(ww,y1-y0), g=c.getContext('2d');
       g.translate(PADW,-y0);
       g.fillStyle=T.edge||'#bfae8a'; g.fillRect(-PADW,y0,ww,-y0);
-      if(hall){ g.fillStyle='#bfae8a'; g.fillRect(-PADW,y0,ww,-y0); }
-      T.bg(g,W+PADW);
-      g.save(); g.setTransform(-1,0,0,1,PADW,0); g.drawImage(c,PADW,0,PADW,y1-y0,0,0,PADW,y1-y0); g.restore();
-      const m=new T3.Mesh(this.keep(new T3.PlaneGeometry(ww,y1-y0)),this.mat({map:this.tex(c)}));
+      if(hall){ g.fillStyle='#2a2638'; g.fillRect(-PADW,y0,ww,-y0); this.hallWall(g,W); }
+      else{
+        T.bg(g,W+PADW);
+        g.save(); g.setTransform(-1,0,0,1,PADW,0); g.drawImage(c,PADW,0,PADW,y1-y0,0,0,PADW,y1-y0); g.restore();
+      }
+      // paper: grain over the whole sheet, the room a little darker up by the ceiling, and a soft shadow
+      // where the wall stands on the floor
+      g.save(); g.setTransform(1,0,0,1,0,0);
+      g.globalCompositeOperation='source-atop';
+      g.fillStyle=g.createPattern(this.grain,'repeat'); g.fillRect(0,0,ww,y1-y0);
+      const top=g.createLinearGradient(0,0,0,y1-y0); top.addColorStop(0,'rgba(10,8,30,.5)'); top.addColorStop(0.55,'rgba(10,8,30,.12)'); top.addColorStop(0.9,'rgba(10,8,30,0)'); top.addColorStop(1,'rgba(10,8,30,.45)');
+      g.fillStyle=top; g.fillRect(0,0,ww,y1-y0); g.globalCompositeOperation='source-over'; g.restore();
+      const m=new T3.Mesh(this.keep(new T3.PlaneGeometry(ww,y1-y0)),this.mat({map:this.tex(c),transparent:hall,alphaTest:hall?0.5:0}));
       m.position.set(-PADW+ww/2,-(y0+y1)/2,ZW);
       S.add(m);
+      if(hall) this.hallCards(W);
       // a dark floor far below, so a gap reads as deep
       const pit=new T3.Mesh(this.unitPlane,this.col(T.pit||'#020103')); pit.rotation.x=-Math.PI/2; pit.scale.set(ww,ZF-ZW-2,1); pit.position.set(-PADW+ww/2,-(WH+60),(ZW+ZF)/2); S.add(pit);
     }
-    const endC=mkcv(4,128), eg=endC.getContext('2d'); const gr=eg.createLinearGradient(0,0,0,128); gr.addColorStop(0,hall?'#5a4a3a':'#3a3a42'); gr.addColorStop(0.3,hall?'#241c16':'#18181e'); gr.addColorStop(1,'#050403'); eg.fillStyle=gr; eg.fillRect(0,0,4,128);
+    // the cut ends of the cardboard: kraft at the top, going dark further down
+    const endC=mkcv(8,256), eg=endC.getContext('2d'); eg.fillStyle='#e6dac0'; eg.fillRect(0,0,8,1); const gr=eg.createLinearGradient(0,1,0,256); gr.addColorStop(0,'#8a6a48'); gr.addColorStop(0.07,'#5c4530'); gr.addColorStop(0.25,'#1a130d'); gr.addColorStop(1,'#050403'); eg.fillStyle=gr; eg.fillRect(0,1,8,255);
     this.endMat=this.mat({map:this.tex(endC,false)}); this.darkMat=this.col('#070508');
     // the floors that never move
     for(const f of w.statics){
@@ -528,7 +643,7 @@ const L={
     }
     // sprites at their depth
     this.sprites=[];
-    if(w.goal&&hall){ const m=this.bill(this.spr.door); this.at(m,w.goal.x,G,ZW+4); }
+    if(w.goal&&hall){ const m=this.bill(this.spr.door,{shadow:false}); this.at(m,w.goal.x,G,ZW+4); }
     for(const e of th.box){ const s=e.solids[0], m=this.bill(this.spr.box); this.at(m,s.x+s.w/2,s.y+s.h+2,laneZ(e.lane||0)); }
     if(th.robo){
       const e=th.robo, a=this.bill(this.spr.robo), b=this.bill(this.spr.roboLit);
@@ -551,8 +666,9 @@ const L={
     sheet('back',LZ[1]-6,9); sheet('front',LZ[0]-6,10); sheet('backEdge',ZM+0.8,11); sheet('frontEdge',ZF+0.8,13);
     // sparks, hints and the checkpoint lantern, on a sheet in the front lane
     this.fx=mk(LZ[0]+2,14,0.004);
-    // Nine, at its lane's depth
+    // Nine, at its lane's depth, a card like the rest: its edge a little behind and above
     this.catS=mk(0,12,0.01);
+    { const s=this.catS; s.edge=new T3.Mesh(this.unitPlane,this.mat({map:s.t,color:new T3.Color(CARD_EDGE),transparent:true,depthWrite:false,alphaTest:0.5})); s.edge.renderOrder=11; s.edge.visible=false; S.add(s.edge); }
   },
   // the lane Nine is in stays as drawn; the other one is a little in shade, its floor and its things,
   // so what you can run into reads first. Only changes the colour the textures are multiplied by.
@@ -592,9 +708,9 @@ const L={
   sheetEnd(s){
     const W=s.c.width, H=s.c.height, b=s.g.__bb.get();
     const rx0=Math.max(0,Math.floor(b.x0)), ry0=Math.max(0,Math.floor(b.y0)), rx1=Math.min(W,Math.ceil(b.x1)), ry1=Math.min(H,Math.ceil(b.y1));
-    if(!(rx1>rx0&&ry1>ry0)){ s.dirty=null; s.m.visible=false; return; }
+    if(!(rx1>rx0&&ry1>ry0)){ s.dirty=null; s.m.visible=false; if(s.edge) s.edge.visible=false; return; }
     s.dirty=[rx0,ry0,rx1-rx0,ry1-ry0];
-    s.m.visible=s.used;
+    s.m.visible=s.used; if(s.edge) s.edge.visible=s.used;
     if(!s.used) return;
     // the canvas that goes to the GPU: in steps of 64 pixels, grown at once, shrunk after a while of
     // being more than twice too big, so it isn't made anew every frame
@@ -612,6 +728,7 @@ const L={
     // the same texels per game pixel as the whole sheet had (its size was rounded up to whole pixels)
     const [x0,y0,pw,ph]=s.box, fx=pw/W, fy=ph/H;
     s.m.scale.set(uw*fx,uh*fy,1); s.m.position.set(x0+(ox+uw/2)*fx,-(y0+(oy+uh/2)*fy),s.z);
+    if(s.edge){ const e=s.edge; if(e.material.map!==s.t){ e.material.map=s.t; e.material.needsUpdate=true; } e.scale.copy(s.m.scale); e.position.set(s.m.position.x,s.m.position.y+1.6,s.z-2.4); }
   },
   frame3d(R,w,ui,dt){
     if(this.failed) return false;
@@ -626,8 +743,10 @@ const L={
     if(this.size[0]!==Wi||this.size[1]!==Hi){ this.size=[Wi,Hi]; this.r.setSize(Wi,Hi,false); }
     const C=this.cam, hv=R.H/v.scale, D=hv/2/TAN, cx=cam+v.viewW/2, yc=WH/2;
     C.aspect=Wi/Hi; C.fov=FOV;
-    C.position.set(cx+sx/v.scale,-yc+D*0.36+sy/v.scale,D);
-    C.lookAt(cx,-(yc+64),0);
+    // a little above the diorama, looking down onto it, and closer than a flat view would be
+    const d=D*CAM.near, a=CAM.tilt, ty=-(G-CAM.aim);
+    C.position.set(cx+sx/v.scale,ty+d*Math.sin(a)+sy/v.scale,CAM.z+d*Math.cos(a));
+    C.lookAt(cx,ty,CAM.z);
     C.updateProjectionMatrix();
     // the scene is built once per stage, but every death brings a new world (traps back in place),
     // so the moving parts always follow the entities of the world being drawn now
