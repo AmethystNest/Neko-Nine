@@ -132,6 +132,12 @@ const KANA_NUM=['ひとつ','ふたつ','みっつ','よっつ','いつつ','む
 function clearsOf(sv){ return sv.clears||(sv.cleared?1:0); }
 // the dawn is only reached by clearing the second lap (older saves: judged by the lap last cleared)
 function dawnOf(sv){ return sv.dawnDone!==undefined?!!sv.dawnDone:(clearsOf(sv)>=2&&sv.loop===2); }
+// The recorded song (4.5MB) is only heard after the first clear (second lap's ending, the title after
+// the dawn). Until then nothing of it is downloaded; after it, the offline cache picks it up too.
+function wantTheme(){
+  AU.wantTheme=true;
+  try{ const c=navigator.serviceWorker&&navigator.serviceWorker.controller; if(c) c.postMessage('warm-theme'); }catch(_){}
+}
 // Memoized per stage+loop: a fresh object every call broke reference-equality checks
 // elsewhere (e.g. the dusk reveal surviving a death) for every lap-2 stage.
 const _stageDefCache={};
@@ -440,6 +446,7 @@ function startEnding(){
   const dawn=S.loop===2;
   const prev=loadSave();
   writeSave({cleared:true,clears:clearsOf(prev)+1,dawnDone:dawnOf(prev)||dawn,stage:0,deaths:0,playTime:0});
+  wantTheme();
   Object.assign(END,{t:0,catX:40,catWalking:true,door:0,light:0,lookUp:0,rainStop:dawn?1:0,fade:1,white:fromDoor?1:0,idx:-1,lineAt:0,phase:'enter',dawn,sun:0,sunUp:false,turn:0,turnTo:0});
   if(dawn) AU.setRain(0);
   END.lines=endingLines(dawn,S.deaths,Math.max(1,S.lives));
@@ -515,6 +522,7 @@ function beginGame(fromStage,picked,lap){
   const sv=loadSave();
   // a run in progress without a saved lap comes from before laps existed: that was the first night
   S.loop=lap||sv.loop||(fromStage>0?1:(clearsOf(sv)>=1?2:1));
+  if(S.loop===2) wantTheme();
   S.lives=LIVES;
   // a stage picked from the select menu starts a fresh run from there
   S.deaths=fromStage>0&&!picked?(sv.deaths||0):0;
@@ -863,6 +871,7 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   R.init($('game'),imgs);
   window.NEKO_TITLE.init($('titleCv'),imgs);
   S.mode='splash';
+  if(clearsOf(loadSave())>=1) wantTheme();
   // Debug / test hook: ?stage=N starts directly at stage N.
   const q=new URLSearchParams(location.search);
   R.debug=q.has('debug')||location.hash==='#debug';

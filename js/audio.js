@@ -165,7 +165,7 @@ const THEME_TRACK={hall:'hall',alley:'rain',roof:'rain',factory:'factory',sewer:
 // Audio object
 // ---------------------------------------------------------------------------
 const AU={
-  ctx:null, master:null, seBus:null, musicBus:null, rev:null, buf:{}, ready:false, cur:null, musicVol:1, seVol:1,
+  ctx:null, master:null, seBus:null, musicBus:null, rev:null, buf:{}, ready:false, wantTheme:false, cur:null, musicVol:1, seVol:1,
   init(){
     try{ const C=root.AudioContext||root.webkitAudioContext; if(!C) return; this.ctx=new C(); }catch(_){ return; }
     const c=this.ctx;
@@ -239,6 +239,9 @@ const AU={
     this.ready=true;
     // iPhone only lets an <audio> element start on its own later (the ending begins on a timer)
     // if it has been played once from a tap: play it silently here, then stop it.
+    // Only once the song can be heard soon (second lap, or the title after the dawn), so a first-lap
+    // player doesn't download the 4.5MB file for nothing; the game sets wantTheme.
+    if(!this.wantTheme) return;
     const t=this.themeEl();
     if(t && !t.blessed){
       t.blessed=true;
