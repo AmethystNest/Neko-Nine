@@ -23,9 +23,11 @@ const DESIGNS={
     body:[17,19,9,5], neck:[23,15,4], head:[28.5,10,8.6,7.6], ear:9, legs:[[10,13.5,20,23.5],4,3],
     tail:[[9,17],[3,14],[4,7],1.3], eye:'big', acc:'ribbon'},
   // the extra stages: Nine before the name, before anything blue. Not offered as a look.
-  stray:{name:'まだ名前のない子猫',hidden:true,desc:'頭の大きな子猫　首にはまだ何もない',
-    body:[17,19,9,5], neck:[23,15,4], head:[28.5,10,8.6,7.6], ear:9, legs:[[10,13.5,20,23.5],4,3],
-    tail:[[9,17],[3,14],[4,7],1.3], eye:'big', acc:'none'}
+  // Drawn from Nine's own recipe (the same eyes, ears, whiskers and colours), only younger:
+  // a bigger head on a smaller body, short legs, a thin short tail, a tuft of fur on top.
+  stray:{name:'まだ名前のない子猫',hidden:true,eyeCute:true,desc:'頭の大きな子猫　首にはまだ何もない',
+    body:[18.5,19.5,8,4.8], neck:[23.5,16,3.8], head:[28.5,12,7.6,6.8], ear:12.4, earW:1.2, legs:[[12,15,20.5,23.5],3,3],
+    tail:[[10,18],[5,15],[5,9.5],1.05], eye:'oval', acc:'none', noPink:true, whiskers:true, tuft:true}
 };
 
 function makeGrid(){ return new Uint8Array(W*H); }
@@ -176,6 +178,7 @@ function paint(D,o){
   const HX=D.head[0]+(o.head?o.head[0]:0), HY=D.head[1]+(o.head?o.head[1]:0)+b;
   ellipse(g,HX,HY,D.head[2],D.head[3],1);
   ears(g,D,HX,HY);
+  if(D.tuft){ set(g,HX-1,HY-D.head[3]-0.6,1); set(g,HX,HY-D.head[3]-1.4,1); set(g,HX+1,HY-D.head[3]-0.6,1); }
   rim(g);
   face(g,D,HX,HY,o.blink);
   neckwear(g,D,HX,HY,o.flutter);

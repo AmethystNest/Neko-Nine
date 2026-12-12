@@ -31,43 +31,54 @@ const wait=t=>({t});
 const jumpR=(hold=0.6)=>[{r:1,j:1,p:1,t:hold},{r:1,until:GR}];
 const E=k=>w=>w.ents[k];
 
-// extra 2: the crow, the tiles and the wind
+// extra 1: the box, the soggy crate over the ditch, a car's splash, the gutter
+const pourOff=k=>w=>E(k)(w).st==='rest'&&E(k)(w).tm<0.15;
+const waveNear=w=>E(2)(w).st==='fly'&&E(2)(w).x-w.P.x<110;
+const P1_PRE=[walk(X(240)),...jumpR(0.6),walk(X(500)),...jumpR(0.6)];
+const P1_WAVE=[walk(X(780)),{r:1,until:waveNear},...jumpR(0.6)];
+const P1_GUTTER=[walk(X(1200)),{until:pourOff(3)},walk(X(3000))];
+// extra 2: the crow, the tiles, the board on the washing line, the futon, the gust
 const P2_CROW=[walk(X(352)),{until:w=>E(0)(w).st==='fly'&&E(0)(w).x<w.P.x-40},...jumpR(0.6)];
 const P2_TILE=[walk(X(560)),...jumpR(0.6)];
-const calm=w=>{ const e=E(2)(w), ph=e.tm%(e.onT+e.offT); return ph>e.onT+0.25&&ph<e.onT+0.35; };
-// extra 3: hop each umbrella as it comes
+const P2_RIDE=[walk(X(770)),{until:w=>E(2)(w).s.x<=792},{r:1,until:w=>w.P.ground&&w.P.x>=E(2)(w).s.x+24&&w.P.x<E(2)(w).s.x+E(2)(w).s.w},
+  {until:w=>E(2)(w).s.x>=930},walk(X(1060))];
+const P2_UP=[{r:1,until:w=>w.P.y<300&&w.P.ground},walk(X(1380))];
+const calm=w=>{ const e=E(4)(w), ph=e.tm%(e.onT+e.offT); return ph>e.onT+0.25&&ph<e.onT+0.35; };
+const gust=w=>{ const e=E(4)(w); return e.active&&e.level>0.9; };
+// extra 3: hop each umbrella as it comes, then cross the flood on the stones as each lamp comes on
 const hopCrowd=(w,inp)=>{
   inp.right=w.P.x<1180;
   if(w._jt>0){ w._jt-=1/120; inp.jump=w._jt>0; return; }
   if(!w.P.ground) return;
   for(const p of E(0)(w).people){ if(!p.s.on) continue; const dx=p.s.x-(w.P.x+9); if(dx>-4&&dx<60){ inp.press=true; inp.jump=true; w._jt=0.6; inp.right=true; } }
 };
-const pourOff=k=>w=>E(k)(w).st==='rest'&&E(k)(w).tm<0.15;
+const P3_CROWD=[walk(X(410)),...jumpR(0.6),{fn:hopCrowd,until:w=>E(0)(w).n>=4&&E(0)(w).people.every(p=>!p.s.on||p.s.x<w.P.x-40)}];
+const justLit=k=>w=>{ const e=w.ents[k]; const r=e.lit&&e._prev===false; e._prev=e.lit; return r; };
+const P3_STONES=[walk(X(1480)),{until:justLit(1)},walk(X(1580)),{until:justLit(2)},...jumpR(0.5),walk(X(1700)),{until:justLit(3)},...jumpR(0.5),walk(X(3000))];
 
 const cases={
 1:[
-  ['the box stops a walker',        'timeout',[walk(X(2000))],{maxT:4}],
-  ['jump the box, walk on',         'dead', [walk(X(240)),...jumpR(0.6),walk(X(2000))]],
-  ['stop on the soggy box',         'dead', [walk(X(240)),...jumpR(0.6),walk(X(560)),wait(2)]],
-  ['hop the ditch, walk under the gutter','dead',[walk(X(240)),...jumpR(0.6),walk(X(500)),...jumpR(0.6),walk(X(2000))]],
-  ['hop off the box at the crack, wait for the gutter','clear',[walk(X(240)),...jumpR(0.6),walk(X(545)),...jumpR(0.4),walk(X(800)),{until:pourOff(2)},walk(X(2000))]],
-  ['jump the ditch, wait for the gutter','clear',[walk(X(240)),...jumpR(0.6),walk(X(500)),...jumpR(0.6),walk(X(800)),{until:pourOff(2)},walk(X(2000))]],
+  ['the box stops a walker',        'timeout',[walk(X(3000))],{maxT:4}],
+  ['jump the box, walk on',         'dead', [walk(X(240)),...jumpR(0.6),walk(X(3000))]],
+  ['walk into the splash',          'dead', [...P1_PRE,walk(X(3000))]],
+  ['clear the splash, walk under the gutter','dead',[...P1_PRE,...P1_WAVE,walk(X(3000))]],
+  ['solution',                      'clear',[...P1_PRE,...P1_WAVE,...P1_GUTTER]],
 ],
 2:[
-  ['naive walk',                    'dead', [walk(X(2000))]],
-  ['jump at the caw',               'dead', [walk(X(352)),...jumpR(0.6),walk(X(2000))]],
-  ['walk over the tiles',           'dead', [...P2_CROW,walk(X(2000))]],
-  ['jump into the wind',            'dead', [...P2_CROW,...P2_TILE,walk(X(765)),{until:w=>E(2)(w).active&&E(2)(w).level>0.9},...jumpR(0.7),walk(X(2000))]],
-  ['solution',                      'clear',[...P2_CROW,...P2_TILE,walk(X(765)),{until:calm},...jumpR(0.7),walk(X(2000))]],
+  ['naive walk',                    'dead', [walk(X(3000))]],
+  ['walk over the tiles',           'dead', [...P2_CROW,walk(X(3000))]],
+  ['the wall is too high without the futon','timeout',[...P2_CROW,...P2_TILE,...P2_RIDE,{until:w=>true},walk(X(1060)),...jumpR(0.6),{r:1,t:1},walk(X(3000))],{maxT:30}],
+  ['jump in the gust',              'dead', [...P2_CROW,...P2_TILE,...P2_RIDE,...P2_UP,{until:gust},...jumpR(0.6),walk(X(3000))]],
+  ['solution',                      'clear',[...P2_CROW,...P2_TILE,...P2_RIDE,...P2_UP,{until:calm},...jumpR(0.6),walk(X(3000))]],
 ],
 3:[
-  ['naive walk',                    'dead', [walk(X(2000))]],
+  ['naive walk',                    'dead', [walk(X(3000))]],
   ['stand still in the crowd',      'dead', [walk(X(410)),...jumpR(0.6),walk(X(600)),wait(8)]],
-  ['hop the crowd, walk under the gutter','dead',[walk(X(410)),...jumpR(0.6),{fn:hopCrowd,until:w=>E(0)(w).n>=4&&E(0)(w).people.every(p=>!p.s.on||p.s.x<w.P.x-40)},walk(X(2000))]],
-  ['solution',                      'clear',[walk(X(410)),...jumpR(0.6),{fn:hopCrowd,until:w=>E(0)(w).n>=4&&E(0)(w).people.every(p=>!p.s.on||p.s.x<w.P.x-40)},
-      walk(X(1240)),{until:pourOff(1)},walk(X(2000))]],
+  ['hop the crowd, walk into the dark','dead',[...P3_CROWD,walk(X(3000))]],
+  ['solution',                      'clear',[...P3_CROWD,...P3_STONES],{maxT:60}],
 ],
 };
+const fromCheckpoint={1:[...P1_WAVE,...P1_GUTTER],2:[walk(X(1060)),...P2_UP,{until:calm},...jumpR(0.6),walk(X(3000))],3:P3_STONES};
 
 let fail=0;
 for(const k in cases){
@@ -81,9 +92,7 @@ for(const k in cases){
   const d=PREQUEL[k-1];
   if(d.checkpoint){
     const sp={x:d.checkpoint.x,y:d.checkpoint.y===undefined?globalThis.NEKO_ENGINE.G:d.checkpoint.y};
-    const tail=cases[k].filter(c=>c[1]==='clear').slice(-1)[0];
-    const script={1:[walk(X(800)),{until:pourOff(2)},walk(X(2000))],2:[walk(X(765)),{until:calm},...jumpR(0.7),walk(X(2000))],
-      3:[{fn:hopCrowd,until:w=>E(0)(w).n>=4&&E(0)(w).people.every(p=>!p.s.on||p.s.x<w.P.x-40)},walk(X(1240)),{until:pourOff(1)},walk(X(2000))]}[k];
+    const script=fromCheckpoint[k];
     const r=run(k-1,script,{spawn:sp});
     if(r.res!=='clear') fail++;
     console.log(`${r.res==='clear'?'ok  ':'FAIL'} extra ${k} from the checkpoint: ${r.res}${r.cause?' ('+r.cause+' @'+r.x+')':''}`);
