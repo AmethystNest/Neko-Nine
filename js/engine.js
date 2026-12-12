@@ -9,7 +9,7 @@ const VIEW_W=1000;    // visible world width
 
 // Player physics: the approved Stage1-5 values.
 const CFG={
-  speed:230, accel:1200, airAccel:720, friction:1380, airFriction:300,
+  speed:255, airSpeed:230, accel:1260, airAccel:720, friction:1380, airFriction:300,
   gravity:1450, jump:740, maxFall:800, cutGravity:1.4,
   halfW:9, bodyH:46,
   hurtHalfW:6.5, hurtHead:13, hurtTop:40, hurtBottom:3,
@@ -205,7 +205,7 @@ class World{
     if(dir!==0){
       if(turned) P.anim=0;
       P.facing=dir;
-      P.vx=approach(P.vx,dir*CFG.speed,(P.ground?CFG.accel:CFG.airAccel)*dt);
+      P.vx=approach(P.vx,dir*(P.ground?CFG.speed:CFG.airSpeed),(P.ground?CFG.accel:CFG.airAccel)*dt);
     }else{
       P.vx=approach(P.vx,0,(P.ground?CFG.friction:CFG.airFriction)*dt);
     }
@@ -1040,8 +1040,13 @@ class Umbrella extends Ent{
   init(){ this.kind='umbrella'; this.held=false; }
   update(w,dt){
     const P=w.P;
+    if(this.st==='blown'){ this.bt+=dt; return; }
     if(!this.held && !P.dead && Math.abs(P.x-this.x)<18 && P.y>=this.y-4){ this.held=true; P.glide=true; w.se('umbrella'); }
     if(P.dead) P.glide=false;
+    // once you're down on the far side the wind tears it out of your mouth and carries it off
+    if(this.held && this.until!==undefined && P.ground && P.x>=this.until){
+      this.held=false; P.glide=false; this.st='blown'; this.bt=0; this.bx=P.x; this.by=P.y-30; w.se('swoosh');
+    }
   }
   drift(w){ const P=w.P; return this.held&&!P.ground?(w.flags.wind||0)*this.boost:0; }
 }

@@ -15,7 +15,7 @@ const dodge=(w,inp)=>{
 // Stage 7: let the first train pass, step onto the tracks to call the second, step back, then cross
 const S7_CROSS=[walk(X(270)),...jumpR(0.6),walk(X(555)),{until:w=>w.ents[1].tm>2.2},walk(X(602)),{l:1,until:XL(560)},{until:w=>w.ents[1].st==='done'}];
 // Stage 6: reach the small roof before the last gap; the wind drops = the moment to jump
-const S6_TO_ROOF=[walk(X(152)),{r:1,t:0.45},wait(0.6),walk(X(348)),{r:1,j:1,p:1,t:0.12},{r:1,until:GR},walk(X(515)),{r:1,j:1,p:1,t:0.15},{r:1,until:X(603)},{until:GR},wait(0.1),walk(X(625)),{until:w=>w.ents[2].active}];
+const S6_TO_ROOF=[walk(X(152)),{r:1,t:0.45},wait(0.85),walk(X(348)),{r:1,j:1,p:1,t:0.12},{r:1,until:GR},walk(X(515)),{r:1,j:1,p:1,t:0.15},{r:1,until:X(603)},{until:GR},wait(0.1),walk(X(625)),{until:w=>w.ents[2].active}];
 const S6_CALM=w=>!w.ents[2].active;
 
 // Stage 10 pieces (entity order: 0 trapdoor, 1 pit, 2 laser, 3-5 presses, 6 wind, 7 arc,
