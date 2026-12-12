@@ -115,13 +115,22 @@ body.nohud .controls button,body.nohud .controls .pad{pointer-events:none}
 }
 .titleClear{margin-top:14px;font:600 11px/1 var(--serif);letter-spacing:.3em;color:#cbbcff;opacity:.8;display:none}
 #titleScreen.cleared .titleClear{display:block}
+.titleHint{margin-top:8px;font:600 12px/1.5 var(--serif);letter-spacing:.14em;color:#efe6d6;opacity:0}
+.titleHint[hidden]{display:none}
+#titleScreen.play .titleHint{animation:hintIn 1.4s ease 2.2s forwards}
+@keyframes hintIn{from{opacity:0}to{opacity:.78}}
+.titleMenu button.next::after{content:'';position:absolute;right:-14px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:#ffd98a;box-shadow:0 0 8px #ffd98a;animation:nextDot 1.8s ease-in-out infinite}
+@keyframes nextDot{50%{opacity:.25}}
+.testRows{display:flex;flex-direction:column;gap:12px;padding-top:10px;border-top:1px dashed #4a3a5e}
+.testRows[hidden]{display:none}
+.sheet select{font:600 13px/1 var(--serif);background:#221f3e;color:#efe9ff;border:1px solid #4a4580;border-radius:8px;padding:6px 8px}
 #titleScreen.play .tagline{animation:rise 1.6s ease .3s forwards}
 #titleScreen.play .titleName{animation:riseLogo 1.8s ease .7s forwards}
 @keyframes riseLogo{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 #titleScreen.play .titleSub{animation:rise 1.6s ease 1.2s forwards}
 #titleScreen.play .titleMenu{animation:rise 1.4s ease 1.7s forwards}
 @keyframes rise{from{opacity:0;transform:translateY(8px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
-@media (prefers-reduced-motion:reduce){.tagline,.titleName,.titleSub,.titleMenu{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.tagline,.titleName,.titleSub,.titleMenu{animation:none;opacity:1}.titleHint{animation:none;opacity:.78}.titleMenu button.next::after{animation:none}}
 #splash{position:fixed;inset:0;z-index:55;background:#000;color:#efe6d6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer;transition:opacity 1.2s ease,visibility 1.2s}
 #splash.hide{opacity:0;visibility:hidden;pointer-events:none}
 #splash .sp1{font:italic 600 clamp(30px,6vw,52px)/1 var(--display);opacity:.85}
@@ -333,6 +342,7 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
       <button id="btnSettings" type="button">設定</button>
     </div>
     <div class="titleClear">♡ ALL CLEAR</div>
+    <div class="titleHint" hidden></div>
   </div>
 </div>
 <div id="pause" class="sheet" aria-hidden="true"><div class="box">
@@ -349,6 +359,11 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
   <label for="quickRespawn">すぐ復活<input id="quickRespawn" type="checkbox"><span class="val" id="quickRespawnV"></span></label>
   <label for="btnSize">ボタン<input id="btnSize" type="range" min="80" max="130" step="10"><span class="val" id="btnSizeV"></span></label>
   <label for="swapControls">左右入替<input id="swapControls" type="checkbox"><span class="val" id="swapControlsV"></span></label>
+  <div id="testRows" class="testRows" hidden>
+    <label for="godMode">無敵<input id="godMode" type="checkbox"><span class="val" id="godModeV"></span></label>
+    <label for="testProgress">進行<select id="testProgress"><option value="all">ぜんぶクリア</option><option value="dawn">夜明けまでクリア</option><option value="lap1">1周目だけクリア</option><option value="new">はじめから</option></select><span class="val"></span></label>
+    <button class="item" id="btnShowNews" type="button">更新のお知らせを見る</button>
+  </div>
   <button class="item" id="btnSettingsClose" type="button">とじる</button>
 </div></div>
 <div id="select" class="sheet" aria-hidden="true"><div class="box selectBox">
