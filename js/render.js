@@ -57,6 +57,52 @@ function floorPainter(o){
   };
 }
 
+// Pits: the room's wall carries on down into the dark, so a hole reads as deep, not as a black box.
+// Everything here is drawn once into the static cache, so it costs nothing per frame.
+function gapsOf(w){
+  const iv=w.statics.map(f=>[f.x,f.x+f.w,f.y]).sort((a,b)=>a[0]-b[0]);
+  const out=[]; let x=0, topL=null;
+  for(const [a,b,y] of iv){
+    if(a>x+1) out.push({x0:x,x1:a,yl:topL,yr:y});
+    if(b>x){ x=b; topL=y; }
+  }
+  if(x<w.W-1) out.push({x0:x,x1:w.W,yl:topL,yr:null});
+  return out.filter(p=>p.x1-p.x0>=8);
+}
+function drawPitDepth(g,T,w,p){
+  const x0=p.x0, x1=p.x1, gw=x1-x0, D=WH-G;
+  g.save(); g.beginPath(); g.rect(x0,G,gw,D+60); g.clip();
+  // the lower part of the wall, carried on below the floor
+  g.save(); g.translate(0,D); T.bg(g,w.W); g.restore();
+  // light falls off fast with depth
+  const dk=g.createLinearGradient(0,G,0,WH);
+  dk.addColorStop(0,'rgba(0,0,0,.64)'); dk.addColorStop(0.25,'rgba(0,0,0,.88)'); dk.addColorStop(0.7,'rgba(0,0,0,.97)'); dk.addColorStop(1,'#000');
+  g.fillStyle=dk; g.fillRect(x0,G,gw,D+60);
+  // what lies at the bottom, barely lit
+  if(T.pitDetail) T.pitDetail(g,x0,x1,rng(Math.round(x0*3+x1)+1));
+  // the floors either side throw shade into the hole
+  for(const [ex,dir] of [[x0,1],[x1,-1]]){
+    if((dir>0&&p.yl===null)||(dir<0&&p.yr===null)) continue;
+    const sg=g.createLinearGradient(ex,0,ex+dir*Math.min(28,gw/2),0);
+    sg.addColorStop(0,'rgba(0,0,0,.7)'); sg.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=sg; g.fillRect(Math.min(ex,ex+dir*28),G,28,D+60);
+  }
+  g.restore();
+}
+function drawPitLips(g,w,p){
+  // broken edges: a few chips hang under each lip, and the cut face catches a little light
+  const r=rng(Math.round(p.x0*7+p.x1*13)+3);
+  for(const [ex,dir,top] of [[p.x0,1,p.yl],[p.x1,-1,p.yr]]){
+    if(top===null||top>G+2) continue;
+    rect(g,'rgba(0,0,0,.45)',dir>0?ex:ex-2,top+4,2,WH-top);
+    rect(g,'rgba(255,255,255,.08)',dir>0?ex-2:ex,top+4,2,40);
+    for(let i=0;i<3;i++){
+      const cw=2+Math.floor(r()*4), ch=2+Math.floor(r()*5), cx=ex+dir*(1+Math.floor(r()*10))-(dir<0?cw:0);
+      rect(g,'rgba(0,0,0,.55)',cx,top+6+Math.floor(r()*14),cw,ch);
+    }
+  }
+}
+
 // Door painter.
 // Large outlined text for in-world signs, readable on a phone screen.
 function bigLabel(g,text,x,y,col,align){
@@ -230,6 +276,11 @@ TH.factory={
 
 TH.sewer={
   edge:'#0d0914', pit:'#050309', ceil:90,
+  pitDetail(g,x0,x1,r){
+    // black water far down, a few glints on it
+    rect(g,'rgba(40,60,70,.35)',x0,G+92,x1-x0,2);
+    for(let i=0;i<(x1-x0)/14;i++) rect(g,'rgba(150,200,210,.22)',x0+r()*(x1-x0-8),G+96+r()*14,4+r()*8,1);
+  },
   door:{frame:'#2c2838',panel:'#4b5362',line:'rgba(0,0,0,.35)',knob:'#b7c08a'},
   floor:floorPainter({body:'#35303f',top:['#6a6378',4],lip:'rgba(160,190,255,.18)',seam:'rgba(0,0,0,.25)',step:90,rowH:40}),
   bg(g,W){
@@ -273,6 +324,11 @@ TH.lab={
 
 TH.roof={
   edge:'#04050b', pit:'#030309', ceil:null, rain:true, lightning:true,
+  pitDetail(g,x0,x1,r){
+    // the street, many floors down: a few lamps and windows
+    for(let i=0;i<(x1-x0)/16;i++){ const x=x0+r()*(x1-x0-3), y=G+30+r()*70; rect(g,r()<0.3?'rgba(255,214,140,.35)':'rgba(255,190,110,.18)',x,y,2,3); }
+    for(let x=x0+10+r()*20;x<x1-4;x+=40+r()*30){ glow(g,x,G+112,14,'rgba(255,190,110,A)',0.18); rect(g,'rgba(255,220,160,.6)',x-1,G+111,2,2); }
+  },
   door:{frame:'#3b3f47',panel:'#5d6470',line:'rgba(0,0,0,.35)',knob:'#d8c48a'},
   floor:floorPainter({body:'#2b2d36',top:['#5b5f6b',6],seam:null,step:100,
     extra(g,x,y,w,h){
@@ -298,6 +354,13 @@ TH.roof={
 
 TH.station={
   edge:'#0d0f12', pit:'#030304', ceil:90,
+  pitDetail(g,x0,x1){
+    // the track bed: sleepers and two rails catching the platform light
+    const y=G+86;
+    for(let x=Math.floor(x0/26)*26;x<x1;x+=26) rect(g,'rgba(70,60,52,.55)',x,y+6,16,5);
+    rect(g,'rgba(150,158,166,.42)',x0,y,x1-x0,3); rect(g,'rgba(210,218,226,.3)',x0,y,x1-x0,1);
+    rect(g,'rgba(120,128,136,.3)',x0,y+20,x1-x0,3);
+  },
   door:{frame:'#2e3a3a',panel:'#3f5656',line:'rgba(0,0,0,.25)',knob:'#d9d9c0',sign:'#2f9e5a'},
   floor:floorPainter({body:'#5d5f63',top:['#a6a39a',5],seam:'rgba(0,0,0,.2)',step:60,rowH:30,
     extra(g,x,y,w,h){ g.fillStyle='#d9b72a'; g.fillRect(x,y+5,w,5); }}),
@@ -1021,7 +1084,10 @@ const R={
     const pg=g.createLinearGradient(0,G,0,WH);
     pg.addColorStop(0,'#000'); pg.addColorStop(1,T.pit);
     g.fillStyle=pg; g.fillRect(0,G,w.W,WH-G);
+    this.gaps=gapsOf(w);
+    for(const p of this.gaps) drawPitDepth(g,T,w,p);
     for(const f of w.statics) T.floor(g,f.x,f.y,f.w,WH+60-f.y);
+    for(const p of this.gaps) drawPitLips(g,w,p);
   },
   onEvent(ev,w){
     const T=TH[w.def.theme];
