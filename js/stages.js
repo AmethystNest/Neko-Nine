@@ -238,7 +238,6 @@ const LOOP2={
         // the snooze: a second one drops in front of the door once the first has gone by
         F.AlarmClock({from:'right',x0:860,drop:true,speed:150,hopH:104,hopT:0.74,when:w=>w.P.x>=520&&(A.st==='idle'||A.x<w.P.x-40)})];
     }},
-  // 2: notifications pop up over the gap, one after another. One of them isn't real.
   // 2: notifications pop up over a long gap, one after another, and don't stay long.
   //    Twice, the one lined up where you'd walk on is already read: it drops.
   //    (one gap, nothing to split: no checkpoint here, only the hints)
@@ -262,7 +261,6 @@ const LOOP2={
       F.DropFloor({x:600,w:140,delay:0.14,speed:520}),
       F.Shot({from:'right',y:G-22,w:54,h:8,speed:900,delay:0.0,style:'bolt',tx:800})
     ]},
-  // 4: the lamps flicker, and the walkway over the water is only there while they're lit
   // 4: the walkway over the water is only there while its lamp is lit. Past the stone,
   //    two failing tubes flicker out of step with each other: read their rhythm.
   //    (the stone in the middle is a place to catch your breath, and the checkpoint)
@@ -289,7 +287,6 @@ const LOOP2={
     ents:F=>[
       F.Umbrella({x:200,y:420,boost:70}),
       F.Wind({x0:240,x1:920,v:90,onT:1.8,offT:3.0,phase:1.15}),
-      // the storm aims at where the wind is carrying you: once it locks on, brake or push on
       // the storm strikes two fixed spots over the gap, one after the other: the warning shows where
       F.Lightning({targets:[TG1],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:0,tx:120}),
       F.Lightning({targets:[TG2],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:PH2,tx:120}),

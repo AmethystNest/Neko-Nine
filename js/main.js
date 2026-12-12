@@ -160,7 +160,7 @@ const AU=window.NEKO_AUDIO;
 const S={
   mode:'boot', stage:0, lives:LIVES, deaths:0, retires:0, world:null,
   ui:{deathQuote:'',snapCam:true,lastLife:false,thunder:()=>AU.thunder()},
-  respawnAt:0, clearAt:0, playTime:0, clock:0, paused:false, fallGag:0, loop:1
+  respawnAt:0, diedAt:0, clearAt:0, playTime:0, clock:0, paused:false, fallGag:0, loop:1
 };
 const input={left:false,right:false,jump:false,press:false};
 let imgs=null, ICON='';
@@ -255,7 +255,7 @@ function enterStage(i,withStory){
 // Mercy (only after a game over in this stage): a checkpoint appears, and traps
 // that killed you twice start showing a faint outline before they trigger.
 const HINT_AFTER=2;
-const M={deaths:0,known:new Map(),cpOn:false,cpReached:false,wingMode:false};
+const M={deaths:0,known:new Map(),cpOn:false,cpReached:false,wingMode:false,t0:0};
 // Rescue: on the 2nd cumulative game-over's retry, Nine comes back in wing form for that
 // stage's clear attempt — a double jump, and one trap hit forgiven.
 const WING_AT_RETIRES=2;
@@ -273,7 +273,7 @@ function syncMercyUI(){
   S.ui.known=k;
 }
 function startStage(i,fresh){
-  if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; }
+  if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; M.t0=S.playTime; }
   S.stage=i;
   S.world=new E.World(stageDef(i),spawnOpts());
   rollFlap(S.world);
@@ -304,11 +304,20 @@ function onDeath(ev){
   }else{
     S.ui.deathQuote=deathQuoteFor(S.lives,ev);
     writeSave({fallGag:S.fallGag});
-    S.respawnAt=S.clock+1.05;
+    S.respawnAt=S.clock+RESPAWN_WAIT; S.diedAt=S.clock;
   }
 }
 // After the bird gag has run its course, now and then the cat tries to flap over a pit.
 function rollFlap(w){ w.flap=S.fallGag>=FALL_GAG.length && Math.random()<0.15; }
+const RESPAWN_WAIT=1.05;   // seconds between a miss and the next try
+const SKIP_AFTER=0.35;     // the miss always shows for at least this long before a skip
+// A jump or a tap during the wait after a miss starts the next try now (setting: すぐ復活).
+function skipRespawnWait(){
+  if(!SET.quickRespawn || !S.respawnAt || S.paused || S.mode!=='play') return false;
+  if(S.clock-S.diedAt<SKIP_AFTER) return false;
+  S.respawnAt=S.clock;
+  return true;
+}
 function respawn(){
   S.world=new E.World(stageDef(S.stage),spawnOpts());
   rollFlap(S.world);
@@ -331,7 +340,24 @@ function toast(text){
   const el=$('toast'); el.textContent=text; el.classList.add('on');
   clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('on'),2600);
 }
+// Per-stage records, kept per lap in the save as rec['<lap>-<stage>']={d,t}: the fewest misses and
+// the shortest play time for one clear. A run counts from entering the stage until its door,
+// game overs and retries included, so the record is what it really took.
+function fmtTime(t){ const m=Math.floor(t/60), s=t-m*60; return m+':'+(s<10?'0':'')+s.toFixed(1); }
+function recordClear(){
+  if(S.noSave) return;
+  const key=S.loop+'-'+(S.stage+1), d=M.deaths, t=Math.round((S.playTime-(M.t0||0))*10)/10;
+  const rec=Object.assign({},loadSave().rec), old=rec[key];
+  const better=[];
+  if(old && d<old.d) better.push('ミス '+d);
+  if(old && t<old.t) better.push(fmtTime(t));
+  if(old && !better.length) return;
+  rec[key]=old?{d:Math.min(d,old.d),t:Math.min(t,old.t)}:{d,t};
+  writeSave({rec});
+  if(better.length && !STAGES[S.stage].final) toast('記録更新 ・ '+better.join(' ・ '));
+}
 function onClear(){
+  recordClear();
   M.wingMode=false;
   const last=!!STAGES[S.stage].final;
   // the last door opens onto light: give it time, and let the music and rain go quiet
@@ -556,16 +582,17 @@ $('btnLapClose').addEventListener('click',()=>sheet('lap',false));
 // Stage select (unlocked after the ending): only stages you've actually reached that lap, spoiler-free otherwise.
 STAGES.forEach((d,i)=>{
   const b=document.createElement('button'); b.type='button';
-  b.innerHTML='<small>STAGE '+(i+1)+'</small><span></span>';
+  b.innerHTML='<small>STAGE '+(i+1)+'</small><span></span><em class="rec"></em>';
   b.addEventListener('click',e=>{ if(b.disabled) return; sheet('select',false); writeSave({stage:i,deaths:0,loop:selLap}); titleTap(e,i,true,selLap); });
   $('stageGrid').appendChild(b);
 });
 function seenOf(sv,lap){ return lap===2?Math.max(sv.seen2||0,dawnOf(sv)?10:0):Math.max(sv.seen1||0,clearsOf(sv)>=1?10:0); }
 function updateStageGrid(){
-  const seen=seenOf(loadSave(),selLap);
+  const sv=loadSave(), seen=seenOf(sv,selLap), recs=sv.rec||{};
   document.querySelectorAll('#stageGrid button').forEach((b,i)=>{
-    const open=seen>=i+1;
+    const open=seen>=i+1, r=recs[selLap+'-'+(i+1)];
     b.disabled=!open; b.querySelector('span').textContent=open?STAGES[i].name:'？？？';
+    b.querySelector('.rec').textContent=open&&r?'最少ミス '+r.d+' ・ '+fmtTime(r.t):'';
   });
 }
 // which lap the stage select starts
@@ -638,12 +665,24 @@ $('splash').addEventListener('pointerup',e=>{
 // Pause and settings
 // ---------------------------------------------------------------------------
 const SETTINGS_KEY='nekonine.settings';
-function loadSettings(){ try{ return Object.assign({music:80,se:90},JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')); }catch(_){ return {music:80,se:90}; } }
+// quickRespawn: after a miss, a jump or a tap on the screen skips the rest of the wait.
+// btnSize: touch button size in percent. swapControls: JUMP on the left, the arrows on the right.
+const SETTINGS_DEFAULT={music:80,se:90,quickRespawn:true,btnSize:100,swapControls:false};
+
+function loadSettings(){ try{ return Object.assign({},SETTINGS_DEFAULT,JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')); }catch(_){ return Object.assign({},SETTINGS_DEFAULT); } }
+let SET=loadSettings();
 function saveSettings(o){ try{ localStorage.setItem(SETTINGS_KEY,JSON.stringify(o)); }catch(_){} }
 function applySettings(o){
+  SET=o;
   AU.setVolumes(o.music/100,o.se/100);
   $('volMusic').value=o.music; $('volSe').value=o.se;
   $('volMusicV').textContent=o.music; $('volSeV').textContent=o.se;
+  $('quickRespawn').checked=!!o.quickRespawn; $('quickRespawnV').textContent=o.quickRespawn?'オン':'オフ';
+  const bs=Math.min(130,Math.max(80,+o.btnSize||100));
+  $('btnSize').value=bs; $('btnSizeV').textContent=bs+'%';
+  document.documentElement.style.setProperty('--bs',String(bs/100));
+  $('swapControls').checked=!!o.swapControls; $('swapControlsV').textContent=o.swapControls?'オン':'オフ';
+  document.body.classList.toggle('swapControls',!!o.swapControls);
 }
 function sheet(id,on){
   const el=$(id); const was=el.classList.contains('show');
@@ -684,9 +723,14 @@ $('btnQuit').addEventListener('click',()=>{
   if(AU.ctx && AU.ready) AU.ctx.resume();
   toTitle();
 });
+// Keep the keys this sheet does not show, so a newer setting is never wiped by an older control.
+function setSetting(patch){ const o=Object.assign({},loadSettings(),patch); saveSettings(o); applySettings(o); }
 for(const id of ['volMusic','volSe']){
-  $(id).addEventListener('input',()=>{ const o={music:+$('volMusic').value,se:+$('volSe').value}; saveSettings(o); applySettings(o); });
+  $(id).addEventListener('input',()=>setSetting({music:+$('volMusic').value,se:+$('volSe').value}));
 }
+$('quickRespawn').addEventListener('change',()=>setSetting({quickRespawn:$('quickRespawn').checked}));
+$('btnSize').addEventListener('input',()=>setSetting({btnSize:+$('btnSize').value}));
+$('swapControls').addEventListener('change',()=>setSetting({swapControls:$('swapControls').checked}));
 // Leaving the app or tab pauses the game.
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pauseGame(); });
 addEventListener('blur',()=>pauseGame());
@@ -696,7 +740,7 @@ addEventListener('blur',()=>pauseGame());
 // ---------------------------------------------------------------------------
 function bindHold(id,key){
   const b=$(id);
-  b.addEventListener('pointerdown',e=>{ e.preventDefault(); AU.unlock(); input[key]=true; if(key==='jump') input.press=true; b.classList.add('active'); try{ b.setPointerCapture(e.pointerId); }catch(_){} });
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); AU.unlock(); input[key]=true; if(key==='jump'){ input.press=true; skipRespawnWait(); } b.classList.add('active'); try{ b.setPointerCapture(e.pointerId); }catch(_){} });
   const up=e=>{ e.preventDefault(); input[key]=false; b.classList.remove('active'); };
   b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('lostpointercapture',up);
 }
@@ -757,7 +801,7 @@ addEventListener('keydown',e=>{
   if(e.repeat && (e.code==='Space'||e.key==='ArrowUp')) { e.preventDefault(); return; }
   if(isLeft(e)) input.left=true;
   if(isRight(e)) input.right=true;
-  if(isJump(e)){ if(!input.jump) input.press=true; input.jump=true; e.preventDefault(); }
+  if(isJump(e)){ if(!input.jump){ input.press=true; skipRespawnWait(); } input.jump=true; e.preventDefault(); }
   // a help/settings sheet opened from the title: Esc closes it, other keys are ignored
   const sub=['archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
   if(sub && !S.paused){ if(e.key==='Escape') sheet(sub,false); return; }
@@ -770,6 +814,7 @@ addEventListener('keydown',e=>{
     else if(S.mode==='credits'){ $('credits').classList.remove('show'); toTitle(); }
   }
 });
+$('game').addEventListener('pointerdown',()=>skipRespawnWait());
 addEventListener('keyup',e=>{
   if(isLeft(e)) input.left=false;
   if(isRight(e)) input.right=false;
