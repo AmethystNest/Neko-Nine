@@ -274,7 +274,10 @@ const R3_ON=!QS.has('2d') && (PREVIEW||QS.has('3d'));
 // Ink Studio art (prototype): with ?ink on the preview build, the prequel's kitten, the alley's props
 // and its floor are pixel sprites baked from Ink Studio models (tools/ink). Physics stays as it is.
 const INK_ON=PREVIEW && QS.has('ink');
-const LANES_ON=PREVIEW && QS.has('lanes');
+// Two lanes is a way to play the whole story, picked on the title screen (あそびかた) and kept in the
+// save. ?lanes on the preview build turns it on for that visit without changing the save.
+const LANES_FORCED=PREVIEW && QS.has('lanes');
+let LANES_ON=LANES_FORCED || !!loadSave().lanes;
 const INK={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
 // Two lanes (prototype): with ?lanes on the preview build, stage 1 has a front lane and a back lane
 // along the wall (one tap on the lane button, or the S / down key). Drawn by js/lanes.js; the physics is the
@@ -298,6 +301,15 @@ function load3D(){
     .then(()=>{ const r=window.NEKO_R3; R3.state=(r&&r.init(R))?2:-1; })
     .catch(()=>{ R3.state=-1; });
 }
+function setLanesMode(on){
+  on=!!on; if(on===LANES_ON) return;
+  LANES_ON=on; writeSave({lanes:on});
+  if(on){ makeLaneBtn(); loadLanes(); }
+  syncModeRow();
+}
+function syncModeRow(){ document.querySelectorAll('#modeRow button').forEach(b=>{ const on=(+b.dataset.mode===1)===LANES_ON; b.classList.toggle('on',on); b.setAttribute('aria-checked',on?'true':'false'); }); }
+document.querySelectorAll('#modeRow button').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); setLanesMode(+b.dataset.mode===1); }));
+syncModeRow();
 function loadLanes(){
   if(!LANES_ON||LANES.state) return;
   LANES.state=1;
@@ -999,9 +1011,11 @@ syncTapWords();
 // slides a little past the pad's edge); the last finger to move wins if two are down.
 const padTouch=new Map();
 // In the two-lane stage one tap on the lane button (or S / the down key) steps into the other lane.
-// The button only exists on the preview build with ?lanes, and only shows in that stage.
-const laneBtn=(()=>{
-  if(!LANES_ON) return null;
+// The button is made when two lanes is picked, and only shows in a two-lane stage.
+let laneBtn=null;
+function makeLaneBtn(){
+  if(laneBtn) return;
+  laneBtn=(()=>{
   const jump=$('jump'), col=document.createElement('div'), b=document.createElement('button');
   col.className='jumpcol'; b.id='laneBtn'; b.type='button'; b.textContent='奥へ'; b.setAttribute('aria-label','奥と手前を切り替え');
   jump.parentNode.insertBefore(col,jump); col.appendChild(b); col.appendChild(jump);
@@ -1018,7 +1032,9 @@ const laneBtn=(()=>{
   const up=()=>b.classList.remove('active');
   b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('pointerleave',up);
   return b;
-})();
+  })();
+}
+if(LANES_ON) makeLaneBtn();
 function syncLaneBtn(w){
   if(!laneBtn) return;
   const on=!!(w&&w.def.lanes&&S.mode==='play'&&IS_TOUCH());
