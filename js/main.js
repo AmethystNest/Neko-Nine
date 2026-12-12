@@ -255,7 +255,7 @@ function enterStage(i,withStory){
 // Mercy (only after a game over in this stage): a checkpoint appears, and traps
 // that killed you twice start showing a faint outline before they trigger.
 const HINT_AFTER=2;
-const M={deaths:0,known:new Map(),cpOn:false,cpReached:false,wingMode:false};
+const M={deaths:0,known:new Map(),cpOn:false,cpReached:false,wingMode:false,t0:0};
 // Rescue: on the 2nd cumulative game-over's retry, Nine comes back in wing form for that
 // stage's clear attempt — a double jump, and one trap hit forgiven.
 const WING_AT_RETIRES=2;
@@ -273,7 +273,7 @@ function syncMercyUI(){
   S.ui.known=k;
 }
 function startStage(i,fresh){
-  if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; }
+  if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; M.t0=S.playTime; }
   S.stage=i;
   S.world=new E.World(stageDef(i),spawnOpts());
   rollFlap(S.world);
@@ -341,7 +341,24 @@ function toast(text){
   const el=$('toast'); el.textContent=text; el.classList.add('on');
   clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('on'),2600);
 }
+// Per-stage records, kept per lap in the save as rec['<lap>-<stage>']={d,t}: the fewest misses and
+// the shortest play time for one clear. A run counts from entering the stage until its door,
+// game overs and retries included, so the record is what it really took.
+function fmtTime(t){ const m=Math.floor(t/60), s=t-m*60; return m+':'+(s<10?'0':'')+s.toFixed(1); }
+function recordClear(){
+  if(S.noSave) return;
+  const key=S.loop+'-'+(S.stage+1), d=M.deaths, t=Math.round((S.playTime-(M.t0||0))*10)/10;
+  const rec=Object.assign({},loadSave().rec), old=rec[key];
+  const better=[];
+  if(old && d<old.d) better.push('ミス '+d);
+  if(old && t<old.t) better.push(fmtTime(t));
+  if(old && !better.length) return;
+  rec[key]=old?{d:Math.min(d,old.d),t:Math.min(t,old.t)}:{d,t};
+  writeSave({rec});
+  if(better.length && !STAGES[S.stage].final) toast('記録更新 ・ '+better.join(' ・ '));
+}
 function onClear(){
+  recordClear();
   M.wingMode=false;
   const last=!!STAGES[S.stage].final;
   // the last door opens onto light: give it time, and let the music and rain go quiet
@@ -566,16 +583,17 @@ $('btnLapClose').addEventListener('click',()=>sheet('lap',false));
 // Stage select (unlocked after the ending): only stages you've actually reached that lap, spoiler-free otherwise.
 STAGES.forEach((d,i)=>{
   const b=document.createElement('button'); b.type='button';
-  b.innerHTML='<small>STAGE '+(i+1)+'</small><span></span>';
+  b.innerHTML='<small>STAGE '+(i+1)+'</small><span></span><em class="rec"></em>';
   b.addEventListener('click',e=>{ if(b.disabled) return; sheet('select',false); writeSave({stage:i,deaths:0,loop:selLap}); titleTap(e,i,true,selLap); });
   $('stageGrid').appendChild(b);
 });
 function seenOf(sv,lap){ return lap===2?Math.max(sv.seen2||0,dawnOf(sv)?10:0):Math.max(sv.seen1||0,clearsOf(sv)>=1?10:0); }
 function updateStageGrid(){
-  const seen=seenOf(loadSave(),selLap);
+  const sv=loadSave(), seen=seenOf(sv,selLap), recs=sv.rec||{};
   document.querySelectorAll('#stageGrid button').forEach((b,i)=>{
-    const open=seen>=i+1;
+    const open=seen>=i+1, r=recs[selLap+'-'+(i+1)];
     b.disabled=!open; b.querySelector('span').textContent=open?STAGES[i].name:'？？？';
+    b.querySelector('.rec').textContent=open&&r?'最少ミス '+r.d+' ・ '+fmtTime(r.t):'';
   });
 }
 // which lap the stage select starts
