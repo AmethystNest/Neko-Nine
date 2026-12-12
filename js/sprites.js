@@ -24,10 +24,10 @@ const DESIGNS={
     tail:[[9,17],[3,14],[4,7],1.3], eye:'big', acc:'ribbon'},
   // the extra stages: Nine before the name, before anything blue. Not offered as a look.
   // Drawn from Nine's own recipe (the same eyes, ears, whiskers and colours), only younger:
-  // a bigger head on a smaller body, short legs, a thin short tail, a tuft of fur on top.
-  stray:{name:'まだ名前のない子猫',hidden:true,eyeCute:true,desc:'頭の大きな子猫　首にはまだ何もない',
-    body:[18.5,19.5,8,4.8], neck:[23.5,16,3.8], head:[28.5,12,7.6,6.8], ear:12.4, earW:1.2, legs:[[12,15,20.5,23.5],3,3],
-    tail:[[10,18],[5,15],[5,9.5],1.05], eye:'oval', acc:'none', noPink:true, whiskers:true, tuft:true}
+  // a smaller Nine in every part: the same head-to-body balance, short legs, a thin short tail.
+  stray:{name:'まだ名前のない子猫',hidden:true,eyeCute:true,desc:'小さな体の子猫　首にはまだ何もない',
+    body:[18,18.5,9.6,5.6], neck:[24,15,4], head:[28.5,12.5,6.6,5.9], ear:11.6, earW:1.1, legs:[[11,14.5,21,24.5],3.5,3],
+    tail:[[8.5,17],[3.5,14],[4,8.5],1.15], eye:'oval', acc:'none', noPink:true, whiskers:true}
 };
 
 function makeGrid(){ return new Uint8Array(W*H); }

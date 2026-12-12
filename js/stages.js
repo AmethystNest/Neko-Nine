@@ -325,7 +325,7 @@ const LOOP2={
   // 9: the room you waited in with the lights off: the dark closes in from both sides.
   8:{ents:F=>{
       const es=STAGES[8].ents(F).filter(e=>e.constructor.name!=='Shadow');
-      return [F.DarkChase({startX:-80,tx:170,speed:120,accel:8,maxSpeed:175,leash:700,boostX:2150,boostSpeed:195}),...es,
+      return [F.DarkChase({startX:-80,tx:170,speed:133,accel:9,maxSpeed:194,leash:700,boostX:2150,boostSpeed:216}),...es,
         F.DarkChase({side:'right',startX:2700,speed:60,minX:2540,tx:1330})];
     }},
   // 10: the way home, told from your side: the things of those nights that could happen in any
@@ -356,9 +356,9 @@ const LOOP2={
       F.LightFloor({x:1790,w:250,seq:[[0.9,0.7],[0.3,0.3],[1.2,0.5]],phase:2.1}),
       // and then the dark of stage 9 and your own shadow come after you together, and the floor
       // gives way behind you all the way to the door. Flat out, or it's over.
-      F.DarkChase({startX:1820,tx:2040,speed:200,accel:60,maxSpeed:229,leash:220}),
+      F.DarkChase({startX:1820,tx:2040,speed:222,accel:66,maxSpeed:254,leash:220}),
       F.Shadow({tx:2040,delay:1.2}),
-      F.Collapse({x0:2100,x1:3000,speed:229,tx:2130}),
+      F.Collapse({x0:2100,x1:3000,speed:254,tx:2130}),
       F.Light({x:3050,y:370,r:170,warm:true,doorGlow:true})
     ]}
 };
@@ -385,69 +385,100 @@ const PREQUEL_EPILOGUE=[
 const KITTEN={jump:600,kitten:true};
 const PREQUEL=[
 // ---------------------------------------------------------------- extra 1
-// On the ground, among things in the way: boxes, a ditch, a car's splash, a broken gutter.
-// Short stops and starts, each one a small thing that is huge to a kitten.
+// The alley at ground level, packed with small things that are huge to a kitten: a box, a flowerpot,
+// a soggy crate over the ditch, a car's splash, lanterns you mustn't jump into, runoff that drags you back
+// under a broken gutter, a crate bobbing in the ditch, a loose manhole, and a car coming up behind you.
 Object.assign({
-  name:'夕立の路地', theme:'alleyEve', rain:1, width:1560,
+  name:'夕立の路地', theme:'alleyEve', rain:1, width:2600,
   story:['ぼくはひとりだった','雨はつめたくて　車の音はおおきくて'],
-  floors:[[0,520],[640,1560]],
-  checkpoint:{x:700},
-  goal:{x:1480}, goalStyle:'shelter',
+  floors:[[0,560],[680,1380],[1600,1740],[1824,2600]],
+  checkpoint:{x:1650},
+  goal:{x:2550}, goalStyle:'shelter',
   ents:F=>[
-    // a cardboard box in the way: a kitten can hop that much
-    F.Block({x:290,y:G-44,w:58,h:44,style:'box'}),
-    // a box lying across the ditch looks like a bridge. It is soaked through, and it doesn't reach the far side.
-    F.DropFloor({x:528,w:72,y:G,thick:50,delay:0.3,crack:true,crackSE:'boxsog',gravity:900,se:'splash',style:'box'}),
-    // a car goes by on the street behind: its headlights sweep the wall, then the puddle comes at you as a wave
-    F.Shot({from:'right',x0:1400,y:G-13,w:34,h:26,speed:520,delay:0.5,style:'wave',se:'splash',when:w=>w.P.x>=770}),
-    // a broken gutter that is dry... until you're under it. Then it keeps a rhythm: wait it out.
-    F.Spikes({x:1260,w:44,y:150,dirn:'down',maxH:G-150,style:'pour',se:'pour',delay:0.15,riseSpeed:1600,fallSpeed:1600,
-      hold:0.8,repeat:true,offT:1.2,when:w=>w.P.x>=1160})
+    // 0 a cardboard box in the way: a kitten can hop that much
+    F.Block({x:190,y:G-44,w:58,h:44,style:'box'}),
+    // 1 a flowerpot tips off a windowsill just as you land: wait a beat
+    F.FallBlock({x:372,w:24,h:24,y0:130,balcony:true,tx:300,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true}),
+    // 2 a box lying across the ditch looks like a bridge. It is soaked through, and it doesn't reach the far side.
+    F.DropFloor({x:568,w:72,y:G,thick:50,delay:0.3,crack:true,crackSE:'boxsog',gravity:900,se:'splash',style:'box'}),
+    // 3 a car goes by on the street ahead: headlights, then the puddle comes at you as a wave. Jump it here,
+    //   before the lanterns.
+    F.Shot({from:'right',x0:1150,y:G-13,w:34,h:26,speed:520,delay:0.45,style:'wave',se:'splash',when:w=>w.P.x>=700}),
+    // 4-5 paper lanterns swinging low over the alley: walk under them, but a jump here meets one
+    F.Pendulum({px:1120,py:90,len:262,amp:0.42,period:1.9,phase:0,r:18,style:'lamp'}),
+    F.Pendulum({px:1260,py:90,len:262,amp:0.42,period:1.9,phase:0.95,r:18,style:'lamp'}),
+    // 6 runoff pours down the alley toward the ditch and drags at your feet...
+    F.Conveyor({x:1160,w:180,v:-110,style:'stream'}),
+    // 7 ...right under a broken gutter that keeps a rhythm
+    F.Spikes({x:1214,w:44,y:150,dirn:'down',maxH:G-150,style:'pour',se:'pour',delay:0.15,riseSpeed:1600,fallSpeed:1600,
+      hold:0.8,repeat:true,offT:1.2,when:w=>w.P.x>=1110}),
+    // 8 the second ditch is too wide for a kitten, but a crate is floating in it, bobbing on the runoff
+    F.Mover({x:1445,y:404,w:70,h:16,ax:'y',range:22,period:1.7,style:'float'}),
+    // 9 a manhole cover that isn't seated: it tips under a kitten's weight
+    F.TrapFloor({x:1740,w:84,dir:'rl',delay:0.02,speed:900,style:'manhole'}),
+    // 10 another car, this time from behind you: its lights come up over your shoulder
+    F.Shot({from:'left',x0:1700,y:G-13,w:34,h:26,speed:520,delay:0.3,style:'wave',se:'splash',when:w=>w.P.x>=1900}),
+    // 11 the last gutter by the shelter
+    F.Spikes({x:2450,w:44,y:150,dirn:'down',maxH:G-150,style:'pour',se:'pour',delay:0.15,riseSpeed:1600,fallSpeed:1600,
+      hold:0.7,repeat:true,offT:1.0,when:w=>w.P.x>=2350&&w.P.ground})
   ]
 },KITTEN),
 // ---------------------------------------------------------------- extra 2
-// Up on the roofs: a climb. The crow, the loose tiles, a board on the washing line to ride across,
-// a futon airing on the rail that bounces you up to the high roof, and the evening wind on the way down.
+// Up on the roofs: a climb, then a long glide. The crow, loose tiles, a board on the washing line,
+// a futon that bounces you up to the high roof, an umbrella left by the parapet to float over the widest
+// gap when the wind lets you, thunder that aims where you're headed, a skylight, and a balcony's flowerpot.
 Object.assign({
-  name:'夕暮れの屋根', theme:'roofEve', rain:1, width:1820,
+  name:'夕暮れの屋根', theme:'roofEve', rain:1, width:2860,
   story:['からすが鳴いて　空がだんだん暗くなる','どこかあたたかい場所にいきたかった'],
-  floors:[[0,380,420],[520,600,400],[700,780,400],[1020,1180,420],[1180,1420,290],[1520,1820,410]],
+  floors:[[0,380,420],[520,600,400],[700,780,400],[1020,1180,420],[1180,1440,290],[1820,2300,410],[2400,2460,400],[2540,2860,400]],
   checkpoint:{x:1050,y:420},
-  goal:{x:1740,y:410},
+  goal:{x:2780,y:400},
   ents:F=>[
-    // the crow on the antenna caws when you reach the edge, and swoops through the height of your jump.
-    // Let it pass first.
+    // 0 the crow on the antenna caws when you reach the edge, and swoops through the height of your jump
     F.Shot({from:'right',x0:760,y:300,w:34,h:18,speed:800,delay:0.25,style:'crow',se:'swoosh',warnSE:'crow',
       when:w=>w.P.ground&&w.P.x>=330&&w.P.x<=380}),
-    // loose roof tiles: they slide away under a kitten that dawdles
+    // 1 loose roof tiles: they slide away under a kitten that dawdles
     F.DropFloor({x:600,w:100,y:400,thick:14,delay:0.1,crack:true,gravity:2400,se:'tiles',style:'tile'}),
-    // a board left on the washing line between two roofs, swinging slowly across the gap: ride it
-    F.Mover({x:790,y:400,w:66,h:12,ax:'x',range:150,period:3.4,style:'line'}),
-    // a futon airing on the low roof: it bounces a kitten up to the high roof the wall hides
+    // 2 a board left on the washing line between two roofs, swinging slowly across the gap: ride it
+    F.Mover({x:784,y:400,w:66,h:12,ax:'x',range:160,period:3.4,style:'line'}),
+    // 3 a futon airing on the low roof: it bounces a kitten up to the high roof the wall hides
     F.Spring({x:1100,w:40,power:790,style:'futon'}),
-    // the evening wind blows from the town across the last gap: jump down when it drops
-    F.Wind({x0:1380,x1:1540,v:-170,onT:1.2,offT:1.6,phase:0})
+    // 4 an umbrella someone left by the parapet: held open, you float down slowly...
+    F.Umbrella({x:1400,y:290,boost:70,until:1840}),
+    // 5 ...but the evening wind comes back off the town in gusts. Float across in the calm.
+    F.Wind({x0:1440,x1:1820,v:-200,onT:1.8,offT:2.4,phase:0}),
+    // 6 thunder: the warning lands where you are heading. Stop, and it misses.
+    F.Lightning({lock:0.5,strike:1.0,predict:true,width:34,when:w=>w.P.ground&&w.P.x>=2060&&w.P.x<2200}),
+    // 7 a skylight in the next roof: glass doesn't hold even a kitten
+    F.DropFloor({x:2460,w:80,y:400,thick:12,delay:0.05,gravity:2400,se:'glass',style:'glass'}),
+    // 8 a flowerpot knocked off a balcony as you pass under it
+    F.FallBlock({x:2692,w:24,h:24,y0:130,balcony:true,landY:400,tx:2620,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true})
   ]
 },KITTEN),
 // ---------------------------------------------------------------- extra 3
-// The night street: the stream of umbrellas, then a flooded road under failing streetlights,
-// where only the lit stones can be seen to step on. Past them, someone crouching in the rain.
+// The night street: the stream of umbrellas, a bicycle out of the dark, a level crossing, then a flooded road
+// under streetlights where only the lit stones can be seen to step on. Past them, someone crouching in the rain.
 Object.assign({
-  name:'なまえのない夜', theme:'street', rain:1, width:2160, music:'home',
+  name:'なまえのない夜', theme:'street', rain:1, width:3100, music:'home',
   story:['階段をおりると夜になっていた','傘がいくつもぼくの横を通りすぎていった'],
-  floors:[[0,430],[500,1500],[1860,2160]],
-  checkpoint:{x:1400},
-  goal:{x:2060}, goalStyle:'owner',
+  floors:[[0,430],[500,2200],[2750,3100]],
+  checkpoint:{x:1850},
+  goal:{x:3000}, goalStyle:'owner',
   final:true,
   ents:F=>[
-    // umbrellas on the way home from the station. Nobody looks down; they walk you back into the ditch.
+    // 0 umbrellas on the way home from the station. Nobody looks down; they walk you back into the ditch.
     F.Crowd({umbrella:true,pw:30,tx:560,spawnX:1200,endX:400,speed:120,count:4,heights:[78,70,84,74],gaps:[2.0,1.7,2.2]}),
-    // the road beyond is flooded. Under each streetlight a stretch of pavement shows; when the light dies,
-    // you can't tell it from the water. The lamps come on one after another down the road, so the way
-    // across is to follow the light: step on as a lamp comes on, and move on when the next one does.
-    F.LightFloor({x:1500,w:110,onT:1.8,offT:1.0,phase:0,style:'street'}),
-    F.LightFloor({x:1660,w:90,onT:1.4,offT:1.4,phase:1.9,style:'street'}),
-    F.LightFloor({x:1790,w:70,onT:1.8,offT:1.0,phase:1.0,style:'street'})
+    // 1 the last shop on the street pulls its shutter down as you pass, then lifts it a little to look out
+    F.Shutter({x:1330,w:58,top:G-112,tx:1290,delay:0.2,dropSpeed:520,holdClosed:1.4,riseSpeed:300,gap:70,style:'shop'}),
+    // 2 a bicycle with no light comes out of the dark at kitten height
+    F.Shot({from:'right',x0:1900,y:G-15,w:44,h:30,speed:430,delay:0.5,style:'bike',se:'swoosh',when:w=>w.P.x>=1440}),
+    // 3 the level crossing: the bell starts as you reach it. Wait for the train.
+    F.Crossing({x0:1680,x1:1780,tx:1620,trains:[{at:0.6,dur:0.9}],bells:[[0,1.9]]}),
+    // 4-6 the road beyond is flooded. Under each streetlight a stretch of pavement shows; when the light dies
+    //   you can't tell it from the water. The lamps come on one after another: follow the light.
+    F.LightFloor({x:2200,w:130,onT:1.8,offT:1.0,phase:0,style:'street'}),
+    F.LightFloor({x:2390,w:130,onT:1.4,offT:1.4,phase:1.9,style:'street'}),
+    F.LightFloor({x:2580,w:110,onT:1.8,offT:1.0,phase:1.0,style:'street'})
   ]
 },KITTEN)
 ];

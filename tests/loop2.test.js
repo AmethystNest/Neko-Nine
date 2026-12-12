@@ -7,7 +7,7 @@ const wait=t=>({t});
 const L2={loop:2,maxT:60};
 const CP10={spawn:{x:1330,y:420}};
 const S10_1=[walk(X(250)),wait(1.0),walk(w=>w.ents[0].st!=='run'||w.ents[0].x<w.P.x-30),walk(X(685))];
-const S10_2=[{r:1,j:1,p:1,t:0.05},{r:1,until:X(730)},{until:GR},{until:w=>w.ents[1].solids[2].on},walk(X(790)),{r:1,j:1,p:1,t:0.6},{r:1,until:X(860)},{until:GR},walk(X(1000)),{until:GR}];
+const S10_2=[{r:1,j:1,p:1,t:0.05},{r:1,until:X(720)},{until:GR},{until:w=>w.ents[1].solids[2].on},walk(X(790)),{r:1,j:1,p:1,t:0.6},{r:1,until:X(860)},{until:GR},walk(X(1000)),{until:GR}];
 const S10_3=[walk(X(1045)),{l:1,until:X(1168)},{l:1,j:1,p:1,t:0.25},{l:1,until:GR},{until:GR},wait(0.1),walk(X(1385))];
 // the tubes: jump when the one ahead is dark or the one underfoot starts to flicker
 const S10_TUBES={fn:(w,inp)=>{ const P=w.P, L=[w.ents[3],w.ents[4],w.ents[5]]; inp.right=true; inp.press=false;
@@ -66,7 +66,7 @@ const S7_HOP=(w,inp)=>{ const c=w.ents[2]; inp.right=inp.left=false;
 const S7_PASSED=w=>w.ents[2].n>=6&&w.ents[2].people.every(p=>!p.s.on||p.s.x+26<w.P.x-12);
 const S7_REST=[walk(X(555)),{until:w=>w.ents[1].tm>2.2},walk(X(602)),{l:1,until:XL(560)},{until:w=>w.ents[1].st==='done'},walk(X(990)),{r:1,j:1,p:1,t:0.02},{r:1,until:GR},walk(X(1300)),{r:1,j:1,p:1,t:0.02},{r:1,until:GR},walk(X(2000)),{l:1,until:XL(1520)}];
 const dodge=(w,inp)=>{ inp.right=true; if(w._jt>0){ w._jt-=1/120; inp.jump=w._jt>0; return; } if(!w.P.ground) return;
-  for(const e of w.ents){ if(e.kind!=='pendulum') continue; const dx=e.bx()-w.P.x; if(e.by()>320&&dx>-10&&dx<130){ inp.press=true; inp.jump=true; w._jt=0.6; } } };
+  for(const e of w.ents){ if(e.kind!=='pendulum') continue; const dx=e.bx()-w.P.x; if(e.by()>300&&dx>-10&&dx<130){ inp.press=true; inp.jump=true; w._jt=0.6; } } };
 const S8_LEDGE=[{fn:dodge,until:X(570)},{until:GR},{l:1,until:XL(640)},wait(0.3),{until:w=>w.ents[1].ang<-0.3},walk(X(655)),{r:1,j:1,p:1,until:X(840)},{j:1,until:GR}];
 const S9_SOL=[walk(X(405)),...jumpR(0.6),walk(X(690)),...jumpR(0.6),walk(X(985)),{until:w=>w.ents[2].s.x<1045},{r:1,j:1,p:1,t:0.3},{r:1,until:GR},walk(X(1100)),
   {until:w=>w.ents[2].s.x>1160},{r:1,j:1,p:1,until:X(1318)},{j:1,until:GR},{until:GR},wait(0.45),walk(X(1453)),wait(0.35),walk(X(1705)),...jumpR(0.6),walk(X(1860)),...jumpR(0.6),walk(X(2000)),walk(X(2470))];
@@ -91,9 +91,9 @@ const cases={
 ],
 4:[
   ['walk straight across',  'dead', [walk(X(2000))]],
-  ['walk across from the stone','dead',[walk(X(245)),wait(2.4),walk(X(445)),wait(0.6),walk(X(2000))]],
+  ['walk across from the stone','dead',[walk(X(230)),wait(2.4),walk(X(445)),wait(0.6),walk(X(2000))]],
   ['from the checkpoint',   'clear',[wait(1.2),{fn:S4_SMART,until:X(2000)}],{spawn:{x:445,y:420}}],
-  ['read both rhythms',     'clear',[walk(X(245)),wait(2.4),walk(X(445)),wait(0.6),{fn:S4_SMART,until:X(2000)}]],
+  ['read both rhythms',     'clear',[walk(X(230)),wait(2.4),walk(X(445)),wait(0.6),{fn:S4_SMART,until:X(2000)}]],
 ],
 5:[
   ['the first night\'s route','dead',[walk(X(150)),wait(0.05),{until:w=>w.ents[1].st==='cycle'&&!w.ents[1].on&&w.ents[1].tm%(1.34)>0.72&&w.ents[1].tm%1.34<0.8},walk(X(300)),...jumpR(0.6),{until:GR},{until:w=>w.ents[5].x<680},{j:1,p:1,t:0.5},{until:GR},{until:w=>w.ents[6].x<440},walk(X(740)),{until:w=>w.ents[7].st==='done'},walk(X(2000))]],
