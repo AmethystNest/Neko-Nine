@@ -203,6 +203,13 @@ body.nohud #pauseBtn{opacity:0;pointer-events:none}
 .sheet label{display:grid;grid-template-columns:5.5em 1fr 2.6em;align-items:center;gap:10px;font:600 14px/1 var(--serif);letter-spacing:.08em}
 .sheet input[type=range]{width:100%;accent-color:#7f9dff}
 .sheet input[type=checkbox]{justify-self:start;width:22px;height:22px;margin:0;accent-color:#7f9dff}
+/* ---- what's new (shown once after an update, on the title) ---- */
+#news .box{max-width:min(92vw,460px)}
+#news .newsVer{margin:-6px 0 0;color:#b5acd8;font:600 12px/1 var(--serif);letter-spacing:.14em}
+#news ul{margin:0;padding:0 0 0 1.1em;display:flex;flex-direction:column;gap:6px;font:600 14px/1.45 var(--serif);letter-spacing:.04em}
+#news li::marker{color:#8b7dff}
+#news .newsScroll{max-height:calc(100vh - 170px);max-height:calc(100dvh - 170px);overflow:auto;-webkit-overflow-scrolling:touch}
+@media (orientation:landscape) and (max-height:420px){ #news .box{gap:8px;padding:14px 22px 12px} #news h2{font-size:22px} #news ul{font-size:13px;gap:3px} }
 .sheet .help{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:2px 0 4px;font:600 14px/1.45 var(--serif);letter-spacing:.06em}
 .sheet .help dt{color:#b5acd8;white-space:nowrap}
 .sheet .help dd{margin:0}
@@ -360,6 +367,12 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
   <div id="archiveRead" class="archiveRead" hidden><div class="archTitle"></div><div class="archBody"></div></div>
   <button class="item" id="btnArchiveBack" type="button">とじる</button>
 </div></div>
+<div id="news" class="sheet" aria-hidden="true"><div class="box">
+  <h2>Update</h2>
+  <p class="newsVer" id="newsVer"></p>
+  <div class="newsScroll"><ul id="newsList"></ul></div>
+  <button class="item" id="btnNewsClose" type="button">とじる</button>
+</div></div>
 <div id="help" class="sheet" aria-hidden="true"><div class="box">
   <h2>Controls</h2>
   <dl class="help pc">
@@ -394,14 +407,17 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
 if('serviceWorker' in navigator && location.protocol!=='file:'){
   addEventListener('load',()=>{
     navigator.serviceWorker.register('./sw.js').then(reg=>{
-      // a controller was already active for this load: any later swap is a real update, not first install
+      // a controller was already active for this load: any later swap is a real update, not first install.
+      // The button only shows on the title (never mid-night): main.js decides when.
       const hadController=!!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
         if(!hadController) return;
-        const btn=document.getElementById('updateBtn');
-        if(btn) btn.hidden=false;
+        window.__nekoUpdateReady=true;
+        if(window.nekoOfferUpdate) window.nekoOfferUpdate();
       });
       setInterval(()=>reg.update().catch(()=>{}),30*60*1000);
+      // a home-screen app on iPhone is usually resumed, not reloaded: look for an update on coming back
+      document.addEventListener('visibilitychange',()=>{ if(!document.hidden) reg.update().catch(()=>{}); });
     }).catch(()=>{});
   },{once:true});
   const upBtn=document.getElementById('updateBtn');

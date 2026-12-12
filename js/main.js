@@ -523,6 +523,37 @@ $('credits').addEventListener('pointerdown',e=>{ if(S.mode!=='credits') return; 
 document.addEventListener('pointerdown',()=>{ if(S.mode==='ending' && END.phase==='talk' && END.idx>=0) END.lineAt=Math.min(END.lineAt,END.t+0.05); });
 
 // ---------------------------------------------------------------------------
+// What's new: shown once on the title after the game was updated. A first-time
+// player (nothing saved yet) never sees it; the version is just noted.
+// ---------------------------------------------------------------------------
+const GAME_VERSION='1.1';
+const WHATS_NEW=[
+  '効果音を、録音された音に入れ替えました',
+  '◀▶は指をすべらせて切り替えられます。ミスのあとはタップですぐ復活。ボタンの大きさと左右も設定で変えられます',
+  '羽の助けは、ステージごとに1回呼べるようになりました',
+  'ステージセレクトに、ステージごとの記録が出ます',
+  '穴の奥行き、機械、電車、時計塔の歯車など、景色とギミックを描き込みました',
+  '遊んでいる間は、画面が暗くならなくなりました',
+];
+const NEWS_KEY='nekonine.seenVersion';
+let newsChecked=false;
+function maybeShowNews(){
+  if(newsChecked||S.noSave) return; newsChecked=true;
+  let seen=null, played=false;
+  try{ seen=localStorage.getItem(NEWS_KEY); played=!!(localStorage.getItem(SAVE_KEY)||localStorage.getItem(SETTINGS_KEY)); }catch(_){ return; }
+  if(seen===GAME_VERSION) return;
+  if(!played){ try{ localStorage.setItem(NEWS_KEY,GAME_VERSION); }catch(_){} return; }
+  $('newsVer').textContent='ver '+GAME_VERSION;
+  const ul=$('newsList'); ul.textContent='';
+  for(const t of WHATS_NEW){ const li=document.createElement('li'); li.textContent=t; ul.appendChild(li); }
+  // let the title come up first, and only open if we are still on it
+  setTimeout(()=>{ if(S.mode==='title' && !document.querySelector('.sheet.show')) sheet('news',true); else newsChecked=false; },900);
+}
+function closeNews(){ sheet('news',false); try{ localStorage.setItem(NEWS_KEY,GAME_VERSION); }catch(_){} }
+// A newer version has been fetched: offer the reload on the title only, so a night is never interrupted.
+window.nekoOfferUpdate=()=>{ const b=$('updateBtn'); if(b) b.hidden=!(window.__nekoUpdateReady && S.mode==='title'); };
+
+// ---------------------------------------------------------------------------
 // Title
 // ---------------------------------------------------------------------------
 function toTitle(){
@@ -544,6 +575,7 @@ function toTitle(){
   t.style.display='';
   t.classList.remove('play'); void t.offsetWidth;
   requestAnimationFrame(()=>{ t.classList.remove('hide'); t.classList.add('play'); });
+  window.nekoOfferUpdate(); maybeShowNews();
   if(AU.ready){ AU.music(dawnOf(sv)?'dawn':'title'); AU.setRain(sv.cleared?0:0.45); }
 }
 function beginGame(fromStage,picked,lap){
@@ -559,6 +591,7 @@ function beginGame(fromStage,picked,lap){
   // a continued run keeps its clock, so the credits show the whole run's play time
   S.playTime=fromStage>0&&!picked?(sv.playTime||0):0;
   M.wingMode=false;
+  $('updateBtn').hidden=true;
   const t=$('titleScreen'); t.classList.add('hide'); setTimeout(()=>{ if(t.classList.contains('hide')) t.style.display='none'; },700);
   enterStage(fromStage,fromStage===0?'prologue':true);
 }
@@ -718,6 +751,7 @@ $('btnSettingsClose').addEventListener('click',()=>sheet('settings',false));
 $('btnPauseHelp').addEventListener('click',()=>{ sheet('help',true); });
 $('btnHelp').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); sheet('help',true); });
 $('btnHelpClose').addEventListener('click',()=>sheet('help',false));
+$('btnNewsClose').addEventListener('click',e=>{ e.stopPropagation(); closeNews(); });
 $('btnQuit').addEventListener('click',()=>{
   S.paused=false; sheet('pause',false); sheet('settings',false); sheet('help',false);
   S.respawnAt=0; S.clearAt=0;
@@ -805,8 +839,8 @@ addEventListener('keydown',e=>{
   if(isRight(e)) input.right=true;
   if(isJump(e)){ if(!input.jump){ input.press=true; skipRespawnWait(); } input.jump=true; e.preventDefault(); }
   // a help/settings sheet opened from the title: Esc closes it, other keys are ignored
-  const sub=['archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
-  if(sub && !S.paused){ if(e.key==='Escape') sheet(sub,false); return; }
+  const sub=['news','archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
+  if(sub && !S.paused){ if(e.key==='Escape'){ if(sub==='news') closeNews(); else sheet(sub,false); } return; }
   if(e.key==='Escape'||keyIs(e,['KeyP'],['p'])){ if(sub){ sheet(sub,false); return; } if(S.paused) resumeGame(); else pauseGame(); return; }
   if(S.paused){ if(e.key==='Enter') resumeGame(); return; }
   if(e.key==='Enter'||e.code==='Space'){
