@@ -1103,7 +1103,27 @@ function stepWorld(w,h){
   }
   w.events.length=0;
 }
+// Frame governor: a phone that can't draw every frame at full sharpness gets a lighter canvas.
+// Every 2 seconds of play it looks at the frame times (two such windows in a row must agree). Frames that came late (well over the usual
+// frame time of this screen), or the game's own work taking most of a frame, mean the phone is
+// struggling, and the canvas drops a step in sharpness (2x, 1.5x, 1x pixels), never back up in that
+// session, so it can't flicker between the two. A steady 30 fps (iPhone Low Power Mode) has no late
+// frames and changes nothing.
+const gov={frames:[],work:[]};
+function govern(dtms,workms,active){
+  if(!active||document.hidden||!(dtms>0)||dtms>100){ if(!active) gov.frames.length=gov.work.length=0; return; }
+  gov.frames.push(dtms); gov.work.push(workms);
+  if(gov.frames.length<120) return;
+  const f=gov.frames.slice().sort((a,b)=>a-b), base=f[Math.floor(f.length*0.1)];
+  const late=gov.frames.filter(x=>x>base*1.6).length/gov.frames.length;
+  const wk=gov.work.slice().sort((a,b)=>a-b)[Math.floor(gov.work.length/2)];
+  gov.last={late,wk,base}; gov.frames.length=gov.work.length=0;
+  // two struggling windows in a row, so a screen that just changed its refresh rate doesn't count
+  gov.bad=(late>0.2||wk>12)?(gov.bad||0)+1:0;
+  if(gov.bad>=2 && R.dpr>1){ gov.bad=0; R.dprCap=R.dpr>1.5?1.5:1; R.resize(); gov.lowered=(gov.lowered||0)+1; }
+}
 function loop(now){
+  const t0=performance.now(), dtms=now-last;
   const steps=pacer.frame(now);
   if(!wake.refused && wantWake()!==!!(wake.lock||wake.asking)) syncWake();
   const dt=Math.min(0.05,(now-last)/1000); last=now;
@@ -1139,6 +1159,7 @@ function loop(now){
       R.ending(END,dt);
     }
   }catch(err){ if(!loop.warned){ loop.warned=true; console.error(err); } }
+  govern(dtms,performance.now()-t0,active&&S.mode==='play');
   requestAnimationFrame(loop);
 }
 
@@ -1199,7 +1220,7 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   if(q.has('loop')) S.loop=+q.get('loop')||1;
   if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(lapStages(S.loop).length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
   if(q.has('ending')){ $('splash').classList.add('hide'); $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; S.deaths=+q.get('ending')||37; S.lives=3; startEnding(); }
-  window.__neko={S,input,R,R3,INK,LANES,useLook,END,startStage,startEnding};
+  window.__neko={S,input,R,R3,INK,LANES,useLook,END,startStage,startEnding,gov};
   requestAnimationFrame(loop);
 })();
 })();
