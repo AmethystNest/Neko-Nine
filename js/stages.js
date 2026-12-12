@@ -505,51 +505,180 @@ const LANES1=Object.assign({},STAGES[0],{
   ]
 });
 
-// Stage 2 in two lanes: the alley is narrow. The pot falls into whichever lane you are walking in,
-// and the truck is as wide as the alley, so stepping aside does not help: get on its roof. The
-// roadworks plate lies in the front lane; the back lane is an open hole.
+// Another Side, stage 2 (paper planes in the rain): planes glide in low along your lane. Hop over
+// them, or step aside; they follow you across, a little late. A card stands up before the gap, and a
+// page turns over the gap that is too wide to jump.
 const LANES2=Object.assign({},STAGES[1],{
-  lanes:true,
-  floors:[[0,350],[500,680],[880,1000]],
-  floorsBack:[[0,350],[500,680],[880,1000]],
-  checkpoint:{x:590},
-  goal:{x:905,lane:1},
+  lanes:true, width:2000,
+  floors:[[0,600],[720,1280],[1520,2000]],
+  floorsBack:[[0,600],[720,1280],[1520,2000]],
+  checkpoint:{x:760},
+  goal:{x:1910,lane:0},
   ents:F=>[
-    F.Deco({type:'window',x:304,y:150,lane:1}),
-    F.FallBlock({x:292,w:24,h:24,y0:130,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:1,
-      when:(w,e)=>{ if(w.P.x<205) return false; e.lane=w.P.lane; return true; }}),
-    F.Truck({startX:1010,minX:470,speed:520,wide:true,roof:'#d4d7dc',when:w=>w.P.x>=640&&w.P.x<760}),
-    F.TrapFloor({x:680,w:200,dir:'mid',delay:0.05,speed:900,style:'plate',lane:0,armed:w=>!!w.flags.wallDone})
+    F.PaperPlane({wake:220,x0:760,xEnd:-80,speed:300,hy:18}),
+    F.PopUp({x:540,w:40,h:150,yours:true,reach:170}),
+    F.PaperPlane({wake:820,x0:1330,xEnd:500,speed:320,hy:18}),
+    F.PaperPlane({wake:960,x0:1500,xEnd:600,speed:300,hy:18,follow:0.3}),
+    F.FlipPage({x:1280,w:240,side:1,period:1.7,flip:0.45}),
+    F.PaperPlane({wake:1560,x0:2100,xEnd:1300,speed:330,hy:18})
   ]
 });
 
-// Stage 3 in two lanes: the presses stay in the front lane. The back lane looks like the way round
-// them, but it is a belt running back toward a gap: walk on it and it carries you in; hop along it
-// and it is a way past the presses and the falling floor. Both bolts fly down your lane.
+// Another Side, stage 3 (rubber stamps in the factory): a stamp hangs over your lane and keeps
+// above you, then stops where you are heading and comes down. Stop short, or step aside once it stops. The second one is
+// aims a little sooner. Pages turn over the gaps.
 const LANES3=Object.assign({},STAGES[2],{
-  lanes:true,
-  floors:[[0,600],[740,1000]],
-  floorsBack:[[0,250],[330,1000]],
-  checkpoint:{x:560},
-  goal:{x:920,lane:0},
-  ents:F=>{
-    const A=F.Crusher({x:330,w:90,h:150,tx:285,delay:0.2,fallSpeed:920,hold:0.55,riseSpeed:430,lane:0});
-    const B=F.Crusher({x:420,w:90,h:150,delay:0.05,fallSpeed:1100,hold:0.7,riseSpeed:430,lane:0,
-      when:w=>w.P.x>=408 && A.st==='done'});
-    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
-    return [A,B,
-      F.Shot({from:'left',y:G-22,w:54,h:8,speed:720,delay:0.1,style:'bolt',lane:0,when:yours(w=>B.st==='hold'&&w.P.x<540)}),
-      F.DropFloor({x:600,w:140,delay:0.14,speed:520,lane:0}),
-      F.Shot({from:'right',y:G-22,w:54,h:8,speed:900,delay:0.0,style:'bolt',lane:0,when:yours(w=>w.P.x>=800)}),
-      F.Conveyor({x:330,w:270,v:-330,lane:1})
-    ];
-  }
+  lanes:true, width:2200,
+  floors:[[0,700],[880,1500],[1700,2200]],
+  floorsBack:[[0,700],[880,1500],[1700,2200]],
+  checkpoint:{x:920},
+  goal:{x:2110,lane:1},
+  ents:F=>[
+    F.Stamp({xa:250,xb:700,wakeAhead:150}),
+    F.FlipPage({x:700,w:180,side:0,period:1.6,flip:0.42}),
+    F.Stamp({xa:1000,xb:1500,wakeAhead:80,hover:0.55}),
+    F.PopUp({x:1300,w:40,h:150,yours:true}),
+    F.FlipPage({x:1500,w:200,side:1,period:1.5,flip:0.4})
+  ]
 });
 
+// Another Side, stage 4 (paper boats in the sewer): boats cross the water. Stand on one too long and
+// it soaks through and sinks. Over the wide water two boats pass each other in the two lanes: change
+// lanes from one to the other as they meet.
+const LANES4=Object.assign({},STAGES[3],{
+  lanes:true, width:2300,
+  floors:[[0,500],[800,1200],[1600,2300]],
+  floorsBack:[[0,500],[800,1200],[1600,2300]],
+  checkpoint:{x:830},
+  goal:{x:2200,lane:0},
+  ents:F=>[
+    F.PaperBoat({xa:500,xb:800,w:70,soak:1.6,speed:70,lane:0}),
+    F.PaperBoat({xa:500,xb:800,w:70,soak:1.6,speed:90,lane:1}),
+    F.PopUp({x:1020,w:40,h:150,yours:true}),
+    F.PaperBoat({xa:1200,xb:1460,w:80,soak:1.8,speed:80,lane:0}),
+    F.PaperBoat({xa:1340,xb:1600,w:80,soak:1.8,speed:80,lane:1}),
+    F.PaperPlane({wake:1700,x0:2300,xEnd:1400,speed:300,hy:18})
+  ]
+});
+
+// Another Side, stage 5 (erasers in the white lab): an eraser comes along the back lane, rubbing out
+// the floor behind it. Cross to the front before it reaches you; the front has its gaps. A card
+// stands up in your lane, and a plane comes in at the end.
+const LANES5=Object.assign({},STAGES[4],{
+  lanes:true, width:2400,
+  floors:[[0,800],[950,1600],[1750,2400]],
+  floorsBack:[[0,600],[1400,1700],[2300,2400]],
+  checkpoint:{x:980},
+  goal:{x:2320,lane:0},
+  ents:F=>[
+    F.Eraser({lane:1,x0:600,x1:1420,wake:420,speed:160,paper:[[600,1400]]}),
+    F.PopUp({x:1150,w:40,h:150,yours:true}),
+    F.Eraser({lane:1,x0:1700,x1:2320,wake:1420,speed:180,paper:[[1700,2300]]}),
+    F.PaperPlane({wake:1800,x0:2450,xEnd:1500,speed:320,hy:18})
+  ]
+});
+
+// Another Side, stage 6 (scissors on the roof): the scissors chase you the whole way, cutting the
+// roof behind you. Planes come the other way, low, and a card stands up in your lane near the end.
+const LANES6=Object.assign({},STAGES[5],{
+  lanes:true, width:2400,
+  floors:[[0,560],[2200,2400]],
+  floorsBack:[[0,560],[2200,2400]],
+  checkpoint:{x:1480},
+  goal:{x:2320,lane:1},
+  ents:F=>[
+    F.Scissors({x0:500,x1:2205,wake:640,speed:215,lag:0.45,paper:[[560,1300],[1440,2200]]}),
+    F.PaperPlane({wake:900,x0:1550,xEnd:700,speed:300,hy:18}),
+    F.PaperPlane({wake:1560,x0:2350,xEnd:1300,speed:320,hy:18}),
+    F.PopUp({x:1860,w:40,h:160,yours:true,reach:170})
+  ]
+});
+
+// Another Side, stage 7 (paper trains at the last station): a paper train comes in along your lane.
+// Step across before it arrives (or hop it, if you dare); it changes lanes after you, a little late. Pages
+// turn over the gaps between the platforms.
+const LANES7=Object.assign({},STAGES[6],{
+  lanes:true, width:2400,
+  floors:[[0,900],[1050,1700],[1850,2400]],
+  floorsBack:[[0,900],[1050,1700],[1850,2400]],
+  checkpoint:{x:1080},
+  goal:{x:2320,lane:0},
+  ents:F=>[
+    F.PaperPlane({style:'train',wake:300,x0:1250,xEnd:-200,speed:420,hy:0,w:120,h:64,follow:0.6}),
+    F.FlipPage({x:900,w:150,side:0,period:1.5,flip:0.42}),
+    F.PaperPlane({style:'train',wake:1150,x0:2100,xEnd:600,speed:450,hy:0,w:120,h:64,follow:0.5}),
+    F.FlipPage({x:1700,w:150,side:1,period:1.4,flip:0.4}),
+    F.PopUp({x:2050,w:40,h:150,yours:true})
+  ]
+});
+
+// Another Side, stage 8 (the clock tower): the pages turn on the beat over every gap, and two stamps
+// keep time above you between them.
+const LANES8=Object.assign({},STAGES[7],{
+  lanes:true, width:2500,
+  floors:[[0,600],[760,1300],[1460,2000],[2160,2500]],
+  floorsBack:[[0,600],[760,1300],[1460,2000],[2160,2500]],
+  checkpoint:{x:1480},
+  goal:{x:2420,lane:1},
+  ents:F=>[
+    F.FlipPage({x:600,w:160,side:0,period:1.2,flip:0.36}),
+    F.Stamp({xa:820,xb:1280,wakeAhead:100,hover:0.6}),
+    F.FlipPage({x:1300,w:160,side:1,period:1.2,flip:0.36,phase:0.6}),
+    F.Stamp({xa:1520,xb:1980,wakeAhead:100,hover:0.5}),
+    F.PopUp({x:1760,w:40,h:150,yours:true}),
+    F.FlipPage({x:2000,w:160,side:0,period:1.2,flip:0.36})
+  ]
+});
+
+// Another Side, stage 9 (in the dark): the scissors follow you through the dark the whole way. Cards
+// stand up in your lane, and a plane comes at you out of the dark. The lanterns light the way.
+const LANES9=Object.assign({},STAGES[8],{
+  lanes:true, width:2600,
+  floors:[[0,400],[2400,2600]],
+  floorsBack:[[0,400],[2400,2600]],
+  checkpoint:{x:1400},
+  goal:{x:2500,lane:1},
+  ents:F=>[
+    F.Scissors({x0:340,x1:2405,wake:460,speed:225,lag:0.45,paper:[[400,1220],[1360,2400]]}),
+    F.PopUp({x:900,w:40,h:160,yours:true,reach:170}),
+    F.PaperPlane({wake:1250,x0:1950,xEnd:900,speed:320,hy:18}),
+    F.PopUp({x:1760,w:40,h:170,yours:true,reach:170}),
+    F.Light({x:640,y:300,r:150,warm:true,lantern:true}),
+    F.Light({x:1290,y:300,r:150,warm:true,lantern:true}),
+    F.Light({x:1950,y:300,r:150,warm:true,lantern:true}),
+    F.Light({x:2500,y:300,r:150,warm:true,lantern:true})
+  ]
+});
+
+// Another Side, stage 10 (home): every paper thing once more on the way to the door: a card, the
+// pages, a stamp, the eraser in the back lane, a plane, and the scissors on the last run home.
+const LANES10=Object.assign({},STAGES[9],{
+  lanes:true,
+  floors:[[0,500],[700,1300],[1460,1900],[2050,2300],[2950,3150]],
+  floorsBack:[[0,500],[700,1300],[2950,3150]],
+  checkpoint:{x:1480},
+  goal:{x:3050,locked:false,lane:1},
+  ents:F=>[
+    F.PopUp({x:380,w:40,h:150,yours:true}),
+    F.FlipPage({x:500,w:200,side:0,period:1.6,flip:0.42}),
+    F.Stamp({xa:780,xb:1280,wakeAhead:100,hover:0.6}),
+    F.FlipPage({x:1300,w:160,side:1,period:1.5,flip:0.4}),
+    F.Eraser({lane:1,x0:1460,x1:2320,wake:1350,speed:170,paper:[[1460,2300]]}),
+    F.PaperPlane({wake:1700,x0:2350,xEnd:1400,speed:320,hy:18}),
+    F.Scissors({x0:2240,x1:2955,wake:2330,speed:230,lag:0.45,paper:[[2300,2950]]}),
+    F.PopUp({x:2650,w:40,h:160,yours:true,reach:170}),
+    F.Light({x:3050,y:370,r:170,warm:true,doorGlow:true})
+  ]
+});
+
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+
+// The first-lap two-lane stages as they were before Another Side got its paper gimmicks. The dawn lap
+// builds on 5, 8 and 9; the lane button tests use 4 and 5.
 // Stage 4 in two lanes: the first jet and the stone come up in the lane you are in. By the exit a
 // jet stands in each lane, too tall to jump, and they take turns: the one in your lane goes first.
 // Wait for yours to drop, or step across to the one that is down.
-const LANES4=Object.assign({},STAGES[3],{
+const ROAD4=Object.assign({},STAGES[3],{
   lanes:true,
   floors:[[0,432],[528,1000]],
   floorsBack:[[0,432],[528,1000]],
@@ -576,7 +705,7 @@ const LANES4=Object.assign({},STAGES[3],{
 // Stage 5 in two lanes: the laser fence, the lift and the shutter fill both lanes. The two sliding
 // blocks are now walls too tall to jump: the first comes down your lane, the second down the other
 // one a moment later. Step across for the first, and back for the second.
-const LANES5=Object.assign({},STAGES[4],{
+const ROAD5=Object.assign({},STAGES[4],{
   lanes:true,
   floors:[[0,1000]],
   floorsBack:[[0,1000]],
@@ -598,57 +727,11 @@ const LANES5=Object.assign({},STAGES[4],{
   }
 });
 
-// Stage 6 in two lanes: the lightning strikes across both lanes. Each gust of wind now blows down
-// one lane, the one you are in when it starts: step out of it into the calm lane and jump there.
-// The crows still come down your lane, at the height of your jump and then low behind you.
-const LANES6=Object.assign({},STAGES[5],{
-  lanes:true,
-  floors:[[0,360,420],[470,530,400],[590,640,400],[800,1000,430]],
-  floorsBack:[[0,360,420],[470,530,400],[590,640,400],[800,1000,430]],
-  checkpoint:{x:612,y:400},
-  goal:{x:915,y:430,lane:1},
-  ents:F=>{
-    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
-    const wind=F.Wind({x0:600,x1:840,v:-175,onT:1.3,offT:1.7,phase:0,follow:true,lane:0});
-    return [
-      F.Lightning({lock:0.5,strike:1.0,predict:true,width:34,both:true,when:w=>w.P.x>=150&&w.P.x<360}),
-      F.DropFloor({x:530,w:60,y:400,thick:14,delay:0.04,gravity:1800,style:'glass',se:'glass',lane:0}),
-      wind,
-      F.Shot({from:'right',y:225,w:34,h:18,speed:1000,delay:0,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
-        when:yours(w=>w.P.ground&&w.P.x>=590&&w.P.x<=640&&!wind.blowing(w))}),
-      F.Shot({from:'left',x0:560,y:430-20,w:34,h:18,speed:760,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
-        when:yours(w=>w.P.ground&&w.P.x>=800)})
-    ];
-  }
-});
-
-// Stage 7 in two lanes: the trains cross both lanes. Two moving walkways run side by side, the
-// back one against you, too fast to walk up. When the front one turns round to throw you back,
-// the back one turns too and carries you on: step across.
-const LANES7=Object.assign({},STAGES[6],{
-  lanes:true,
-  floors:[[0,1000],[1120,1600]],
-  floorsBack:[[0,1000],[1120,1600]],
-  checkpoint:{x:900},
-  goal:{x:1520,lane:0},
-  ents:F=>{
-    const front=F.Conveyor({x:1120,w:300,v:140,rx:1290,rv:-430,lane:0});
-    const back=F.Conveyor({x:1120,w:300,v:-280,rv:330,lane:1,pair:front});
-    return [
-      F.Block({x:300,y:G-84,w:46,h:84,style:'vending',lane:0}),
-      F.Crossing({x0:600,x1:820,tx:530,trains:[{at:1.1,dur:0.75},{enter:2.0,delay:0.6,dur:0.75}],bells:[[0,2.0]],both:true}),
-      F.Bonk({x:990,y:G-180,w:80,h:36,style:'ad'}),
-      front, back,
-      F.Bonk({x:1288,y:G-176,w:110,h:34,style:'ad'})
-    ];
-  }
-});
-
 // Stage 8 in two lanes: the pendulums hang between the lanes and reach both; the ledge and the bell
 // span both lanes. There is a spring
 // in each lane: the front one still throws you into the spikes, the one in the back is gentler and
 // lifts you onto the ledge. The door at the bottom is in the back lane.
-const LANES8=Object.assign({},STAGES[7],{
+const ROAD8=Object.assign({},STAGES[7],{
   lanes:true,
   floors:[[0,760],[1040,1400]],
   floorsBack:[[0,760],[1040,1400]],
@@ -673,7 +756,7 @@ const LANES8=Object.assign({},STAGES[7],{
 // wider now, with a plank swinging in each lane, out of step: ride the front one out, step across
 // to the back one as they pass, and ride that one to the far side. The rock falls in your lane;
 // the trapdoor under the lantern is only in the front lane.
-const LANES9=Object.assign({},STAGES[8],{
+const ROAD9=Object.assign({},STAGES[8],{
   lanes:true, width:2780,
   floors:[[0,420],[520,700],[800,1000],[1480,1900],[1980,2060],[2170,2780]],
   floorsBack:[[0,420],[520,700],[800,1000],[1480,1900],[1980,2780]],
@@ -693,39 +776,6 @@ const LANES9=Object.assign({},STAGES[8],{
   }
 });
 
-// Stage 10 in two lanes: the way home, every lane gimmick of the journey once more. Each lane has
-// its own loose floorboards and its own gap that moves to where you land, but only the gap in the
-// lane you jump from moves: change lanes in the air, as on the first night, and land past it.
-// The lamps hang between the lanes; the pot falls in your lane; your shadow changes lanes where you
-// did; the door home is at the back.
-const LANES10=Object.assign({},STAGES[9],{
-  lanes:true,
-  floors:[[0,470],[1030,1480],[1580,1900],[2000,3150]],
-  floorsBack:[[0,470],[1030,1480],[1580,1900],[2000,3150]],
-  checkpoint:{x:1430},
-  goal:{x:3050,locked:false,lane:1},
-  ents:F=>{
-    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
-    const pit=k=>F.ShiftPit({x0:610,x1:1030,px:700,pw:120,minShift:40,maxShift:150,look:150,speed:800,lane:k});
-    return [
-      F.TrapFloor({x:470,w:140,dir:'lr',delay:0.03,speed:900,lane:0}),
-      pit(0),
-      F.Pendulum({px:1190,py:90,len:262,amp:0.4,period:1.8,phase:0,r:18,style:'lamp',mid:true}),
-      F.Pendulum({px:1300,py:90,len:262,amp:0.4,period:1.8,phase:0.9,r:18,style:'lamp',mid:true}),
-      F.Wind({x0:1440,x1:1575,v:-240,onT:1.3,offT:1.5,phase:0,both:true}),
-      F.Deco({type:'window',x:1702,y:150,lane:1}),
-      F.FallBlock({x:1690,w:24,h:24,y0:130,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:0,when:yours(w=>w.P.x>=1590)}),
-      F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:0}),
-      F.Shadow({tx:2150,delay:1.6}),
-      F.Light({x:3050,y:370,r:170,warm:true,doorGlow:true}),
-      F.TrapFloor({x:470,w:140,dir:'lr',delay:0.03,speed:900,lane:1}),
-      pit(1),
-      F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:1})
-    ];
-  }
-});
-
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
 const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10];
 
 // ============================================================================
@@ -804,7 +854,7 @@ const DAWN5=Object.assign(DAWN(4),{
   floors:[[0,1000]], floorsBack:[[0,1000]],
   checkpoint:{x:505}, goal:{x:905,lane:1},
   ents:F=>{
-    const L5=LANES5.ents(F);
+    const L5=ROAD5.ents(F);
     return [F.Scanner({x0:40,x1:980,bw:26,warn:0.7,sweep:1.3,rest:1.0,both:true,alt:true,tx:130}),...L5];
   }
 });
@@ -856,7 +906,7 @@ const DAWN8=Object.assign(DAWN(7),{
   floors:[[0,760],[1040,1400]], floorsBack:[[0,760],[1040,1400]],
   checkpoint:{x:648}, goal:{x:1300,lane:1},
   ents:F=>{
-    const es=LANES8.ents(F);
+    const es=ROAD8.ents(F);
     es.push(F.Pendulum({px:362,py:90,len:290,amp:0.72,period:2.2,phase:1.65,r:20,mid:true}));
     es.push(F.Pendulum({px:1120,py:90,len:290,amp:0.6,period:2.0,phase:0.4,r:20,lane:0}));
     for(const e of es) if(e.kind==='pendulum'||e.constructor.name==='Pendulum') e.superhot=true;
@@ -868,10 +918,10 @@ const DAWN8=Object.assign(DAWN(7),{
 // from both sides, so there is no time to wait for the planks to come round more than once.
 const DAWN9=Object.assign(DAWN(8),{
   width:2780,
-  floors:LANES9.floors, floorsBack:LANES9.floorsBack,
+  floors:ROAD9.floors, floorsBack:ROAD9.floorsBack,
   checkpoint:{x:1510}, goal:{x:2660,lane:1},
   ents:F=>{
-    const es=LANES9.ents(F).filter(e=>e.constructor.name!=='Shadow');
+    const es=ROAD9.ents(F).filter(e=>e.constructor.name!=='Shadow');
     return [F.DarkChase({startX:-80,tx:170,speed:133,accel:9,maxSpeed:194,leash:700,boostX:2350,boostSpeed:216}),...es,
       F.DarkChase({side:'right',startX:2900,speed:60,minX:2720,tx:1530})];
   }
@@ -972,5 +1022,5 @@ const EXTRA3=Object.assign(EXTRA(2),{
 
 const LANES_EXTRA=[EXTRA1,EXTRA2,EXTRA3];
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10,LANES,LANES_DAWN,LANES_EXTRA};
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10,LANES,LANES_DAWN,LANES_EXTRA,ROAD4,ROAD5,ROAD8,ROAD9};
 })(typeof window!=='undefined'?window:globalThis);

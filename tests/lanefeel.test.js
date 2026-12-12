@@ -42,7 +42,7 @@ function ground(clear){
 }
 ok('lane buffer is short',CFG.laneBuffer>0&&CFG.laneBuffer<=0.15,CFG.laneBuffer);
 { // stage 4: the two jets by the exit each carry their own lane on their sound
-  const w=new World(S.LANES4,{spawn:{x:740,y:G}}); const ev=[];
+  const w=new World(S.ROAD4,{spawn:{x:740,y:G}}); const ev=[];
   for(let k=0;k<Math.round(2.2/DT);k++){ w.step(DT,idle()); ev.push(...w.events); w.events.length=0; }
   const jets=ev.filter(e=>e.type==='se'&&e.name==='waterjet').map(e=>e.lane);
   ok('jet sounds carry their lane',jets.includes(0)&&jets.includes(1),jets);
@@ -50,7 +50,7 @@ ok('lane buffer is short',CFG.laneBuffer>0&&CFG.laneBuffer<=0.15,CFG.laneBuffer)
   ok('sounds of the cat or the whole stage carry none',any.every(e=>e.lane===undefined));
 }
 { // a trap filling both lanes is heard in both: no lane on its sound (stage 5, the laser)
-  const w=new World(S.LANES5,{spawn:{x:150,y:G}}); const ev=[];
+  const w=new World(S.ROAD5,{spawn:{x:150,y:G}}); const ev=[];
   for(let k=0;k<Math.round(3/DT);k++){ w.step(DT,idle()); ev.push(...w.events); w.events.length=0; }
   const las=ev.filter(e=>e.type==='se'&&/laser/.test(e.name));
   ok('both-lane trap sound has no lane',las.length>0&&las.every(e=>e.lane===undefined),las.length);

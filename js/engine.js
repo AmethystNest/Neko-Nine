@@ -1413,9 +1413,132 @@ class Scissors extends Ent{
   hintRect(){ return {x:this.x-40,y:G-40,w:46,h:40}; }
 }
 
+// A paper plane (or, with style 'train', a paper train) that comes in from the right along your lane.
+// It picks your lane when it starts and changes to your lane follow seconds after you change.
+class PaperPlane extends Ent{
+  init(){
+    this.kind='paperplane'; this.cause='paperplane'; this.paper=true;
+    this.speed=this.speed||300; this.hy=this.hy===undefined?24:this.hy;
+    this.w=this.w||34; this.h=this.h||14; this.follow=this.follow===undefined?0.45:this.follow;
+    this.x=this.x0; this.lane=0; this.laneT=0; this.ft=0;
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    if(this.st==='idle'){ if(!P.dead&&P.x>=this.wake){ this.st='fly'; this.lane=P.lane; this.laneT=P.lane; this.fa=0; w.se(this.style==='train'?'warn':'arrow'); } }
+    else if(this.st==='fly'){
+      this.ft+=dt; this.x-=this.speed*dt;
+      if(this.x<this.xEnd||this.x<-200) this.st='done';
+    }
+  }
+  cy(){ return G-this.hy-this.h/2+(this.style==='train'?0:Math.sin(this.ft*5)*3); }
+  hazards(){
+    if(this.st!=='fly'||Math.abs(this.laneT-this.lane)>0.2) return null;
+    const y=this.cy(); return [{x:this.x-this.w/2,y:y-this.h/2,w:this.w,h:this.h,lane:this.lane}];
+  }
+  hintRect(){ return {x:this.x-this.w/2,y:this.cy()-this.h/2,w:this.w,h:this.h}; }
+}
+
+// A rubber stamp that hangs over your lane between xa and xb, keeps over you, then stops and comes down.
+class Stamp extends Ent{
+  init(){
+    this.kind='stamp'; this.cause='stamp'; this.paper=true;
+    this.w=this.w||56; this.h=this.h||40; this.top=this.top||150;
+    this.hover=this.hover||0.7; this.aim=this.aim||0.35; this.hold=this.hold||0.35;
+    this.track=this.track||420; this.follow=this.follow===undefined?0.35:this.follow;
+    this.x=this.xa; this.y=G-this.top; this.lane=0; this.laneT=0;
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    if(this.st==='idle'){ if(!P.dead&&P.x>=this.xa-this.wakeAhead){ this.st='hover'; this.tm=0; this.lane=P.lane; this.laneT=P.lane; this.fa=0; } return; }
+    if(this.st==='done') return;
+    // it aims where you will be when it lands, if you keep going as you are
+    const want=Math.max(this.xa,Math.min(this.xb,P.x+P.vx*(this.aim+0.23)));
+    if(this.st!=='hover') this.fa=0;   // it only changes lanes while it hangs and follows
+    if(this.st==='hover'){
+      this.x+=Math.max(-this.track*dt,Math.min(this.track*dt,want-this.x));
+      this.tm+=dt; if(this.tm>=this.hover){ this.st='aim'; this.tm=0; this.ax=this.x; w.se('pitshift'); }
+      if(P.x>this.xb+120) this.st='leave';
+    }else if(this.st==='aim'){
+      this.tm+=dt; if(this.tm>=this.aim){ this.st='slam'; this.vy=0; }
+    }else if(this.st==='slam'){
+      this.vy+=4200*dt; this.y=Math.min(G-this.h,this.y+this.vy*dt);
+      if(this.y>=G-this.h){ this.st='down'; this.tm=0; w.se('crusher'); w.shake(3); this.marks=(this.marks||[]).concat([{x:this.x,lane:this.lane}]).slice(-6); }
+    }else if(this.st==='down'){
+      this.tm+=dt; if(this.tm>=this.hold){ this.st='rise'; }
+    }else if(this.st==='rise'){
+      this.y=Math.max(G-this.top,this.y-420*dt);
+      if(this.y<=G-this.top){ this.st=P.x>this.xb+120?'leave':'hover'; this.tm=0; }
+    }else if(this.st==='leave'){
+      this.y-=360*dt; if(this.y<-200) this.st='done';
+    }
+  }
+  // how far it shakes while it takes aim (for the drawing)
+  shake(){ return this.st==='aim'?Math.sin(this.tm*90)*1.5:0; }
+  hazards(){
+    if((this.st!=='slam'&&this.st!=='down')||Math.abs(this.laneT-this.lane)>0.2) return null;
+    return [{x:this.x-this.w/2+3,y:this.y,w:this.w-6,h:this.h,lane:this.lane}];
+  }
+  hintRect(){ return {x:this.x-this.w/2,y:this.y,w:this.w,h:this.h}; }
+}
+
+// An eraser that comes in from the right along one lane, rubbing out the floor behind it
+// (paper: [[a,b],...] are its floors in that lane). lane 'yours' picks your lane when it starts.
+class Eraser extends Ent{
+  init(){
+    this.segs=this.paper; this.kind='eraser'; this.cause='eraser'; this.paper=true;
+    this.speed=this.speed||150; this.w=this.w||46; this.h=this.h||26;
+    this.x=this.x1; this.fixed=this.lane!=='yours'; this.lane=this.fixed?(this.lane||0):1; this.laneT=this.lane;
+    this.F=this.segs.map(([a,b])=>({x:a,y:G,w:b-a,h:WH+400-G,kind:'floor',style:'paper',lane:this.lane,a,b}));
+    this.solids=this.F; this.split=true; this.rub=0;
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    if(this.st==='idle'){ if(!P.dead&&P.x>=this.wake){ this.st='go'; if(!this.fixed){ this.lane=P.lane; this.laneT=P.lane; for(const f of this.F) f.lane=this.lane; } w.se('slide'); } }
+    else if(this.st==='go'&&!P.dead){
+      this.x=Math.max(this.x0,this.x-this.speed*dt); this.rub+=dt;
+      if(this.x<=this.x0) this.st='done';
+    }
+    for(const f of this.F){ const e=Math.min(f.b,this.x+this.w/2-4); f.x=f.a; f.w=e-f.a; f.on=f.w>0.5; }
+  }
+  hazards(){ return this.st==='go'?[{x:this.x-this.w/2,y:G-this.h,w:this.w,h:this.h,lane:this.lane}]:null; }
+  hintRect(){ return {x:this.x-this.w/2,y:G-this.h,w:this.w,h:this.h}; }
+}
+
+// A paper boat on water between xa and xb. Stand on it and it starts to soak and sink after soak
+// seconds; once under it floats back up at its start a little later.
+class PaperBoat extends Ent{
+  init(){
+    this.kind='boat'; this.paper=true;
+    this.w=this.w||70; this.soak=this.soak||1.4; this.speed=this.speed||70;
+    this.dir=1; this.wet=0; this.sink=0;
+    this.s={x:this.xa,y:G+4,w:this.w,h:14,kin:true,kind:'boat',lane:this.lane||0};
+    this.solids=[this.s]; this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P, s=this.s, on=P.ground&&P.ref===s&&P.lane===s.lane;
+    if(this.st==='idle'||this.st==='float'){
+      this.st='float';
+      s.x+=this.dir*this.speed*dt;
+      if(s.x+s.w>=this.xb){ s.x=this.xb-s.w; this.dir=-1; } else if(s.x<=this.xa){ s.x=this.xa; this.dir=1; }
+      if(on) this.wet+=dt; else this.wet=Math.max(0,this.wet-dt*0.5);
+      if(this.wet>=this.soak){ this.st='sink'; w.se('trapdoor'); }
+    }else if(this.st==='sink'){
+      this.sink+=dt*60; s.y=G+4+this.sink;
+      if(this.sink>40){ s.on=false; this.st='gone'; this.tm=0; }
+    }else if(this.st==='gone'){
+      this.tm+=dt; if(this.tm>1.6){ this.st='float'; this.sink=0; this.wet=0; s.x=this.xa; this.dir=1; s.y=G+4; s.on=true; }
+    }
+  }
+  // how wet it is, 0..1 (for the drawing)
+  soaked(){ return this.st==='float'?this.wet/this.soak:1; }
+}
+
 const K={Block,TrapFloor,ShiftPit,DropFloor,Crusher,FallBlock,Spikes,Shot,Laser,Lift,Arc,Shutter,ChaseWall,
   Lightning,Wind,Conveyor,Bonk,Spring,Pendulum,Crossing,DarkChase,Mover,SpikeRow,Deco,FakeDoor,Light,
-  AlarmClock,Banners,Dizzy,LightFloor,Umbrella,Crowd,Shadow,Scanner,Truck,Collapse,LanePit,LaneRobo,PopUp,FlipPage,Scissors};
+  AlarmClock,Banners,Dizzy,LightFloor,Umbrella,Crowd,Shadow,Scanner,Truck,Collapse,LanePit,LaneRobo,PopUp,FlipPage,Scissors,PaperPlane,Stamp,Eraser,PaperBoat};
 // Factory helpers: K.trapdoor({...}) etc.
 const F={};
 for(const k in K){ F[k]=o=>new K[k](o); }
