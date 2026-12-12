@@ -58,4 +58,6 @@ jobs:
         run: node tests/dawn.test.js && DT=144 node tests/dawn.test.js
       - name: Extra stages in two lanes (preview)
         run: node tests/extra.test.js && DT=144 node tests/extra.test.js
+      - name: Lane button feel and lane sounds (preview)
+        run: node tests/lanefeel.test.js && DT=144 node tests/lanefeel.test.js
       # save.test.js needs a real browser (Playwright) and skips itself without one.

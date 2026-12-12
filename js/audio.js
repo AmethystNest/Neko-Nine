@@ -126,9 +126,12 @@ const SE_DEF={
   pitshift:[0.35,(c,d)=>{ noise(c,d,{f0:1200,f1:450,ft:'bandpass',q:3,dur:0.28,vol:0.22,a:0.02}); }],
   dropfloor:[1.0,(c,d)=>{ tone(c,d,{f0:100,f1:38,dur:0.6,vol:0.45}); noise(c,d,{f0:600,f1:120,dur:0.7,vol:0.3,a:0.02}); }],
   shutter:[0.35,(c,d)=>{ noise(c,d,{f0:1600,f1:900,ft:'bandpass',q:2,dur:0.25,vol:0.2}); tone(c,d,{type:'square',f0:95,dur:0.15,vol:0.05,lp:600}); }],
+  // changing lanes: a soft brush of air, rising as you step to the front, falling as you step back
+  lanefront:[0.22,(c,d)=>{ noise(c,d,{f0:700,f1:1900,ft:'bandpass',q:1.6,dur:0.16,vol:0.16,a:0.02}); tone(c,d,{type:'triangle',f0:330,f1:494,dur:0.09,vol:0.035,t:0.03}); }],
+  laneback:[0.22,(c,d)=>{ noise(c,d,{f0:1700,f1:600,ft:'bandpass',q:1.6,dur:0.16,vol:0.16,a:0.02}); tone(c,d,{type:'triangle',f0:440,f1:294,dur:0.09,vol:0.035,t:0.03}); }],
   meow:[0.6,(c,d)=>{ const o=tone(c,d,{type:'sawtooth',f0:620,dur:0.42,vol:0.1,lp:1800,q:4}); o.frequency.setValueAtTime(620,0); o.frequency.linearRampToValueAtTime(900,0.12); o.frequency.linearRampToValueAtTime(560,0.42); }]
 };
-const SE_VOL={darkrise:1.3,darkpulse:1.2,shadow:1.3,shadowmew:1.2,jump:0.8,land:0.55,death:1,goal:1,warn:1.6,trap:0.9,life:1,gameover:1,retry:1,start:1,checkpoint:1,door:1,laser:1.5,lasercharge:1.5,electric:0.7,crusher:0.8,floorbreak:0.8,spike:0.8,blockfall:0.8,wallmove:0.7,arrow:0.9,trapdoor:0.9,pitshift:1.8,dropfloor:0.8,shutter:1.4,meow:0.8,crossing:1.3};
+const SE_VOL={darkrise:1.3,darkpulse:1.2,shadow:1.3,shadowmew:1.2,jump:0.8,land:0.55,death:1,goal:1,warn:1.6,trap:0.9,life:1,gameover:1,retry:1,start:1,checkpoint:1,door:1,laser:1.5,lasercharge:1.5,electric:0.7,crusher:0.8,floorbreak:0.8,spike:0.8,blockfall:0.8,wallmove:0.7,arrow:0.9,trapdoor:0.9,pitshift:1.8,dropfloor:0.8,shutter:1.4,meow:0.8,crossing:1.3,lanefront:0.9,laneback:0.9};
 
 // Recorded SE from Lumina SFX (audio/se/*.mp3, rendered from its CC0/original recipes; see README).
 // Each replaces the synth sound of the same name once it has loaded; until then, or if it can't
@@ -205,6 +208,8 @@ const AU={
     const comp=c.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=3;
     this.master.connect(comp); comp.connect(c.destination);
     this.seBus=c.createGain(); this.seBus.gain.value=this.seVol; this.seBus.connect(this.master);
+    // the other lane's sounds: a little duller and quieter, as if from a step further away
+    this.farBus=c.createBiquadFilter(); this.farBus.type='lowpass'; this.farBus.frequency.value=2200; this.farBus.Q.value=0.5; this.farBus.connect(this.seBus);
     this.musicBus=c.createGain(); this.musicBus.gain.value=0; this.musicBus.connect(this.master);
     // reverb shared by music
     const len=Math.floor(c.sampleRate*2.6), ir=c.createBuffer(2,len,c.sampleRate);
@@ -293,7 +298,7 @@ const AU={
       if(p) p.then(()=>{ if(!(this.cur&&this.cur.el===t.el)) t.el.pause(); }).catch(()=>{ t.blessed=false; });
     }
   },
-  play(name,volMul){
+  play(name,volMul,far){
     const c=this.ctx; if(!c) return;
     const file=this.fileBuf&&this.fileBuf[name], f=file&&SE_FILES[name];
     const syn=this.buf[name]?name:(SE_FALLBACK[name]||name), buf=file||this.buf[syn];
@@ -302,7 +307,7 @@ const AU={
       try{
         const s=c.createBufferSource(); s.buffer=buf;
         if(f&&f.vary) s.playbackRate.value=1+(Math.random()-0.5)*0.08;
-        const g=c.createGain(); g.gain.value=v; s.connect(g); g.connect(this.seBus); s.start();
+        const g=c.createGain(); g.gain.value=v*(far?0.6:1); s.connect(g); g.connect(far&&this.farBus?this.farBus:this.seBus); s.start();
       }catch(_){}
     }
   },

@@ -448,10 +448,13 @@ function toast(text){
 // Per-stage records, kept per lap in the save as rec['<lap>-<stage>']={d,t}: the fewest misses and
 // the shortest play time for one clear. A run counts from entering the stage until its door,
 // game overs and retries included, so the record is what it really took.
+// the two-lane stages are new stages: their records are kept apart (rec['L<lap>-<stage>']) so they
+// never overwrite or hide the flat game's
+function recKey(lap,stage){ return (LANES_ON?'L':'')+lap+'-'+stage; }
 function fmtTime(t){ const m=Math.floor(t/60), s=t-m*60; return m+':'+(s<10?'0':'')+s.toFixed(1); }
 function recordClear(){
   if(S.noSave) return;
-  const key=S.loop+'-'+(S.stage+1), d=M.deaths, t=Math.round((S.playTime-(M.t0||0))*10)/10;
+  const key=recKey(S.loop,S.stage+1), d=M.deaths, t=Math.round((S.playTime-(M.t0||0))*10)/10;
   const rec=Object.assign({},loadSave().rec), old=rec[key];
   const better=[];
   if(old && d<old.d) better.push('ミス '+d);
@@ -764,7 +767,7 @@ function updateStageGrid(){
   document.querySelectorAll('#stageGrid button').forEach((b,i)=>{
     b.hidden=i>=list.length; if(b.hidden) return;
     b.querySelector('small').textContent=stageNo(i,selLap);
-    const open=seen>=i+1, r=recs[selLap+'-'+(i+1)];
+    const open=seen>=i+1, r=recs[recKey(selLap,i+1)];
     b.disabled=!open; b.querySelector('span').textContent=open?list[i].name:'？？？';
     b.querySelector('.rec').textContent=open&&r?'最少ミス '+r.d+' ・ '+fmtTime(r.t):'';
   });
@@ -859,7 +862,20 @@ function setTestPreset(name){
 function isGod(){ return TEST&&(GOD_URL||!!SET.god); }
 function updateTestBadge(){
   const b=$('testBadge'); if(!b) return;
-  b.textContent=[PREVIEW?'確認用':'TEST',isGod()&&'無敵'].filter(Boolean).join(' ・ ');
+  b.textContent=[PREVIEW?'確認用':'TEST',isGod()&&'無敵',SET.fps&&perf.text].filter(Boolean).join(' ・ ');
+}
+// Test mode: how smoothly this phone runs it, shown in the badge every half second (frames per second,
+// the slowest frame, the game's own work per frame and the canvas sharpness the governor settled on)
+const perf={n:0,worst:0,work:0,t0:0,text:''};
+function perfFrame(now,dtms,workms){
+  if(!TEST||!SET.fps) return;
+  if(!perf.t0) perf.t0=now;
+  perf.n++; if(dtms<250) perf.worst=Math.max(perf.worst,dtms); perf.work=Math.max(perf.work,workms);
+  if(now-perf.t0>=500){
+    const fps=Math.round(perf.n*1000/(now-perf.t0));
+    perf.text=fps+'fps 最遅'+Math.round(perf.worst)+'ms 処理'+perf.work.toFixed(1)+'ms '+(R.dpr||1).toFixed(1)+'x';
+    perf.n=0; perf.worst=0; perf.work=0; perf.t0=now; updateTestBadge();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -886,6 +902,7 @@ function applySettings(o){
   document.body.classList.toggle('swapControls',!!o.swapControls);
   if(TEST){
     const g=isGod(); $('godMode').checked=g; $('godMode').disabled=GOD_URL; $('godModeV').textContent=g?'オン':'オフ';
+    $('fpsShow').checked=!!o.fps; $('fpsShowV').textContent=o.fps?'オン':'オフ'; if(!o.fps) perf.text='';
     const sv=loadSave(); $('testProgress').value=sv.testPreset&&TEST_PRESETS[sv.testPreset]?sv.testPreset:'all';
     if(S.world&&S.world.opts) S.world.opts.god=g;
     updateTestBadge();
@@ -940,6 +957,7 @@ $('quickRespawn').addEventListener('change',()=>setSetting({quickRespawn:$('quic
 $('btnSize').addEventListener('input',()=>setSetting({btnSize:+$('btnSize').value}));
 $('swapControls').addEventListener('change',()=>setSetting({swapControls:$('swapControls').checked}));
 $('godMode').addEventListener('change',()=>setSetting({god:$('godMode').checked}));
+$('fpsShow').addEventListener('change',()=>setSetting({fps:$('fpsShow').checked}));
 // a progress preset replaces the test save; it shows on the title right away
 $('testProgress').addEventListener('change',()=>{ setTestPreset($('testProgress').value); if(S.mode==='title') toTitle(); });
 $('btnShowNews').addEventListener('click',()=>{ sheet('settings',false); newsChecked=false; try{ localStorage.removeItem(NEWS_KEY); }catch(_){} maybeShowNews(); });
@@ -991,6 +1009,8 @@ const laneBtn=(()=>{
   st.textContent='.jumpcol{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}'+
     '#laneBtn{width:calc(86px*var(--bs,1));height:calc(46px*var(--bs,1));border-radius:23px;font-size:16px;font-weight:700;letter-spacing:.05em}'+
     '#laneBtn[hidden]{display:none}'+
+    '#laneBtn.hint{animation:laneHint 1.1s ease-in-out infinite}'+
+    '@keyframes laneHint{0%,100%{box-shadow:0 0 0 0 rgba(159,220,255,0)}50%{box-shadow:0 0 0 7px rgba(159,220,255,.45)}}'+
     '@media (orientation:landscape) and (max-height:600px){#laneBtn{width:calc(78px*var(--bs,1));height:calc(40px*var(--bs,1))}}';
   document.head.appendChild(st);
   b.hidden=true;
@@ -1004,6 +1024,21 @@ function syncLaneBtn(w){
   const on=!!(w&&w.def.lanes&&S.mode==='play'&&IS_TOUCH());
   if(laneBtn.hidden===on) laneBtn.hidden=!on;
   if(on){ const t=w.P.lane?'手前へ':'奥へ'; if(laneBtn.textContent!==t) laneBtn.textContent=t; }
+  laneTip(w,on);
+}
+// Until someone has used the lane button once, it glows (the line at the top of the screen in
+// js/lanes.js says what it does). Remembered in the save, so it glows only for a new player.
+let laneUsed=null;
+function laneTip(w,btnOn){
+  if(!laneBtn||!w||!w.def.lanes) return;
+  if(laneUsed===null) laneUsed=!!loadSave().laneUsed;
+  const want=btnOn&&!laneUsed;
+  if(laneBtn.classList.contains('hint')!==want) laneBtn.classList.toggle('hint',want);
+}
+function onLaneUsed(){
+  if(laneUsed===true) return; laneUsed=true;
+  if(laneBtn) laneBtn.classList.remove('hint');
+  writeSave({laneUsed:true});
 }
 function syncPad(){
   let dir=0; for(const d of padTouch.values()) dir=d;
@@ -1096,11 +1131,12 @@ let last=performance.now();
 function stepWorld(w,h){
   w.step(h,input);
   for(const ev of w.events){
-    if(ev.type==='se') AU.play(ev.name);
+    if(ev.type==='se') AU.play(ev.name,1,ev.lane!==undefined&&!!w.def.lanes&&ev.lane!==w.P.lane);
     else if(ev.type==='death') onDeath(ev);
     else if(ev.type==='clear') onClear();
     else if(ev.type==='gust') AU.whoosh(1.2,0.07,380);
     else if(ev.type==='whoosh') AU.whoosh(0.35,0.035,900);
+    else if(ev.type==='lane') onLaneUsed();
     R.onEvent(ev,w);
   }
   w.events.length=0;
@@ -1161,7 +1197,9 @@ function loop(now){
       R.ending(END,dt);
     }
   }catch(err){ if(!loop.warned){ loop.warned=true; console.error(err); } }
-  govern(dtms,performance.now()-t0,active&&S.mode==='play');
+  const workms=performance.now()-t0;
+  govern(dtms,workms,active&&S.mode==='play');
+  perfFrame(now,dtms,workms);
   requestAnimationFrame(loop);
 }
 

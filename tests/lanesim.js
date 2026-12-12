@@ -8,13 +8,17 @@ function run(def,script,opts={}){
   const inp={left:false,right:false,jump:false,press:false,lane:0};
   const dt=process.env.DT?1/+process.env.DT:1/120;
   let si=0,st=0,T=0;
+  const LAG=+process.env.LAG||0, lagN=Math.round(LAG/dt), q=[];
   while(T<(opts.maxT||40)){
     const c=script[Math.min(si,script.length-1)];
-    inp.left=!!c.l; inp.right=!!c.r; inp.jump=!!c.j;
+    inp.left=!!c.l; inp.right=!!c.r; inp.jump=!!c.j; inp.press=false; inp.lane=0;
     if(c.p&&st===0) inp.press=true;
     if(c.ln&&st===0) inp.lane=c.ln;
     if(c.fn) c.fn(w,inp,st);
-    w.step(dt,inp); w.events.length=0;
+    // LAG=seconds: the inputs reach the world that much later (a player's reaction time), to see how much slack a route has
+    if(LAG){ q.push(Object.assign({},inp)); w.step(dt,q.length>lagN?q.shift():{left:false,right:false,jump:false,press:false,lane:0}); }
+    else w.step(dt,inp);
+    w.events.length=0;
     st+=dt; T+=dt;
     if(w.P.dead) return {res:'dead',cause:w.P.cause,by:w.killer,x:+w.P.x.toFixed(1),lane:w.P.lane,step:si};
     if(w.cleared) return {res:'clear',t:+T.toFixed(2)};
