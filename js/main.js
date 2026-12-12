@@ -260,6 +260,30 @@ function showStory(lines,card,then,you){
 $('story').addEventListener('pointerdown',e=>{ e.preventDefault(); skipStory(); });
 
 // ---------------------------------------------------------------------------
+// Depth view (prototype): the prequel's rainy alley drawn in 3D. Only in the preview build, or with
+// ?3d in the address; ?2d always keeps the flat view. three.js and the 3D renderer are fetched only
+// when that stage comes up, and any failure (no WebGL, no network) quietly keeps the 2D view.
+// ---------------------------------------------------------------------------
+const R3_ON=!QS.has('2d') && (PREVIEW||QS.has('3d'));
+const R3={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
+function loadScript(src){ return new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=src; s.async=true; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
+function want3D(def){ return R3_ON && R3.state>=0 && def && def.theme==='alleyEve'; }
+function load3D(){
+  if(R3.state) return;
+  R3.state=1;
+  loadScript('js/vendor/three.min.js').then(()=>loadScript('js/render3d.js'))
+    .then(()=>{ const r=window.NEKO_R3; R3.state=(r&&r.init(R))?2:-1; })
+    .catch(()=>{ R3.state=-1; });
+}
+function frame3D(w,ui,dt){
+  if(R3.state!==2||!want3D(w.def)) return false;
+  const r=window.NEKO_R3;
+  if(r.frame(w,ui,dt)) return true;
+  R3.state=-1; R.cacheKey='';
+  return false;
+}
+
+// ---------------------------------------------------------------------------
 // Stage flow
 // ---------------------------------------------------------------------------
 function enterStage(i,withStory){
@@ -268,6 +292,7 @@ function enterStage(i,withStory){
   setHud(false);
   AU.setRain(0);
   const def=stageDef(i);
+  if(want3D(def)) load3D();
   // a retry keeps this stage's mercy (checkpoint, trap hints); a new stage starts fresh
   const go=()=>startStage(i,withStory==='retry'?false:!!withStory);
   const card={no:stageNo(i)+(S.loop===2?'　·　夜明け':''),name:def.name};
@@ -305,6 +330,7 @@ function startStage(i,fresh){
   if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; M.t0=S.playTime; M.gameOvers=0; M.wingMode=false; }
   S.stage=i;
   useLook(S.loop);
+  if(want3D(stageDef(i))) load3D();
   S.world=new E.World(stageDef(i),spawnOpts());
   rollFlap(S.world);
   R.ghosts=[]; R.parts=[];
@@ -1028,7 +1054,7 @@ function loop(now){
   S.ui.sleep=!!S.paused;
   try{
     if(w && (S.mode==='play'||S.mode==='dying'||S.mode==='story'||S.mode==='gameover')){
-      R.frame(w,S.ui,rdt);
+      if(!frame3D(w,S.ui,rdt)) R.frame(w,S.ui,rdt);
       R.overlay(w,S.ui,now);
       if(R.debug) R.drawDebug(w,S.ui,steps);
     }
@@ -1098,7 +1124,7 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   if(q.has('loop')) S.loop=+q.get('loop')||1;
   if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(lapStages(S.loop).length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
   if(q.has('ending')){ $('splash').classList.add('hide'); $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; S.deaths=+q.get('ending')||37; S.lives=3; startEnding(); }
-  window.__neko={S,input,R,END,startStage,startEnding};
+  window.__neko={S,input,R,R3,END,startStage,startEnding};
   requestAnimationFrame(loop);
 })();
 })();
