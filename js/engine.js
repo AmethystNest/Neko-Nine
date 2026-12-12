@@ -261,7 +261,7 @@ class World{
         if(P.vy<0 && oy-BH>=s.y+s.h-0.5 && ovPlayer(P,s)){
           s.hidden=false; s.revealed=true;
           P.y=s.y+s.h+BH; P.vy=0;
-          this.se('trap'); this.emit('bonk',{x:P.x,y:s.y+s.h}); this.shake(3);
+          this.se('bonk'); this.emit('bonk',{x:P.x,y:s.y+s.h}); this.shake(3);
         }
         continue;
       }
@@ -444,7 +444,7 @@ class DropFloor extends Ent{
     if(this.st==='idle'){
       const go=(this.when||this.tx!==undefined)?this.triggered(w):
         (!P.dead && P.ground && P.ref===this.s && P.x>this.x+this.inset && P.x<this.x+this.w-this.inset);
-      if(go){ this.st='wait'; this.tm=0; if(this.crack) w.se('warn'); }
+      if(go){ this.st='wait'; this.tm=0; if(this.crack) w.se('crack'); }
     }
     if(this.st==='wait'){
       this.tm+=dt;
@@ -494,7 +494,7 @@ class Crusher extends Ent{
     if(this.st==='wait'){ this.tm+=dt; if(this.tm>=this.delay){ this.st='fall'; if(this.warnSE) w.se(this.warnSE); } }
     else if(this.st==='fall'){
       this.y=Math.min(this.floor-this.h,this.y+this.fallSpeed*dt);
-      if(this.y>=this.floor-this.h){ this.st='hold'; this.tm=0; w.se('crusher'); w.shake(this.big?10:6); w.emit('impact',{x:this.x+this.w/2,y:this.floor,w:this.w}); }
+      if(this.y>=this.floor-this.h){ this.st='hold'; this.tm=0; w.se(this.se||'crusher'); w.shake(this.big?10:6); w.emit('impact',{x:this.x+this.w/2,y:this.floor,w:this.w}); }
     }else if(this.st==='hold'){
       this.tm+=dt; if(this.tm>=this.hold) this.st='rise';
     }else if(this.st==='rise'){
@@ -564,7 +564,7 @@ class Spikes extends Ent{
   }
   update(w,dt){
     if(this.st==='idle'){ if(this.triggered(w)){ this.st='wait'; this.tm=0; } }
-    if(this.st==='wait'){ this.tm+=dt; if(this.tm>=this.delay){ this.st='rise'; w.se('spike'); w.shake(2); } }
+    if(this.st==='wait'){ this.tm+=dt; if(this.tm>=this.delay){ this.st='rise'; w.se(this.se||'spike'); w.shake(2); } }
     else if(this.st==='rise'){
       this.h=Math.min(this.maxH,this.h+this.riseSpeed*dt);
       if(this.h>=this.maxH){ this.st=this.permanent?'active':'hold'; this.tm=0; }
@@ -661,7 +661,7 @@ class Lift extends Ent{
   update(w,dt){
     const P=w.P;
     if(this.st==='idle'){
-      if(!P.dead && P.ground && P.x+HW>this.x+2 && P.x-HW<this.x+this.w-2 && Math.abs(P.y-G)<2){ this.st='wait'; this.tm=0; w.se('wallmove'); }
+      if(!P.dead && P.ground && P.x+HW>this.x+2 && P.x-HW<this.x+this.w-2 && Math.abs(P.y-G)<2){ this.st='wait'; this.tm=0; w.se('hydraulic'); }
     }
     if(this.st==='wait'){ this.tm+=dt; if(this.tm>=this.delay) this.st='rise'; }
     else if(this.st==='rise'){
@@ -737,7 +737,7 @@ class Lightning extends Ent{
       this.tm+=dt;
       if(this.targets){ this.target=this.targets[Math.min(this.shots,this.targets.length-1)]; } // fixed spots
       else if(this.tm<this.lock){ this.target=P.x+(this.predict?(P.vx+(this.withDrift?(w.flags.drift||0):0))*(this.strike-this.tm):0); }
-      if(this.tm>=this.strike){ this.st='strike'; this.tm=0; w.se('electric'); w.emit('flash',{a:.9}); w.shake(8); w.emit('impact',{x:this.target,y:G,w:30,style:'spark'}); }
+      if(this.tm>=this.strike){ this.st='strike'; this.tm=0; w.se('thunder'); w.emit('flash',{a:.9}); w.shake(8); w.emit('impact',{x:this.target,y:G,w:30,style:'spark'}); }
     }else if(this.st==='strike'){
       this.tm+=dt;
       if(this.tm>=Math.max(0.2,(this.hold||0.14)+0.06)){
@@ -780,7 +780,7 @@ class Wind extends Ent{
 class Conveyor extends Ent{
   init(){ this.kind='conveyor'; this.cur=this.v; this.off=0; this.alwaysUpdate=true; }
   update(w,dt){
-    if(this.rx!==undefined && !this.reversed && !w.P.dead && w.P.x>=this.rx && w.P.ground){ this.reversed=true; w.se('shutter'); w.shake(2); }
+    if(this.rx!==undefined && !this.reversed && !w.P.dead && w.P.x>=this.rx && w.P.ground){ this.reversed=true; w.se('gearshift'); w.shake(2); }
     const tgt=this.reversed?this.rv:this.v;
     this.cur=approach(this.cur,tgt,900*dt);
     this.off+=this.cur*dt;
@@ -806,7 +806,7 @@ class Spring extends Ent{
     this.squash=Math.max(0,this.squash-dt*4);
     if(!P.dead && P.ground && P.ref===this.s){
       P.vy=-this.power; P.boost=true; P.ground=false; P.ref=null; P.jumpX=P.x; P.jumpT=0;
-      this.squash=1; w.se('jump'); w.se('trapdoor'); this.used=true;
+      this.squash=1; w.se('jump'); w.se('spring'); this.used=true;
     }
   }
 }
@@ -830,7 +830,7 @@ class Crossing extends Ent{
   init(){ this.kind='train'; this.trainIdx=-1; this.active=false; this.pass=0; this.gk=0; this.alwaysUpdate=true; this.bellsDyn=[]; }
   update(w,dt){
     this.gk+=((this.bellOn&&this.st!=='done'?1:0)-this.gk)*Math.min(1,dt*5);
-    if(this.st==='idle'){ if(this.triggered(w)){ this.st='bell'; this.tm=0; w.se('warn'); } }
+    if(this.st==='idle'){ if(this.triggered(w)){ this.st='bell'; this.tm=0; w.se('crossing'); } }
     if(this.st!=='idle' && this.st!=='done'){
       this.tm+=dt;
       this.active=false;
@@ -842,14 +842,14 @@ class Crossing extends Ent{
         // a train with 'enter' waits for the cat to step onto the tracks (after 'enter' seconds);
         // the bell rings again the moment it does
         if(tr.enter!==undefined && tr.at===undefined){
-          if(onTracks && this.tm>=tr.enter){ tr.at=this.tm+(tr.delay||0); this.bellsDyn.push([this.tm,tr.at+tr.dur+0.3]); w.se('warn'); }
+          if(onTracks && this.tm>=tr.enter){ tr.at=this.tm+(tr.delay||0); this.bellsDyn.push([this.tm,tr.at+tr.dur+0.3]); w.se('crossing'); }
           else { waiting=true; continue; }
         }
-        if(this.tm>=tr.at && this.tm<tr.at+tr.dur){ this.active=true; this.trainIdx=i; this.pass=(this.tm-tr.at)/tr.dur; if(!tr.fired){ tr.fired=true; w.se('wallmove'); w.shake(6);} }
+        if(this.tm>=tr.at && this.tm<tr.at+tr.dur){ this.active=true; this.trainIdx=i; this.pass=(this.tm-tr.at)/tr.dur; if(!tr.fired){ tr.fired=true; w.se('train'); w.shake(6);} }
       }
       const bells=(this.bells||[[0,this.gateUp]]).concat(this.bellsDyn);
       this.bellOn=bells.some(b=>this.tm>=b[0]&&this.tm<b[1]);
-      if(Math.floor(this.tm*2.6)!==this.ring && this.bellOn && Math.abs(w.P.x-(this.x0+this.x1)/2)<500){ this.ring=Math.floor(this.tm*2.6); w.se('warn'); }
+      if(Math.floor(this.tm*2.6)!==this.ring && this.bellOn && Math.abs(w.P.x-(this.x0+this.x1)/2)<500){ this.ring=Math.floor(this.tm*2.6); w.se('crossing'); }
       const end=Math.max(...bells.map(b=>b[1]),...this.trains.filter(t=>t.at!==undefined).map(t=>t.at+t.dur));
       if(!waiting && this.tm>=end && !this.active) this.st='done';
     }
@@ -934,15 +934,15 @@ class AlarmClock extends Ent{
   }
   update(w,dt){
     const P=w.P;
-    if(this.st==='idle'){ if(this.triggered(w)){ this.st=this.drop?'drop':'run'; this.tm=0; w.se('warn'); } return; }
-    if(this.st==='drop'){ this.y=Math.min(G,this.y+900*dt); if(this.y>=G){ this.st='run'; w.se('land'); w.shake(2); } return; }
+    if(this.st==='idle'){ if(this.triggered(w)){ this.st=this.drop?'drop':'run'; this.tm=0; w.se('alarm'); } return; }
+    if(this.st==='drop'){ this.y=Math.min(G,this.y+900*dt); if(this.y>=G){ this.st='run'; w.se('clockhop'); w.shake(2); } return; }
     if(this.st!=='run') return;
     this.tm+=dt; this.ring=(this.tm*14|0)%2;
     // the cat takes off nearby: the clock takes off with it
-    if(!this.big && !P.dead && !P.ground && P.jumpT<0.06 && P.vy<-400 && Math.abs(P.x-this.x)<240){ this.big=true; this.ph=0; w.se('trap'); }
+    if(!this.big && !P.dead && !P.ground && P.jumpT<0.06 && P.vy<-400 && Math.abs(P.x-this.x)<240){ this.big=true; this.ph=0; w.se('alarm'); }
     const H=this.big?190:this.H, T=this.big?1.0:this.T;
     this.ph+=dt;
-    if(this.ph>=T){ this.ph-=T; if(this.big){ this.big=false; this.ph=0; } w.se('land'); }
+    if(this.ph>=T){ this.ph-=T; if(this.big){ this.big=false; this.ph=0; } w.se('clockhop'); }
     this.y=G-H*Math.abs(Math.sin(Math.PI*this.ph/T));
     this.x+=this.dir*this.speed*dt;
     if(this.x<-120||this.x>w.W+120) this.st='done';
@@ -975,8 +975,8 @@ class Banners extends Ent{
       }
       if(b.shownAt===undefined){ s.on=false; return; }
       const age=this.clock-b.shownAt;
-      if(!b.shown){ b.shown=true; w.se('warn'); }
-      if(b.fake && P.ground && P.ref===s && !b.trip){ b.trip=this.clock; w.se('trapdoor'); }
+      if(!b.shown){ b.shown=true; w.se('notify'); }
+      if(b.fake && P.ground && P.ref===s && !b.trip){ b.trip=this.clock; w.se('swipe'); }
       if(b.trip!==undefined) b.fall=(b.fall||0)+dt; // read: it drops the instant you land
       if(!b.fake && age>=b.life){ b.gone=true; s.on=false; return; }
       if(b.fall!==undefined){
@@ -1025,7 +1025,7 @@ class LightFloor extends Ent{
       this.flicker=this.lit&&ph>this.onT-0.55?((ph*16|0)%2===0):false;
     }
     this.s.on=this.lit;
-    if(was!==this.lit && Math.abs(w.P.x-(this.x+this.w/2))<500) w.se(this.lit?'shutter':'trapdoor');
+    if(was!==this.lit && Math.abs(w.P.x-(this.x+this.w/2))<500) w.se('lamp');
   }
 }
 
@@ -1035,7 +1035,7 @@ class Umbrella extends Ent{
   init(){ this.kind='umbrella'; this.held=false; }
   update(w,dt){
     const P=w.P;
-    if(!this.held && !P.dead && Math.abs(P.x-this.x)<18 && P.y>=this.y-4){ this.held=true; P.glide=true; w.se('checkpoint'); }
+    if(!this.held && !P.dead && Math.abs(P.x-this.x)<18 && P.y>=this.y-4){ this.held=true; P.glide=true; w.se('umbrella'); }
     if(P.dead) P.glide=false;
   }
   drift(w){ const P=w.P; return this.held&&!P.ground?(w.flags.wind||0)*this.boost:0; }

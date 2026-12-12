@@ -121,12 +121,14 @@ const SE_DEF={
   wallmove:[1.1,(c,d)=>{ noise(c,d,{f0:220,dur:1.0,vol:0.35,a:0.12,curve:'lin'}); tone(c,d,{f0:48,dur:1.0,vol:0.2,a:0.1,curve:'lin'}); }],
   arrow:[0.45,(c,d)=>{ tone(c,d,{type:'triangle',f0:196,f1:180,dur:0.18,vol:0.14}); noise(c,d,{f0:4000,f1:900,ft:'bandpass',q:1.2,dur:0.32,vol:0.2,t:0.02}); }],
   trapdoor:[0.4,(c,d)=>{ noise(c,d,{f0:2200,ft:'bandpass',q:5,dur:0.03,vol:0.3}); noise(c,d,{f0:1600,ft:'bandpass',q:5,dur:0.03,vol:0.25,t:0.07}); tone(c,d,{f0:140,f1:70,dur:0.18,vol:0.25,t:0.08}); }],
+  // level crossing: a short struck bell, rung over and over
+  crossing:[0.45,(c,d)=>{ bell(c,d,760,0,0.38,0.11); tone(c,d,{type:'square',f0:760,dur:0.05,vol:0.02,lp:2500}); }],
   pitshift:[0.35,(c,d)=>{ noise(c,d,{f0:1200,f1:450,ft:'bandpass',q:3,dur:0.28,vol:0.22,a:0.02}); }],
   dropfloor:[1.0,(c,d)=>{ tone(c,d,{f0:100,f1:38,dur:0.6,vol:0.45}); noise(c,d,{f0:600,f1:120,dur:0.7,vol:0.3,a:0.02}); }],
   shutter:[0.35,(c,d)=>{ noise(c,d,{f0:1600,f1:900,ft:'bandpass',q:2,dur:0.25,vol:0.2}); tone(c,d,{type:'square',f0:95,dur:0.15,vol:0.05,lp:600}); }],
   meow:[0.6,(c,d)=>{ const o=tone(c,d,{type:'sawtooth',f0:620,dur:0.42,vol:0.1,lp:1800,q:4}); o.frequency.setValueAtTime(620,0); o.frequency.linearRampToValueAtTime(900,0.12); o.frequency.linearRampToValueAtTime(560,0.42); }]
 };
-const SE_VOL={darkrise:1.3,darkpulse:1.2,shadow:1.3,shadowmew:1.2,jump:0.8,land:0.55,death:1,goal:1,warn:1.6,trap:0.9,life:1,gameover:1,retry:1,start:1,checkpoint:1,door:1,laser:1.5,lasercharge:1.5,electric:0.7,crusher:0.8,floorbreak:0.8,spike:0.8,blockfall:0.8,wallmove:0.7,arrow:0.9,trapdoor:0.9,pitshift:1.8,dropfloor:0.8,shutter:1.4,meow:0.8};
+const SE_VOL={darkrise:1.3,darkpulse:1.2,shadow:1.3,shadowmew:1.2,jump:0.8,land:0.55,death:1,goal:1,warn:1.6,trap:0.9,life:1,gameover:1,retry:1,start:1,checkpoint:1,door:1,laser:1.5,lasercharge:1.5,electric:0.7,crusher:0.8,floorbreak:0.8,spike:0.8,blockfall:0.8,wallmove:0.7,arrow:0.9,trapdoor:0.9,pitshift:1.8,dropfloor:0.8,shutter:1.4,meow:0.8,crossing:1.3};
 
 // Recorded SE from Lumina SFX (audio/se/*.mp3, rendered from its CC0/original recipes; see README).
 // Each replaces the synth sound of the same name once it has loaded; until then, or if it can't
@@ -137,6 +139,21 @@ const SE_FILES={
   door:{vol:0.9}, laser:{vol:0.9}, lasercharge:{vol:0.8}, electric:{vol:0.8},
   crusher:{vol:0.9}, floorbreak:{vol:0.85,vary:1}, spike:{vol:0.9}, blockfall:{vol:0.9},
   arrow:{vol:0.9,vary:1}, trapdoor:{vol:0.9}, dropfloor:{vol:1},
+  // matched to what actually happens on screen
+  bonk:{vol:0.7,vary:1}, crack:{vol:0.7,vary:1}, glass:{vol:0.8}, pot:{vol:0.75,vary:1},
+  waterjet:{vol:0.75,vary:1}, bellslam:{vol:0.9}, hydraulic:{vol:0.75}, slide:{vol:0.75},
+  shutter:{vol:0.8}, pitshift:{vol:0.9}, thunder:{vol:0.6}, gearshift:{vol:0.85},
+  spring:{vol:0.85}, train:{vol:1}, alarm:{vol:0.7}, clockhop:{vol:0.55,vary:1},
+  notify:{vol:0.8}, swipe:{vol:0.8}, lamp:{vol:0.75,vary:1}, umbrella:{vol:0.75},
+  crow:{vol:0.75}, swoosh:{vol:0.6,vary:1},
+};
+// New sound names that have no synth version of their own: until (or unless) the file loads,
+// play the nearest synth sound instead, at that sound's volume.
+const SE_FALLBACK={
+  bonk:'trap', crack:'warn', glass:'floorbreak', pot:'floorbreak', waterjet:'spike',
+  bellslam:'crusher', hydraulic:'wallmove', slide:'wallmove', thunder:'electric',
+  gearshift:'shutter', spring:'jump', train:'wallmove', alarm:'warn', clockhop:'land',
+  notify:'warn', swipe:'trapdoor', lamp:'shutter', umbrella:'checkpoint', crow:'warn', swoosh:'arrow',
 };
 
 // ---------------------------------------------------------------------------
@@ -275,8 +292,9 @@ const AU={
   },
   play(name,volMul){
     const c=this.ctx; if(!c) return;
-    const file=this.fileBuf&&this.fileBuf[name], f=file&&SE_FILES[name], buf=file||this.buf[name];
-    const v=(f?f.vol:(SE_VOL[name]||0.8))*(volMul||1);
+    const file=this.fileBuf&&this.fileBuf[name], f=file&&SE_FILES[name];
+    const syn=this.buf[name]?name:(SE_FALLBACK[name]||name), buf=file||this.buf[syn];
+    const v=(f?f.vol:(SE_VOL[syn]||0.8))*(volMul||1);
     if(buf){
       try{
         const s=c.createBufferSource(); s.buffer=buf;

@@ -36,7 +36,7 @@ const STAGES=[
   goal:{x:905},
   ents:F=>[
     F.Deco({type:'window',x:304,y:150}),
-    F.FallBlock({x:292,w:24,h:24,y0:130,tx:205,delay:0,gravity:3000,style:'pot',landSE:'floorbreak',shadow:true}),
+    F.FallBlock({x:292,w:24,h:24,y0:130,tx:205,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true}),
     // a delivery truck backs down the alley; the steel plate over the roadworks is the second joke
     F.Truck({startX:1010,minX:470,speed:520,when:w=>w.P.x>=640&&w.P.x<760}),
     F.TrapFloor({x:680,w:200,dir:'mid',delay:0.05,speed:900,style:'plate',armed:w=>!!w.flags.wallDone})
@@ -72,10 +72,10 @@ const STAGES=[
   checkpoint:{x:555},
   goal:{x:905},
   ents:F=>[
-    F.Spikes({x:292,w:96,maxH:42,tx:280,delay:0.12,riseSpeed:300,hold:0.48,fallSpeed:220,style:'jet'}),
+    F.Spikes({x:292,w:96,maxH:42,tx:280,delay:0.12,riseSpeed:300,hold:0.48,fallSpeed:220,style:'jet',se:'waterjet'}),
     F.DropFloor({x:432,w:96,delay:0.5,crack:true,gravity:1500,se:'floorbreak',style:'crumble'}),
     F.FallBlock({x:649,w:82,h:86,y0:90-86,tx:565,delay:0.16,speed:760,solid:true,style:'stone',shadow:true}),
-    F.Spikes({x:779,w:92,maxH:128,tx:735,delay:0.12,riseSpeed:760,permanent:true,style:'jet'})
+    F.Spikes({x:779,w:92,maxH:128,tx:735,delay:0.12,riseSpeed:760,permanent:true,style:'jet',se:'waterjet'})
   ]
 },
 // ---------------------------------------------------------------- 5
@@ -91,8 +91,8 @@ const STAGES=[
     F.Lift({x:335,w:100,rise:272,speed:440}),
     F.SpikeRow({x:335,w:100,y:90,h:38,dirn:'down'}),
     F.Arc({x:585,w:28,maxH:G-60,tx:470,delay:0.22,riseSpeed:560,hold:0.3}),
-    F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'wallmove'}),
-    F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'wallmove'}),
+    F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'slide'}),
+    F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'slide'}),
     F.Shutter({x:766,w:58,top:90,tx:735,delay:0.05,dropSpeed:1350,holdClosed:1.6,riseSpeed:520,gap:70})
   ]
 },
@@ -107,14 +107,14 @@ const STAGES=[
   deathY:600,
   ents:F=>[
     F.Lightning({lock:0.5,strike:1.0,predict:true,width:34,when:w=>w.P.x>=150&&w.P.x<360}),
-    F.DropFloor({x:530,w:60,y:400,thick:14,delay:0.04,gravity:1800,style:'glass',se:'floorbreak'}),
+    F.DropFloor({x:530,w:60,y:400,thick:14,delay:0.04,gravity:1800,style:'glass',se:'glass'}),
     F.Wind({x0:600,x1:840,v:-175,onT:1.3,offT:1.7,phase:0}),
     // the wind drops and you want to jump... a crow comes in at the height of that jump.
     // Leap at once and you meet it mid-air; let it pass first.
-    F.Shot({from:'right',y:225,w:34,h:18,speed:1000,delay:0,style:'crow',se:'trap',warnSE:'warn',
+    F.Shot({from:'right',y:225,w:34,h:18,speed:1000,delay:0,style:'crow',se:'swoosh',warnSE:'crow',
       when:w=>w.P.ground&&w.P.x>=590&&w.P.x<=640&&!w.ents[2].active}),
     // ...and its partner swoops in low from behind once you land. Don't linger.
-    F.Shot({from:'left',x0:560,y:430-20,w:34,h:18,speed:760,delay:0.2,style:'crow',se:'trap',warnSE:'warn',when:w=>w.P.ground&&w.P.x>=800})
+    F.Shot({from:'left',x0:560,y:430-20,w:34,h:18,speed:760,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',when:w=>w.P.ground&&w.P.x>=800})
   ]
 },
 // ---------------------------------------------------------------- 7
@@ -154,7 +154,7 @@ const STAGES=[
       when:(w,e)=>w.P.ground&&w.P.ref===e.s&&w.P.x>=896}),
     F.FakeDoor({x:905,y:250}),
     F.SpikeRow({x:760,w:280,y:G+120,h:26}),
-    F.Crusher({x:1240,w:84,h:78,delay:0.12,fallSpeed:1100,lockGoal:true,hold:0.7,riseSpeed:380,style:'bell',
+    F.Crusher({x:1240,w:84,h:78,delay:0.12,fallSpeed:1100,lockGoal:true,hold:0.7,riseSpeed:380,style:'bell',se:'bellslam',
       when:w=>w.P.ground&&w.P.x>=1160&&w.P.y>=G-1})
   ]
 },
@@ -209,7 +209,7 @@ const STAGES=[
     F.Wind({x0:1440,x1:1575,v:-240,onT:1.3,offT:1.5,phase:0}),
     // 2: a pot on the windowsill above your landing spot. Hop short and let it fall.
     F.Deco({type:'window',x:1702,y:150}),
-    F.FallBlock({x:1690,w:24,h:24,y0:130,tx:1590,delay:0,gravity:3000,style:'pot',landSE:'floorbreak',shadow:true}),
+    F.FallBlock({x:1690,w:24,h:24,y0:130,tx:1590,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true}),
     // 4: rotten boards before the last stretch
     F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble'}),
     // 9: and your shadow from the dark follows you in. Don't stop now.
@@ -278,8 +278,8 @@ const LOOP2={
       F.Lift({x:335,w:100,rise:272,speed:440}),
       F.SpikeRow({x:335,w:100,y:90,h:38,dirn:'down'}),
       F.Arc({x:585,w:28,maxH:G-60,tx:470,delay:0.22,riseSpeed:560,hold:0.3}),
-      F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'wallmove'}),
-      F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'wallmove'}),
+      F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'slide'}),
+      F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'slide'}),
       F.Shutter({x:766,w:58,top:90,tx:735,delay:0.05,dropSpeed:1350,holdClosed:1.6,riseSpeed:520,gap:70})
     ]},
   // 6: an umbrella by the parapet. Held open, you drift down slowly and the gusts carry you
@@ -291,11 +291,11 @@ const LOOP2={
       F.Lightning({targets:[TG1],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:0,tx:120}),
       F.Lightning({targets:[TG2],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:PH2,tx:120}),
       // the crows want the umbrella. The first swoops in low from behind the moment you land: hop it.
-      F.Shot({from:'left',x0:720,y:430-20,w:34,h:18,speed:620,delay:0.2,style:'crow',se:'trap',warnSE:'warn',
+      F.Shot({from:'left',x0:720,y:430-20,w:34,h:18,speed:620,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',
         when:w=>w.P.ground&&w.P.x>=860}),
       // The second waits until you're back on solid ground after that (however long the hop took),
       // then comes from the front at head height a beat later. Stay down.
-      F.Shot({from:'right',y:352,w:34,h:34,speed:700,delay:0.6,style:'crow',se:'trap',warnSE:'warn',
+      F.Shot({from:'right',y:352,w:34,h:34,speed:700,delay:0.6,style:'crow',se:'swoosh',warnSE:'crow',
         when:w=>{ const c1=w.ents[4]; return (c1.st==='done'||(c1.st==='fly'&&c1.x>w.P.x+40))&&w.P.ground; }})
     ]},
   // 7: rush hour walks toward you and shoves you back toward the tracks
