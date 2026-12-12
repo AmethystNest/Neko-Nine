@@ -149,6 +149,9 @@ const KANA_NUM=['ひとつ','ふたつ','みっつ','よっつ','いつつ','む
 function clearsOf(sv){ return sv.clears||(sv.cleared?1:0); }
 // the dawn is only reached by clearing the second lap (older saves: judged by the lap last cleared)
 function dawnOf(sv){ return sv.dawnDone!==undefined?!!sv.dawnDone:(clearsOf(sv)>=2&&sv.loop===2); }
+// A chapter opens in two lanes once it has been cleared the usual way (?lanes opens them all).
+function lanesOpen(sv,lap){ return lap===3?!!sv.preDone:lap===2?dawnOf(sv):clearsOf(sv)>=1; }
+function lanesFor(lap){ return LANES_ON&&(LANES_FORCED||lanesOpen(loadSave(),lap||S.loop)); }
 // The recorded song (4.5MB) is only heard after the first clear (second lap's ending, the title after
 // the dawn). Until then nothing of it is downloaded; after it, the offline cache picks it up too.
 function wantTheme(){
@@ -164,7 +167,7 @@ function lapStages(lap){ return lap===3?PREQUEL:STAGES; }
 function stageNo(i,lap){ return ((lap||S.loop)===3?'EXTRA ':'STAGE ')+(i+1); }
 function stageDef(i){
   // preview with ?lanes: every lap in two lanes (the first lap, the dawn, the extra)
-  if(LANES_ON){ const NS=window.NEKO_STORY, LN=S.loop===3?NS.LANES_EXTRA:S.loop===2?NS.LANES_DAWN:NS.LANES; if(LN&&LN[i]) return LN[i]; }
+  if(lanesFor(S.loop)){ const NS=window.NEKO_STORY, LN=S.loop===3?NS.LANES_EXTRA:S.loop===2?NS.LANES_DAWN:NS.LANES; if(LN&&LN[i]) return LN[i]; }
   if(S.loop===3) return PREQUEL[i];
   const d=STAGES[i];
   if(!(S.loop===2&&d.loop2)) return d;
@@ -274,8 +277,10 @@ const R3_ON=!QS.has('2d') && (PREVIEW||QS.has('3d'));
 // Ink Studio art (prototype): with ?ink on the preview build, the prequel's kitten, the alley's props
 // and its floor are pixel sprites baked from Ink Studio models (tools/ink). Physics stays as it is.
 const INK_ON=PREVIEW && QS.has('ink');
-// Two lanes is a way to play the whole story, picked on the title screen (あそびかた) and kept in the
-// save. ?lanes on the preview build turns it on for that visit without changing the save.
+// Two lanes is its own mode (LANES_NAME on the title screen). A chapter opens in it once that
+// chapter has been cleared the usual way. A run remembers which mode it was started in (save.lanes),
+// so つづきから carries on in it. ?lanes on the preview build turns it on for every chapter.
+const LANES_NAME='Another Side';
 const LANES_FORCED=PREVIEW && QS.has('lanes');
 let LANES_ON=LANES_FORCED || !!loadSave().lanes;
 const INK={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
@@ -301,15 +306,10 @@ function load3D(){
     .then(()=>{ const r=window.NEKO_R3; R3.state=(r&&r.init(R))?2:-1; })
     .catch(()=>{ R3.state=-1; });
 }
-function setLanesMode(on){
-  on=!!on; if(on===LANES_ON) return;
-  LANES_ON=on; writeSave({lanes:on});
-  if(on){ makeLaneBtn(); loadLanes(); }
-  syncModeRow();
+function setLanesRun(on){
+  LANES_ON=LANES_FORCED||!!on;
+  if(LANES_ON){ makeLaneBtn(); loadLanes(); }
 }
-function syncModeRow(){ document.querySelectorAll('#modeRow button').forEach(b=>{ const on=(+b.dataset.mode===1)===LANES_ON; b.classList.toggle('on',on); b.setAttribute('aria-checked',on?'true':'false'); }); }
-document.querySelectorAll('#modeRow button').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); setLanesMode(+b.dataset.mode===1); }));
-syncModeRow();
 function loadLanes(){
   if(!LANES_ON||LANES.state) return;
   LANES.state=1;
@@ -462,7 +462,7 @@ function toast(text){
 // game overs and retries included, so the record is what it really took.
 // the two-lane stages are new stages: their records are kept apart (rec['L<lap>-<stage>']) so they
 // never overwrite or hide the flat game's
-function recKey(lap,stage){ return (LANES_ON?'L':'')+lap+'-'+stage; }
+function recKey(lap,stage,lanes){ return ((lanes===undefined?lanesFor(lap):lanes)?'L':'')+lap+'-'+stage; }
 function fmtTime(t){ const m=Math.floor(t/60), s=t-m*60; return m+':'+(s<10?'0':'')+s.toFixed(1); }
 function recordClear(){
   if(S.noSave) return;
@@ -701,11 +701,13 @@ function toTitle(){
   const sv=loadSave();
   const has=sv.stage>0;
   $('btnStart').hidden=has; $('btnContinue').hidden=!has; $('btnNew').hidden=!has;
-  $('btnContinue').innerHTML='つづきから<small>'+stageNo(sv.stage||0,sv.loop)+'</small>';
+  $('btnContinue').innerHTML='つづきから<small>'+stageNo(sv.stage||0,sv.loop)+(sv.lanes&&lanesOpen(sv,sv.loop||1)?' ・ '+LANES_NAME:'')+'</small>';
   t.classList.toggle('cleared',!!sv.cleared);
   $('btnSelect').hidden=!sv.cleared;
   $('btnArchive').hidden=!((sv.seen1||0)>0||clearsOf(sv)>0);
   $('lapTabs').hidden=clearsOf(sv)<1;
+  $('btnLanes').hidden=!(LANES_FORCED||lanesOpen(sv,1));
+  $('btnLanes').textContent=LANES_NAME;
   $('lapTab3').hidden=!dawnOf(sv);
   useLook(1);
   window.NEKO_TITLE.cleared=!!sv.cleared;
@@ -758,16 +760,17 @@ function titleTap(e,fromStage,picked,lap){
 }
 // After the first ending, a new game asks which night to walk: the first, or the dawn.
 function newGame(e){
+  setLanesRun(false);
   if(clearsOf(loadSave())>=1){ e.stopPropagation(); AU.unlock(); $('btnLap3').hidden=!dawnOf(loadSave()); sheet('lap',true); return; }
-  writeSave({stage:0,deaths:0}); titleTap(e,0,false,1);
+  writeSave({stage:0,deaths:0,lanes:false}); titleTap(e,0,false,1);
 }
-for(const n of [1,2,3]) $('btnLap'+n).addEventListener('click',e=>{ sheet('lap',false); writeSave({stage:0,deaths:0,loop:n}); titleTap(e,0,false,n); });
+for(const n of [1,2,3]) $('btnLap'+n).addEventListener('click',e=>{ sheet('lap',false); setLanesRun(false); writeSave({stage:0,deaths:0,loop:n,lanes:false}); titleTap(e,0,false,n); });
 $('btnLapClose').addEventListener('click',()=>sheet('lap',false));
 // Stage select (unlocked after the ending): only stages you've actually reached that lap, spoiler-free otherwise.
 STAGES.forEach((d,i)=>{
   const b=document.createElement('button'); b.type='button';
   b.innerHTML='<small>STAGE '+(i+1)+'</small><span></span><em class="rec"></em>';
-  b.addEventListener('click',e=>{ if(b.disabled) return; sheet('select',false); writeSave({stage:i,deaths:0,loop:selLap}); titleTap(e,i,true,selLap); });
+  b.addEventListener('click',e=>{ if(b.disabled) return; sheet('select',false); setLanesRun(selLanes); writeSave({stage:i,deaths:0,loop:selLap,lanes:selLanes}); titleTap(e,i,true,selLap); });
   $('stageGrid').appendChild(b);
 });
 function seenOf(sv,lap){
@@ -779,19 +782,25 @@ function updateStageGrid(){
   document.querySelectorAll('#stageGrid button').forEach((b,i)=>{
     b.hidden=i>=list.length; if(b.hidden) return;
     b.querySelector('small').textContent=stageNo(i,selLap);
-    const open=seen>=i+1, r=recs[recKey(selLap,i+1)];
+    const open=seen>=i+1, r=recs[recKey(selLap,i+1,selLanes)];
     b.disabled=!open; b.querySelector('span').textContent=open?list[i].name:'？？？';
     b.querySelector('.rec').textContent=open&&r?'最少ミス '+r.d+' ・ '+fmtTime(r.t):'';
   });
 }
 // which lap the stage select starts
-let selLap=1;
-function setSelLap(n){ selLap=n; document.querySelectorAll('#lapTabs button').forEach(b=>b.classList.toggle('on',+b.dataset.lap===n)); updateStageGrid(); }
+let selLap=1, selLanes=false;
+function setSelLap(n){
+  const sv=loadSave(), L=selLanes&&!LANES_FORCED;
+  if(L){ $('lapTabs').querySelector('[data-lap="2"]').hidden=!lanesOpen(sv,2); $('lapTab3').hidden=!lanesOpen(sv,3); if(!lanesOpen(sv,n)) n=1; }
+  else { $('lapTabs').querySelector('[data-lap="2"]').hidden=false; $('lapTab3').hidden=!dawnOf(sv); }
+  selLap=n; document.querySelectorAll('#lapTabs button').forEach(b=>b.classList.toggle('on',+b.dataset.lap===n)); updateStageGrid(); }
 document.querySelectorAll('#lapTabs button').forEach(b=>b.addEventListener('click',()=>setSelLap(+b.dataset.lap)));
-$('btnSelect').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); const sv=loadSave(); const l=sv.loop||(clearsOf(sv)>=1?2:1); setSelLap(l===3&&!dawnOf(sv)?2:l); sheet('select',true); });
+$('btnSelect').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); selLanes=false; $('selectHead').textContent='Stages'; const sv=loadSave(); const l=sv.loop||(clearsOf(sv)>=1?2:1); setSelLap(l===3&&!dawnOf(sv)?2:l); sheet('select',true); });
+// the two-lane mode: the same stage select, with only the chapters cleared so far
+$('btnLanes').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); selLanes=true; $('selectHead').textContent=LANES_NAME; $('lapTabs').hidden=false; setSelLap(1); sheet('select',true); });
 $('btnSelectClose').addEventListener('click',()=>sheet('select',false));
 $('btnStart').addEventListener('click',newGame);
-$('btnContinue').addEventListener('click',e=>titleTap(e,loadSave().stage||0));
+$('btnContinue').addEventListener('click',e=>{ setLanesRun(!!loadSave().lanes); titleTap(e,loadSave().stage||0); });
 $('btnNew').addEventListener('click',newGame);
 // ---------------------------------------------------------------------------
 // Archive: every story line read so far, to read again at your own pace
