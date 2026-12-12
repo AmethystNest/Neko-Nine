@@ -1120,10 +1120,12 @@ class Shadow extends Ent{
     if(this.st==='idle'){ if(this.triggered(w)){ this.st='follow'; this.clock=0; w.se('shadow'); } else return; }
     this.clock+=dt;
     if(this.pos && !P.dead){ this.mt=(this.mt||0)+dt; if(Math.abs(this.pos[1]-P.x)<90 && this.mt>1.6){ this.mt=0; w.se('shadowmew'); } }
-    if(!P.dead) this.path.push([this.clock,P.x,P.y,P.facing,P.frame,P.ground]);
+    if(!P.dead) this.path.push([this.clock,P.x,P.y,P.facing,P.frame,P.ground,P.lane]);
     const t=this.clock-this.delay;
     while(this.path.length>1 && this.path[1][0]<=t) this.path.shift();
     this.pos=t>=0&&this.path.length?this.path[0]:null;
+    // two lanes: it changes lanes where you did
+    if(w.def.lanes&&this.pos) this.lane=this.pos[6]||0;
   }
   hazards(){
     if(!this.pos) return null;

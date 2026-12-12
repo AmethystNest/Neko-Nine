@@ -50,4 +50,6 @@ jobs:
         run: node tests/lanes7.test.js && DT=144 node tests/lanes7.test.js
       - name: Stage 8 in two lanes (preview)
         run: node tests/lanes8.test.js && DT=144 node tests/lanes8.test.js
+      - name: Stage 9 in two lanes (preview)
+        run: node tests/lanes9.test.js && DT=144 node tests/lanes9.test.js
       # save.test.js needs a real browser (Playwright) and skips itself without one.

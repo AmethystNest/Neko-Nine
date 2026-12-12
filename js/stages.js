@@ -665,8 +665,32 @@ const LANES8=Object.assign({},STAGES[7],{
   ]
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8];
+// Stage 9 in two lanes: your shadow walks your steps, lane changes too. The pit in the middle is
+// wider now, with a plank swinging in each lane, out of step: ride the front one out, step across
+// to the back one as they pass, and ride that one to the far side. The rock falls in your lane;
+// the trapdoor under the lantern is only in the front lane.
+const LANES9=Object.assign({},STAGES[8],{
+  lanes:true, width:2780,
+  floors:[[0,420],[520,700],[800,1000],[1480,1900],[1980,2060],[2170,2780]],
+  floorsBack:[[0,420],[520,700],[800,1000],[1480,1900],[1980,2780]],
+  checkpoint:{x:1510},
+  goal:{x:2660,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    return [
+      F.Shadow({tx:170,delay:1.8}),
+      F.DropFloor({x:700,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:0}),
+      F.Mover({x:1010,y:G-14,w:110,h:16,ax:'x',range:100,period:2.4,style:'plank',lane:0}),
+      F.Mover({x:1240,y:G-14,w:110,h:16,ax:'x',range:-100,period:2.4,style:'plank',lane:1}),
+      F.FallBlock({x:1620,w:40,h:40,y0:-60,delay:0.08,gravity:2600,style:'rock',landSE:'blockfall',shadow:true,lane:0,when:yours(w=>w.P.x>=1480)}),
+      F.Light({x:2115,y:300,r:130,warm:true,lantern:true}),
+      F.TrapFloor({x:2060,w:110,dir:'mid',delay:0.03,speed:900,lane:0})
+    ];
+  }
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES};
 })(typeof window!=='undefined'?window:globalThis);
