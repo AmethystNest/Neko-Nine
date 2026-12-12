@@ -91,10 +91,11 @@ function head(g,HX,HY,blink){
 }
 // the scarf: a band round the neck, lower where it comes toward us, the knot on the near side
 // with two ends down the chest, and one end flying behind
-function scarf(g,HX,HY,flutter){
+function scarf(g,HX,HY,flutter,stand){
   const f=flutter||0;
   // the end behind the neck first, so the band covers its root
-  tube(g,[[HX-6.5,HY+5.5],[HX-9.5,HY+6.8+f*0.4],[HX-12,HY+6.2+f]],1.15,0.1,0.8,SC);
+  if(stand) tube(g,[[HX-6.5,HY+5.2],[HX-8.6,HY+6.4+f*0.5],[HX-10.2,HY+7.6+f*0.8]],1.1,0.05,0.75,SC);
+  else tube(g,[[HX-6.5,HY+5.5],[HX-9.5,HY+6.8+f*0.4],[HX-12,HY+6.2+f]],1.15,0.1,0.8,SC);
   // a thick knitted band, four rows, dipping where it comes round toward us
   for(let i=0;i<=9;i++){
     const x=HX-8+i, t=i/9, yc=Math.round(HY+4.2+Math.sin(t*Math.PI)*1.3+t*0.8);
@@ -102,10 +103,10 @@ function scarf(g,HX,HY,flutter){
     if(i%3===2) put(g,x,yc+2,12);              // knit ridges
   }
   // knot on the near side and two broad ends hanging down the chest
-  const kx=HX-3, ky=HY+8;
+  const kx=stand?HX-2:HX-3, ky=HY+8, len=stand?-1:0;
   for(const [dx,dy,c] of [[-1,0,13],[0,0,14],[1,0,13],[-1,1,13],[0,1,13],[1,1,12]]) put(g,kx+dx,ky+dy,c);
-  for(let y=ky+2;y<=ky+6;y++){ const s2=y>ky+4?1:0; put(g,kx-1-s2,y,13); put(g,kx-s2,y,y===ky+6?12:13); }
-  for(let y=ky+2;y<=ky+5;y++){ put(g,kx+1,y,12); put(g,kx+2,y,y<ky+4?13:12); }
+  for(let y=ky+2;y<=ky+6+len;y++){ const s2=y>ky+4?1:0; put(g,kx-1-s2,y,13); put(g,kx-s2,y,y===ky+6+len?12:13); }
+  for(let y=ky+2;y<=ky+5+len;y++){ put(g,kx+1,y,12); put(g,kx+2,y,y<ky+4?13:12); }
 }
 function recolor(g,x0,y0,x1,y1,fn){
   for(let y=Math.floor(y0);y<=y1;y++) for(let x=Math.floor(x0);x<=x1;x++){ const v=at(g,x,y); if(v>=1&&v<=6) g[y*W+x]=fn(v); }
@@ -118,24 +119,26 @@ function paint(o){
   if(o.sit) return paintSit(o);
   const b=o.bob||0, sq=o.squash||0;
   const T=o.tail||[[0,0],[0,0]];
-  // tail behind everything
-  tube(g,bez([10,17+b],[1+T[0][0],16+b+T[0][1]],[2.5+T[1][0],5+b+T[1][1]],18),1.45,-0.12,1.1);
-  // far legs, darker, a pixel higher
+  // tail behind everything, an S that ends in a curled tip
+  tube(g,bez([11,16.5+b],[3+T[0][0],15.5+b+T[0][1]],[5.5+T[1][0],4.5+b+T[1][1]],18),1.5,-0.1,1.1);
   const LG=o.legs||[[0,0],[0,0],[0,0],[0,0]], top=19+b;
-  const leg=(i,x,bot,bias)=>{ const [dx,dl]=LG[i]; tube(g,[[x+dx,top],[x+dx+0.2,bot+dl-1.2]],1.45,bias); ball(g,x+dx+0.6,bot+dl-0.6,1.8,1.0,bias+0.15); };
-  leg(0,14,26,-0.38); leg(2,26,26,-0.38);
-  // body: haunch, barrel, chest; the chest is nearest us so it is the roundest
-  ball(g,11.8,18.2+b+sq*0.4,5.9,5.0-sq*0.6,-0.02);
-  ball(g,17.5,17.8+b+sq*0.5,8.4,5.1-sq*0.7,0);
-  ball(g,23.5,17.6+b+sq*0.4,5.2,5.3-sq*0.6,0.03);
-  // near legs over the body
-  leg(1,10.5,27,0); leg(3,22.5,27,0.04);
+  const paw=(x,y,bias)=>ball(g,x+0.5,y-0.6,1.75,1.0,bias+0.15);
+  // far legs, darker, a pixel higher
+  const far=(i,x)=>{ const [dx,dl]=LG[i]; tube(g,[[x+dx,top],[x+dx+0.1,26+dl-1.2]],1.25,-0.42); paw(x+dx,26+dl,-0.42); };
+  far(0,15.2); far(2,25.4);
+  // body: haunch, barrel, chest, short and round so it reads as a cat and not a long box
+  ball(g,13,17.6+b+sq*0.4,5.3,4.9-sq*0.6,-0.02);
+  ball(g,18,17.4+b+sq*0.5,6.4,4.5-sq*0.7,0);
+  ball(g,22.6,17.2+b+sq*0.4,4.7,5.2-sq*0.6,0.04);
+  // near legs: a round thigh and a hind leg that slopes back, a shoulder and a straight foreleg
+  { const [dx,dl]=LG[1]; ball(g,12.6+dx*0.5,19.6+b,3.3,3.7,0.05); tube(g,[[12.4+dx,21+b],[11.4+dx,27+dl-1.2]],1.4,0.02); paw(11.4+dx,27+dl,0.02); }
+  { const [dx,dl]=LG[3]; ball(g,22.4+dx*0.4,19.4+b,2.7,3.1,0.07); tube(g,[[22.5+dx,20.5+b],[22.8+dx,27+dl-1.2]],1.35,0.05); paw(22.8+dx,27+dl,0.05); }
   // neck, head
-  const HX=30+(o.head?o.head[0]:0), HY=11+(o.head?o.head[1]:0)+b;
-  ball(g,25.5,14.2+b,3.9,4.2,0.02);
+  const HX=29.5+(o.head?o.head[0]:0), HY=10.6+(o.head?o.head[1]:0)+b;
+  ball(g,25.3,13.8+b,3.7,4.1,0.02);
   rim(g);
   head(g,HX,HY,o.blink);
-  scarf(g,HX,HY,o.flutter);
+  scarf(g,HX,HY,o.flutter,true);
   return g;
 }
 function paintSit(o){
