@@ -1026,18 +1026,14 @@ function syncLaneBtn(w){
   if(on){ const t=w.P.lane?'手前へ':'奥へ'; if(laneBtn.textContent!==t) laneBtn.textContent=t; }
   laneTip(w,on);
 }
-// The first time someone plays a two-lane stage: a moment after it starts, one line says how to step
-// into the back lane, and the lane button glows until they use it once. Remembered in the save.
-let laneTipShown=false, laneUsed=null;
+// Until someone has used the lane button once, it glows (the line at the top of the screen in
+// js/lanes.js says what it does). Remembered in the save, so it glows only for a new player.
+let laneUsed=null;
 function laneTip(w,btnOn){
-  if(!LANES_ON||!w||!w.def.lanes) return;
+  if(!laneBtn||!w||!w.def.lanes) return;
   if(laneUsed===null) laneUsed=!!loadSave().laneUsed;
-  if(laneUsed){ if(laneBtn&&laneBtn.classList.contains('hint')) laneBtn.classList.remove('hint'); return; }
-  if(laneBtn&&btnOn&&!laneBtn.classList.contains('hint')) laneBtn.classList.add('hint');
-  if(!laneTipShown&&S.mode==='play'&&w.t>1.2&&!S.paused){
-    laneTipShown=true;
-    toast(IS_TOUCH()?'奥へ ボタンで 奥の道に移れる':'S か ↓ キーで 奥の道に移れる');
-  }
+  const want=btnOn&&!laneUsed;
+  if(laneBtn.classList.contains('hint')!==want) laneBtn.classList.toggle('hint',want);
 }
 function onLaneUsed(){
   if(laneUsed===true) return; laneUsed=true;
