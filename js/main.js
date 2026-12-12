@@ -160,7 +160,7 @@ const AU=window.NEKO_AUDIO;
 const S={
   mode:'boot', stage:0, lives:LIVES, deaths:0, retires:0, world:null,
   ui:{deathQuote:'',snapCam:true,lastLife:false,thunder:()=>AU.thunder()},
-  respawnAt:0, clearAt:0, playTime:0, clock:0, paused:false, fallGag:0, loop:1
+  respawnAt:0, diedAt:0, clearAt:0, playTime:0, clock:0, paused:false, fallGag:0, loop:1
 };
 const input={left:false,right:false,jump:false,press:false};
 let imgs=null, ICON='';
@@ -304,11 +304,20 @@ function onDeath(ev){
   }else{
     S.ui.deathQuote=deathQuoteFor(S.lives,ev);
     writeSave({fallGag:S.fallGag});
-    S.respawnAt=S.clock+1.05;
+    S.respawnAt=S.clock+RESPAWN_WAIT; S.diedAt=S.clock;
   }
 }
 // After the bird gag has run its course, now and then the cat tries to flap over a pit.
 function rollFlap(w){ w.flap=S.fallGag>=FALL_GAG.length && Math.random()<0.15; }
+const RESPAWN_WAIT=1.05;   // seconds between a miss and the next try
+const SKIP_AFTER=0.35;     // the miss always shows for at least this long before a skip
+// A jump or a tap during the wait after a miss starts the next try now (setting: すぐ復活).
+function skipRespawnWait(){
+  if(!SET.quickRespawn || !S.respawnAt || S.paused || S.mode!=='play') return false;
+  if(S.clock-S.diedAt<SKIP_AFTER) return false;
+  S.respawnAt=S.clock;
+  return true;
+}
 function respawn(){
   S.world=new E.World(stageDef(S.stage),spawnOpts());
   rollFlap(S.world);
@@ -638,12 +647,17 @@ $('splash').addEventListener('pointerup',e=>{
 // Pause and settings
 // ---------------------------------------------------------------------------
 const SETTINGS_KEY='nekonine.settings';
-function loadSettings(){ try{ return Object.assign({music:80,se:90},JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')); }catch(_){ return {music:80,se:90}; } }
+// quickRespawn: after a miss, a jump or a tap on the screen skips the rest of the wait.
+const SETTINGS_DEFAULT={music:80,se:90,quickRespawn:true};
+function loadSettings(){ try{ return Object.assign({},SETTINGS_DEFAULT,JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')); }catch(_){ return Object.assign({},SETTINGS_DEFAULT); } }
+let SET=loadSettings();
 function saveSettings(o){ try{ localStorage.setItem(SETTINGS_KEY,JSON.stringify(o)); }catch(_){} }
 function applySettings(o){
+  SET=o;
   AU.setVolumes(o.music/100,o.se/100);
   $('volMusic').value=o.music; $('volSe').value=o.se;
   $('volMusicV').textContent=o.music; $('volSeV').textContent=o.se;
+  $('quickRespawn').checked=!!o.quickRespawn; $('quickRespawnV').textContent=o.quickRespawn?'オン':'オフ';
 }
 function sheet(id,on){
   const el=$(id); const was=el.classList.contains('show');
@@ -684,9 +698,12 @@ $('btnQuit').addEventListener('click',()=>{
   if(AU.ctx && AU.ready) AU.ctx.resume();
   toTitle();
 });
+// Keep the keys this sheet does not show, so a newer setting is never wiped by an older control.
+function setSetting(patch){ const o=Object.assign({},loadSettings(),patch); saveSettings(o); applySettings(o); }
 for(const id of ['volMusic','volSe']){
-  $(id).addEventListener('input',()=>{ const o={music:+$('volMusic').value,se:+$('volSe').value}; saveSettings(o); applySettings(o); });
+  $(id).addEventListener('input',()=>setSetting({music:+$('volMusic').value,se:+$('volSe').value}));
 }
+$('quickRespawn').addEventListener('change',()=>setSetting({quickRespawn:$('quickRespawn').checked}));
 // Leaving the app or tab pauses the game.
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pauseGame(); });
 addEventListener('blur',()=>pauseGame());
@@ -696,7 +713,7 @@ addEventListener('blur',()=>pauseGame());
 // ---------------------------------------------------------------------------
 function bindHold(id,key){
   const b=$(id);
-  b.addEventListener('pointerdown',e=>{ e.preventDefault(); AU.unlock(); input[key]=true; if(key==='jump') input.press=true; b.classList.add('active'); try{ b.setPointerCapture(e.pointerId); }catch(_){} });
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); AU.unlock(); input[key]=true; if(key==='jump'){ input.press=true; skipRespawnWait(); } b.classList.add('active'); try{ b.setPointerCapture(e.pointerId); }catch(_){} });
   const up=e=>{ e.preventDefault(); input[key]=false; b.classList.remove('active'); };
   b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('lostpointercapture',up);
 }
@@ -757,7 +774,7 @@ addEventListener('keydown',e=>{
   if(e.repeat && (e.code==='Space'||e.key==='ArrowUp')) { e.preventDefault(); return; }
   if(isLeft(e)) input.left=true;
   if(isRight(e)) input.right=true;
-  if(isJump(e)){ if(!input.jump) input.press=true; input.jump=true; e.preventDefault(); }
+  if(isJump(e)){ if(!input.jump){ input.press=true; skipRespawnWait(); } input.jump=true; e.preventDefault(); }
   // a help/settings sheet opened from the title: Esc closes it, other keys are ignored
   const sub=['archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
   if(sub && !S.paused){ if(e.key==='Escape') sheet(sub,false); return; }
@@ -770,6 +787,7 @@ addEventListener('keydown',e=>{
     else if(S.mode==='credits'){ $('credits').classList.remove('show'); toTitle(); }
   }
 });
+$('game').addEventListener('pointerdown',()=>skipRespawnWait());
 addEventListener('keyup',e=>{
   if(isLeft(e)) input.left=false;
   if(isRight(e)) input.right=false;
