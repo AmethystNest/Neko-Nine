@@ -494,15 +494,33 @@ P.Crusher.prototype.draw=function(g,w,T){
     rect(g,'#2b1d10',x+W_/2-3,c-10,6,Math.max(0,y-c+10));
     g.fillStyle='#b8862e'; g.beginPath(); g.moveTo(x+W_*0.3,y); g.lineTo(x+W_*0.7,y); g.quadraticCurveTo(x+W_*0.78,y+h*0.6,x+W_,y+h); g.lineTo(x,y+h); g.quadraticCurveTo(x+W_*0.22,y+h*0.6,x+W_*0.3,y); g.fill();
     rect(g,'#8a6420',x,y+h-8,W_,8); rect(g,'rgba(255,240,180,.35)',x+W_*0.36,y+8,5,h-20);
-  }else{
-    rect(g,'#2b201b',x+W_/2-11,c-6,22,Math.max(0,y-c+6));
-    rect(g,T===TH.lab?'#8a9197':'#352720',x,y,W_,h);
-    rect(g,T===TH.lab?'#c9cdd1':'#76513a',x,y+h-12,W_,12);
-    g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=2; g.strokeRect(x+1,y+1,W_-2,h-2);
-    for(let i=0;i<4;i++) rect(g,'rgba(255,200,140,.25)',x+10+i*(W_-20)/3,y+h-20,3,3);
-  }
+  }else drawPress(g,x,y,W_,h,c,T===TH.lab,this.st==='fall');
   g.restore();
 };
+// A hydraulic press: ringed piston, riveted head, hazard band and a toothed foot.
+function drawPress(g,x,y,W_,h,c,lab,falling){
+  const pal=lab?{rod:'#6d757c',rodHi:'#b9c0c6',body:'#8a9197',dark:'#5d646a',hi:'#d5d9dc',foot:'#c9cdd1',band:'#e0a020'}
+               :{rod:'#2b201b',rodHi:'#6a5040',body:'#3a2a22',dark:'#241a15',hi:'#7a5a44',foot:'#76513a',band:'#d8b030'};
+  const cx=x+W_/2, rodTop=c-6, rodH=Math.max(0,y-rodTop);
+  // piston rod with rings that travel with it
+  rect(g,pal.rod,cx-11,rodTop,22,rodH); rect(g,pal.rodHi,cx-5,rodTop,4,rodH); rect(g,'rgba(0,0,0,.35)',cx+7,rodTop,4,rodH);
+  for(let ry=y-14;ry>rodTop;ry-=18) rect(g,'rgba(0,0,0,.4)',cx-11,ry,22,2);
+  // speed streaks while it drops
+  if(falling){ g.fillStyle=lab?'rgba(220,226,232,.18)':'rgba(255,220,180,.12)'; for(let i=1;i<=3;i++) g.fillRect(x+4,y-i*14,W_-8,8); }
+  // head
+  rect(g,pal.body,x,y,W_,h); rect(g,pal.hi,x,y,W_,4); rect(g,pal.dark,x,y+4,4,h-4); rect(g,pal.dark,x+W_-4,y+4,4,h-4);
+  for(const ry of [y+10,y+h-30]) for(let rx=x+9;rx<x+W_-6;rx+=(W_-18)/3) { rect(g,'rgba(0,0,0,.45)',Math.round(rx),ry,4,4); rect(g,pal.hi,Math.round(rx),ry,2,2); }
+  // hazard band
+  const by=y+Math.round(h*0.42), bh=14;
+  g.save(); g.beginPath(); g.rect(x+4,by,W_-8,bh); g.clip();
+  rect(g,'#16120e',x+4,by,W_-8,bh); g.fillStyle=pal.band;
+  for(let sx=x-bh;sx<x+W_;sx+=16){ g.beginPath(); g.moveTo(sx,by+bh); g.lineTo(sx+8,by+bh); g.lineTo(sx+8+bh,by); g.lineTo(sx+bh,by); g.fill(); }
+  g.restore();
+  // foot with teeth
+  rect(g,pal.foot,x-2,y+h-16,W_+4,10); rect(g,'rgba(255,255,255,.18)',x-2,y+h-16,W_+4,2);
+  g.fillStyle=pal.dark; const n=Math.max(4,Math.round(W_/12)), tw=(W_+4)/n;
+  for(let i=0;i<n;i++){ g.beginPath(); g.moveTo(x-2+i*tw,y+h-6); g.lineTo(x-2+i*tw+tw/2,y+h); g.lineTo(x-2+(i+1)*tw,y+h-6); g.fill(); }
+}
 P.FallBlock.prototype.draw=function(g,w,T){
   if(this.st==='broken') return;
   if(this.shadow && (this.st==='wait'||this.st==='fall')){
@@ -579,22 +597,33 @@ P.Shot.prototype.draw=function(g,w,T){
     glow(g,x+dir*14,y-4,9,'rgba(255,80,80,A)',0.6);
     circ(g,'#ff5a5a',x+dir*14,y-4,1.8);
   }else{
-    rect(g,'#30353a',x-this.w/2,y-this.h/2,this.w,this.h);
-    rect(g,'#ef8a3a',x-this.w/2,y-this.h/2,this.w,5);
-    for(let i=0;i<3;i++) rect(g,'#e7eaec',x-this.w/2+10+i*20,y-4,12,8);
-    g.fillStyle='rgba(255,255,255,.15)'; g.fillRect(x+this.w/2*(-dir)-dir*40,y-this.h/2+6,40,this.h-12);
+    // a sliding steel block: bevelled body, chevrons pointing the way it travels, a red sensor up front
+    const L=x-this.w/2, Tp=y-this.h/2, W_=this.w, H=this.h, front=dir>0?L+W_:L;
+    for(let i=1;i<=3;i++) rect(g,`rgba(220,228,236,${0.16-i*0.04})`,dir>0?L-i*12:L+W_+i*12-8,Tp+6+i*2,8,H-12-i*4);
+    rect(g,'#30353a',L,Tp,W_,H); rect(g,'#4a5157',L,Tp,W_,4); rect(g,'#1e2226',L,Tp+H-4,W_,4);
+    rect(g,'#ef8a3a',L,Tp+4,W_,4);
+    g.fillStyle='#e7eaec';
+    for(let i=0;i<3;i++){ const cx=L+W_/2+(i-1)*16; g.beginPath(); g.moveTo(cx-dir*5,Tp+H/2-8); g.lineTo(cx+dir*5,Tp+H/2); g.lineTo(cx-dir*5,Tp+H/2+8); g.lineTo(cx-dir*1,Tp+H/2+8); g.lineTo(cx+dir*9-dir*4,Tp+H/2); g.lineTo(cx-dir*1,Tp+H/2-8); g.fill(); }
+    rect(g,'#7a1a1a',front-(dir>0?6:0),Tp+10,6,H-20);
+    rect(g,'#ff4a4a',front-(dir>0?4:-2),Tp+10+((w.t*40)%(H-24)),2,4);
+    glow(g,front,y,22,'rgba(255,70,70,A)',0.3);
   }
 };
 P.Laser.prototype.draw=function(g,w,T){
   const x=this.x;
-  rect(g,'#30353a',x-12,this.y0,24,12); rect(g,'#30353a',x-12,this.y1-8,24,8);
+  rect(g,'#30353a',x-12,this.y0,24,12); rect(g,'#4a5157',x-12,this.y0,24,2); rect(g,'#1e2226',x-6,this.y0+10,12,4);
+  rect(g,'#30353a',x-12,this.y1-8,24,8); rect(g,'#4a5157',x-12,this.y1-8,24,2); rect(g,'#1e2226',x-6,this.y1-10,12,3);
   const armed=this.st!=='idle';
   circ(g,armed?'#ff5050':'#5a2020',x,this.y0+12,4);
+  if(armed) circ(g,'#ffd0d0',x-1,this.y0+11,1.5);
   if(this.st==='warm'||this.charging){ g.globalAlpha=0.35+0.35*Math.sin(w.t*60); rect(g,'#ff8080',x-1,this.y0+12,2,this.y1-this.y0-20); g.globalAlpha=1; }
   if(this.on){
     glow(g,x,(this.y0+this.y1)/2,40,'rgba(255,60,60,A)',0.25);
     rect(g,'rgba(255,60,60,.55)',x-this.width/2,this.y0+12,this.width,this.y1-this.y0-20);
     rect(g,'#fff0f0',x-1.5,this.y0+12,3,this.y1-this.y0-20);
+    // it burns where it lands
+    glow(g,x,this.y1-10,16,'rgba(255,140,100,A)',0.55);
+    for(let i=0;i<3;i++){ const a=w.t*23+i*2.1; rect(g,'#ffd0a0',x+Math.cos(a)*(4+i*3),this.y1-12-Math.abs(Math.sin(a*1.3))*8,2,2); }
   }
 };
 P.Lift.prototype.draw=function(g,w,T){
@@ -617,12 +646,21 @@ P.Arc.prototype.draw=function(g,w,T){
   }
 };
 P.Shutter.prototype.draw=function(g,w,T){
-  if(this.bottom<=this.top+0.5) { rect(g,'#30353a',this.x-4,this.top-6,this.w+8,6); return; }
+  const x=this.x, W_=this.w;
+  // guide rails either side are always there
+  rect(g,'#3a4046',x-6,this.top-6,4,Math.max(0,this.bottom-this.top)+6); rect(g,'#3a4046',x+W_+2,this.top-6,4,Math.max(0,this.bottom-this.top)+6);
+  if(this.bottom<=this.top+0.5) { rect(g,'#30353a',x-8,this.top-8,W_+16,8); rect(g,'#4a5056',x-8,this.top-8,W_+16,2); return; }
   const y0=this.top, y1=this.bottom;
-  rect(g,'#6d757c',this.x,y0,this.w,y1-y0);
-  for(let y=y1-10;y>y0;y-=14) rect(g,'rgba(0,0,0,.18)',this.x,y,this.w,3);
-  for(let x=this.x;x<this.x+this.w;x+=16){ g.fillStyle='#e8c23a'; g.fillRect(x,y1-10,8,10); g.fillStyle='#222'; g.fillRect(x+8,y1-10,8,10); }
-  rect(g,'#30353a',this.x-4,this.top-6,this.w+8,6);
+  // slats: light top edge, dark groove, so it reads as a rolling steel door
+  rect(g,'#7a838a',x,y0,W_,y1-y0);
+  for(let y=y1-12;y>y0-12;y-=12){ rect(g,'rgba(255,255,255,.22)',x,y,W_,2); rect(g,'rgba(0,0,0,.28)',x,y+9,W_,3); }
+  rect(g,'rgba(0,0,0,.18)',x,y0,4,y1-y0); rect(g,'rgba(255,255,255,.12)',x+W_-4,y0,4,y1-y0);
+  // heavy bottom bar with hazard stripes and a rubber edge
+  g.save(); g.beginPath(); g.rect(x,y1-12,W_,9); g.clip(); rect(g,'#1c1c1c',x,y1-12,W_,9); g.fillStyle='#e8c23a';
+  for(let sx=x-9;sx<x+W_;sx+=14){ g.beginPath(); g.moveTo(sx,y1-3); g.lineTo(sx+7,y1-3); g.lineTo(sx+16,y1-12); g.lineTo(sx+9,y1-12); g.fill(); }
+  g.restore();
+  rect(g,'#141414',x-1,y1-3,W_+2,3);
+  rect(g,'#30353a',x-8,this.top-8,W_+16,8); rect(g,'#4a5056',x-8,this.top-8,W_+16,2);
 };
 P.Collapse.prototype.draw=function(g,w,T){
   for(const t of this.tiles){
@@ -983,8 +1021,10 @@ P.Shadow.prototype.draw=function(g,w,T){
   const sp=gr?(fr?im.walk[fr]:im.idle):im.jump.apex;
   const dk=R.darkOf(sp), SC=window.NEKO_SPRITES.SCALE, dw=sp.width*SC, dh=sp.height*SC;
   g.save(); g.translate(Math.round(x),Math.round(y)); if(f<0) g.scale(-1,1);
-  g.globalAlpha=0.8; g.shadowColor='rgba(150,60,200,.8)'; g.shadowBlur=10;
-  g.drawImage(dk,-dw/2,-dh,dw,dh); g.restore();
+  // the purple aura is blurred once per sprite frame and reused: live shadowBlur is slow on older phones
+  const PAD=12, halo=R.haloOf(dk,dw,dh,PAD);
+  g.globalAlpha=0.8; g.imageSmoothingEnabled=true; g.drawImage(halo,-dw/2-PAD,-dh-PAD,dw+PAD*2,dh+PAD*2);
+  g.imageSmoothingEnabled=false; g.drawImage(dk,-dw/2,-dh,dw,dh); g.restore();
 };
 P.Shadow.prototype.drawOver=P.Shadow.prototype.draw;
 
@@ -1037,7 +1077,7 @@ const R={
   init(canvas,imgs){
     this.cv=canvas; this.g=canvas.getContext('2d',{alpha:false});
     this.imgs=imgs;
-    this.parts=[]; this.shakeA=0; this.flashA=0; this.cam=0; this.ghosts=[]; this.cacheKey='';
+    this.parts=[]; this.rings=[]; this.shakeA=0; this.flashA=0; this.cam=0; this.ghosts=[]; this.cacheKey='';
     this.white=new Map();
     this.darkCv=document.createElement('canvas');
     this.rain=[]; for(let i=0;i<220;i++) this.rain.push({x:Math.random()*2600,y:Math.random()*WH,s:0.7+Math.random()*0.6});
@@ -1056,6 +1096,13 @@ const R={
     c=document.createElement('canvas'); c.width=im.width; c.height=im.height;
     const x=c.getContext('2d'); x.drawImage(im,0,0); x.globalCompositeOperation='source-in'; x.fillStyle='#120818'; x.fillRect(0,0,c.width,c.height);
     this.dark.set(im,c); return c;
+  },
+  haloOf(dk,dw,dh,pad){
+    this.halo=this.halo||new Map();
+    let c=this.halo.get(dk); if(c) return c;
+    c=document.createElement('canvas'); c.width=Math.ceil(dw+pad*2); c.height=Math.ceil(dh+pad*2);
+    const x=c.getContext('2d'); x.shadowColor='rgba(150,60,200,.8)'; x.shadowBlur=10; x.drawImage(dk,pad,pad,dw,dh);
+    this.halo.set(dk,c); return c;
   },
   whiteOf(im){
     let c=this.white.get(im); if(c) return c;
@@ -1101,6 +1148,8 @@ const R={
       case 'impact': {
         const col=ev.style==='pot'?'#b5582e':ev.style==='spark'?'#cfe4ff':'rgba(190,180,160,.8)';
         for(let i=0;i<(ev.style==='pot'?16:10);i++) this.part(ev.x+(Math.random()-0.5)*(ev.w||30),ev.y-2,(Math.random()-0.5)*220,-Math.random()*200,col,2+Math.random()*3,0.9);
+        // a heavy landing pushes a low ring of dust out along the floor
+        if((ev.w||0)>=60){ this.rings.push({x:ev.x,y:ev.y,w:ev.w,t:0}); for(let i=0;i<8;i++){ const d=i%2?1:-1; this.part(ev.x+d*ev.w*0.5,ev.y-3,d*(80+Math.random()*120),-Math.random()*30,'rgba(170,160,145,.55)',3+Math.random()*3,0.6,-60); } }
         break; }
       case 'checkpoint': for(let i=0;i<24;i++) this.part(ev.x+(Math.random()-0.5)*30,ev.y-40,(Math.random()-0.5)*120,-Math.random()*160,'rgba(255,220,160,.9)',2,1.0,120); break;
       case 'shield': for(let i=0;i<20;i++) this.part(ev.x,ev.y-30,(Math.random()-0.5)*260,-Math.random()*260,'rgba(255,245,210,.95)',2+Math.random()*2,0.8,60); this.shakeA=Math.max(this.shakeA,6); break;
@@ -1138,6 +1187,8 @@ const R={
     g.translate(sx,v.oy+sy);
     g.scale(v.scale,v.scale);
     g.translate(-cam,0);
+    // nothing spills into the side bars: things coming from off-stage appear at the edge of the world
+    g.beginPath(); g.rect(0,-200,w.W,WH+400); g.clip();
     g.imageSmoothingEnabled=false;
     // static layer
     const s=v.scale*this.dpr;
@@ -1258,6 +1309,12 @@ const R={
       g.globalAlpha=1-p.t/p.life; g.fillStyle=p.c; g.fillRect(p.x-p.s/2,p.y-p.s/2,p.s,p.s);
     }
     g.globalAlpha=1;
+    for(let i=this.rings.length-1;i>=0;i--){
+      const r=this.rings[i]; r.t+=dt; if(r.t>=0.35){ this.rings.splice(i,1); continue; }
+      const k=r.t/0.35;
+      g.strokeStyle=`rgba(230,220,200,${0.5*(1-k)})`; g.lineWidth=2;
+      g.beginPath(); g.ellipse(r.x,r.y-1,r.w*0.5+k*70,3+k*4,0,0,TAU); g.stroke();
+    }
   },
   drawGhosts(g,w,dt){
     // Faint cats marking where earlier lives were lost in this stage.
