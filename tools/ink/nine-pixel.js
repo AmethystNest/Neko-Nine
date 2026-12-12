@@ -1,0 +1,174 @@
+// Nine for the two-lane stage, drawn as pixel art from code (no 3D model).
+// The 2D design 'mafu' (js/sprites.js) seen a little from the front: the same face, ears, scarf
+// and proportions, shaded as round forms lit from above and in front so the body has volume.
+// Every frame comes from one recipe, so the cat stays the same from frame to frame.
+// Frames are 44 x 30, facing right, paws on row 27, the box the other cat frames use.
+'use strict';
+const W=44, H=30;
+const HEX=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+// fur ramp, darkest to lightest, then the face and the scarf
+const PAL=[null,
+  '#0a0911','#121019','#1c1926','#28243a','#38324f','#4d4868',   // 1-6 fur
+  '#3a6fd8','#ffffff','#9ad6ff','#4d4868','#9aa5c8',              // 7 iris 8 glint 9 pale 10 lid 11 whisker
+  '#2556b8','#3d86f0','#a8ceff','#5a5378'                         // 12-14 scarf deep/mid/light 15 inner ear
+].map(c=>c&&HEX(c));
+// light from above, a little in front and to the left (screen x right, y down, z toward us)
+const SC=[0,12,12,13,13,14,14];   // tone -> scarf colour
+const L=(()=>{ const v=[-0.3,-0.6,0.74], l=Math.hypot(...v); return v.map(x=>x/l); })();
+function tone(nx,ny,nz,bias){
+  const d=nx*L[0]+ny*L[1]+nz*L[2]+(bias||0);
+  return d>0.8?5:d>0.5?4:d>0.18?3:d>-0.12?2:1;
+}
+function grid(){ return new Uint8Array(W*H); }
+function put(g,x,y,c){ x=Math.round(x); y=Math.round(y); if(x>=0&&y>=0&&x<W&&y<H) g[y*W+x]=c; }
+function at(g,x,y){ return (x>=0&&y>=0&&x<W&&y<H)?g[y*W+x]:0; }
+// a round form: each pixel is shaded by the normal of an ellipsoid
+function ball(g,cx,cy,rx,ry,bias){
+  for(let y=Math.floor(cy-ry-1);y<=cy+ry+1;y++) for(let x=Math.floor(cx-rx-1);x<=cx+rx+1;x++){
+    const nx=(x+0.5-cx)/rx, ny=(y+0.5-cy)/ry, q=nx*nx+ny*ny; if(q>1) continue;
+    put(g,x,y,tone(nx*0.85,ny*0.85,Math.sqrt(1-q),bias));
+  }
+}
+// a limb or a tail: a tube along a polyline, shaded across its width
+function tube(g,pts,r,bias,r2,map){
+  const segs=[]; let tot=0;
+  for(let i=0;i<pts.length-1;i++){ const l=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]); segs.push(l); tot+=l; }
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const p of pts){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
+  const R=Math.max(r,r2||r);
+  for(let y=Math.floor(y0-R-1);y<=y1+R+1;y++) for(let x=Math.floor(x0-R-1);x<=x1+R+1;x++){
+    const px=x+0.5, py=y+0.5; let best=null, acc=0;
+    for(let i=0;i<pts.length-1;i++){
+      const [ax,ay]=pts[i],[bx,by]=pts[i+1], vx=bx-ax, vy=by-ay, l2=vx*vx+vy*vy||1;
+      const t=Math.max(0,Math.min(1,((px-ax)*vx+(py-ay)*vy)/l2)), qx=ax+vx*t, qy=ay+vy*t, d=Math.hypot(px-qx,py-qy);
+      const along=(acc+segs[i]*t)/(tot||1), rr=r2==null?r:r+(r2-r)*along;
+      if(d<=rr&&(!best||d/rr<best.k)) best={k:d/rr,dx:(px-qx)/rr,dy:(py-qy)/rr};
+      acc+=segs[i];
+    }
+    if(!best) continue;
+    const nz=Math.sqrt(Math.max(0,1-best.k*best.k));
+    const tn=tone(best.dx*0.9,best.dy*0.9,nz,bias); put(g,x,y,map?map[tn]:tn);
+  }
+}
+function tri(g,a,b,c,col){
+  const minx=Math.floor(Math.min(a[0],b[0],c[0])), maxx=Math.ceil(Math.max(a[0],b[0],c[0]));
+  const miny=Math.floor(Math.min(a[1],b[1],c[1])), maxy=Math.ceil(Math.max(a[1],b[1],c[1]));
+  const s=(p,q,r)=>(p[0]-r[0])*(q[1]-r[1])-(q[0]-r[0])*(p[1]-r[1]);
+  for(let y=miny;y<=maxy;y++) for(let x=minx;x<=maxx;x++){
+    const p=[x+0.5,y+0.5], d1=s(p,a,b), d2=s(p,b,c), d3=s(p,c,a);
+    if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))) put(g,x,y,typeof col==='function'?col(x,y):col);
+  }
+}
+function bez(p0,p1,p2,n){ const o=[]; for(let i=0;i<=n;i++){ const t=i/n,u=1-t; o.push([u*u*p0[0]+2*u*t*p1[0]+t*t*p2[0],u*u*p0[1]+2*u*t*p1[1]+t*t*p2[1]]); } return o; }
+// light the top edge of the silhouette one step, as the 2D sprite's rim light does
+function rim(g){
+  const o=g.slice();
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=at(g,x,y); if(v<2||v>5) continue; if(!at(g,x,y-1)) o[y*W+x]=Math.min(v+1,6); }
+  g.set(o);
+}
+
+// the head: the 2D head with a muzzle, both ears, the 2D face (near eye 3 wide, far eye 2 wide)
+function head(g,HX,HY,blink){
+  const k=0.9, rx=7.2*k, ry=6.4*k, E=(dx,dy)=>[HX+dx*k,HY+dy*k];
+  // far ear first, darker, then the head over its base, then the near ear
+  tri(g,E(+0.6,-4.8),E(+5.2,-11.4),E(+6.9,-2.4),(x,y)=>y<HY-8*k?3:2);
+  tri(g,E(+3.4,-6.6),E(+5.1,-9.8),E(+5.9,-5.2),15);
+  ball(g,HX,HY,rx,ry,0.05);
+  ball(g,HX+4.3*k,HY+2.5*k,3.1*k,2.3*k,0.12);          // muzzle, turned a little toward us
+  tri(g,E(-6.8,-2.2),E(-4.6,-11.8),E(-0.4,-5.6),(x,y)=>y<HY-8*k?5:4);
+  tri(g,E(-5.0,-4.6),E(-4.5,-9.4),E(-2.4,-5.6),15);
+  // the face of 'mafu': cute eyes with a glint, whiskers past the cheek
+  const I=7,G=8,P=9;
+  if(blink){
+    for(const dx of [-1,0,1]) put(g,HX-1+dx,HY+0.5,10);
+    for(const dx of [0,1]) put(g,HX+4+dx,HY+0.5,10);
+  }else{
+    [[0,I,I],[G,I,I],[I,I,I],[0,P,P]].forEach((row,ry2)=>row.forEach((v,rx2)=>{ if(v) put(g,HX-2+rx2,HY-2+ry2,v); }));
+    [[I,I],[G,I],[I,I],[P,0]].forEach((row,ry2)=>row.forEach((v,rx2)=>{ if(v) put(g,HX+4+rx2,HY-2+ry2,v); }));
+  }
+  put(g,HX+5.5,HY+2,10);                          // nose
+  const mx=HX+6.5, my=HY+2.5;
+  for(const [x,y] of [[mx,my],[mx+1,my],[mx+2,my-1],[mx+3,my-1],[mx,my+1],[mx+1,my+2],[mx+2,my+2],[mx+3,my+3]]) put(g,x,y,11);
+}
+// the scarf: a band round the neck, lower where it comes toward us, the knot on the near side
+// with two ends down the chest, and one end flying behind
+function scarf(g,HX,HY,flutter){
+  const f=flutter||0;
+  // the end behind the neck first, so the band covers its root
+  tube(g,[[HX-6.5,HY+5.5],[HX-9.5,HY+6.8+f*0.4],[HX-12,HY+6.2+f]],1.15,0.1,0.8,SC);
+  // a thick knitted band, four rows, dipping where it comes round toward us
+  for(let i=0;i<=9;i++){
+    const x=HX-8+i, t=i/9, yc=Math.round(HY+4.2+Math.sin(t*Math.PI)*1.3+t*0.8);
+    for(let r=0;r<4;r++) put(g,x,yc+r,r===0?(i>1&&i<8?14:13):r===3?12:13);
+    if(i%3===2) put(g,x,yc+2,12);              // knit ridges
+  }
+  // knot on the near side and two broad ends hanging down the chest
+  const kx=HX-3, ky=HY+8;
+  for(const [dx,dy,c] of [[-1,0,13],[0,0,14],[1,0,13],[-1,1,13],[0,1,13],[1,1,12]]) put(g,kx+dx,ky+dy,c);
+  for(let y=ky+2;y<=ky+6;y++){ const s2=y>ky+4?1:0; put(g,kx-1-s2,y,13); put(g,kx-s2,y,y===ky+6?12:13); }
+  for(let y=ky+2;y<=ky+5;y++){ put(g,kx+1,y,12); put(g,kx+2,y,y<ky+4?13:12); }
+}
+function recolor(g,x0,y0,x1,y1,fn){
+  for(let y=Math.floor(y0);y<=y1;y++) for(let x=Math.floor(x0);x<=x1;x++){ const v=at(g,x,y); if(v>=1&&v<=6) g[y*W+x]=fn(v); }
+}
+
+// o: {bob, legs:[[dx,dlen]x4] (far back, near back, far front, near front), head:[dx,dy],
+//     tail:[[cx,cy],[tx,ty]] offsets, squash, blink, sit, flutter}
+function paint(o){
+  const g=grid();
+  if(o.sit) return paintSit(o);
+  const b=o.bob||0, sq=o.squash||0;
+  const T=o.tail||[[0,0],[0,0]];
+  // tail behind everything
+  tube(g,bez([10,17+b],[1+T[0][0],16+b+T[0][1]],[2.5+T[1][0],5+b+T[1][1]],18),1.45,-0.12,1.1);
+  // far legs, darker, a pixel higher
+  const LG=o.legs||[[0,0],[0,0],[0,0],[0,0]], top=19+b;
+  const leg=(i,x,bot,bias)=>{ const [dx,dl]=LG[i]; tube(g,[[x+dx,top],[x+dx+0.2,bot+dl-1.2]],1.45,bias); ball(g,x+dx+0.6,bot+dl-0.6,1.8,1.0,bias+0.15); };
+  leg(0,14,26,-0.38); leg(2,26,26,-0.38);
+  // body: haunch, barrel, chest; the chest is nearest us so it is the roundest
+  ball(g,11.8,18.2+b+sq*0.4,5.9,5.0-sq*0.6,-0.02);
+  ball(g,17.5,17.8+b+sq*0.5,8.4,5.1-sq*0.7,0);
+  ball(g,23.5,17.6+b+sq*0.4,5.2,5.3-sq*0.6,0.03);
+  // near legs over the body
+  leg(1,10.5,27,0); leg(3,22.5,27,0.04);
+  // neck, head
+  const HX=30+(o.head?o.head[0]:0), HY=11+(o.head?o.head[1]:0)+b;
+  ball(g,25.5,14.2+b,3.9,4.2,0.02);
+  rim(g);
+  head(g,HX,HY,o.blink);
+  scarf(g,HX,HY,o.flutter);
+  return g;
+}
+function paintSit(o){
+  const g=grid();
+  // tail curled round the front paws, root behind the haunch
+  ball(g,18.5,20.2,6.0,6.2,0);          // body, upright
+  ball(g,17.5,24.4,5.4,2.9,-0.04);      // haunch on the floor
+  tube(g,[[25.5,19],[25.6,26.4]],1.35,-0.38); ball(g,26.1,26.4,1.7,1.0,-0.22);  // far front leg
+  tube(g,[[22.8,18.5],[23,26.6]],1.5,0.05); ball(g,23.6,26.4,1.9,1.0,0.2);      // near front leg
+  tube(g,bez([13,25.5],[17,28.4],[22,27.2],12),1.2,-0.05,1.05);
+  const HX=26, HY=10.5;
+  ball(g,22.5,14.5,4.3,4.4,0.02);
+  rim(g);
+  head(g,HX,HY,o.blink);
+  scarf(g,HX,HY,0.5);
+  return g;
+}
+const POSES={
+  idle:{}, idleBlink:{blink:true},
+  walk0:{legs:[[1,0],[-1,-1],[-1,-1],[1,0]]},
+  walk1:{bob:-1,flutter:1,tail:[[-1,1],[0,1]]},
+  walk2:{legs:[[-1,-1],[1,0],[1,0],[-1,-1]]},
+  walk3:{bob:-1,flutter:1,tail:[[-1,1],[0,1]]},
+  rise:{legs:[[-2,0],[-2,0],[2,-2],[2,-2]],head:[0,-1],flutter:2,tail:[[-5,2],[-9,7]]},
+  apex:{legs:[[0,-2],[0,-2],[0,-2],[0,-2]],flutter:1},
+  fall:{legs:[[-1,1],[1,1],[-1,1],[1,1]],head:[0,1],flutter:-1,tail:[[0,-4],[3,-1]]},
+  land:{legs:[[-1,-2],[1,-2],[-1,-2],[1,-2]],bob:2,squash:1,tail:[[0,3],[0,6]]},
+  sit:{sit:true}, sitBlink:{sit:true,blink:true}
+};
+function toImage(g){
+  const px=new Uint8Array(W*H*4);
+  for(let i=0;i<W*H;i++){ const c=PAL[g[i]]; if(!c) continue; px[i*4]=c[0]; px[i*4+1]=c[1]; px[i*4+2]=c[2]; px[i*4+3]=255; }
+  return {w:W,h:H,px};
+}
+function nineFrames(){ const out={}; for(const [k,o] of Object.entries(POSES)) out['cat_'+k]=toImage(paint(o)); return out; }
+module.exports={nineFrames,W,H};

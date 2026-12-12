@@ -58,49 +58,10 @@ frames.lantern=T(28,26,M.lantern(),[0,0,0],0.3);
 { const im=shot(M.floor(64,100),64,104,[0,-5,0],0); const b=bbox(im); frames.floor=crop(im,0,b.y0,64,100); }
 
 // ---- the hallway (stage 1 in two lanes, ?lanes): Nine, a box, the robot vacuum, the door
-// Nine's frames follow the 2D design's poses. The body and the scarf are the model; the face is the
-// 2D face ('mafu', cute eyes and whiskers) painted on at the head's centre, so Nine keeps its look.
-const NINE={
-  idle:{}, idleBlink:{blink:true},
-  walk0:{legs:[[1,0],[-1,-1],[-1,-1],[1,0]]}, walk1:{bob:-1,flutter:1,tail:[[-2.1,1.5],[-2.22,1.98]]},
-  walk2:{legs:[[-1,-1],[1,0],[1,0],[-1,-1]]}, walk3:{bob:-1,flutter:1,tail:[[-2.1,1.5],[-2.22,1.98]]},
-  rise:{legs:[[-2,0],[-2,0],[2,-2],[2,-2]],head:[0,-1],flutter:2,tail:[[-2.2,1.05],[-2.65,0.8]]},
-  apex:{legs:[[0,-2],[0,-2],[0,-2],[0,-2]],flutter:1},
-  fall:{legs:[[-1,1],[1,1],[-1,1],[1,1]],head:[0,1],flutter:-1,tail:[[-2.0,1.75],[-1.95,2.2]]},
-  land:{legs:[[-1,-2],[1,-2],[-1,-2],[1,-2]],bob:2,squash:1,tail:[[-2.1,1.0],[-1.95,1.45]]},
-  sit:{sit:true}, sitBlink:{sit:true,blink:true}
-};
-const HEX=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
-const C={iris:HEX('#3a6fd8'),glint:HEX('#ffffff'),pale:HEX('#9ad6ff'),lid:HEX('#4d4868'),whisker:HEX('#9aa5c8')};
-function dot(im,x,y,c){ if(x<0||y<0||x>=im.w||y>=im.h) return; const i=(y*im.w+x)*4; im.px[i]=c[0]; im.px[i+1]=c[1]; im.px[i+2]=c[2]; im.px[i+3]=255; }
-// the 2D face of the design 'mafu' (js/sprites.js), painted at the eyes and nose that the model projects:
-// L and R are the eyes' centres, N the nose. The eye nearer the viewer keeps the 2D near eye (3 wide),
-// the other the narrower far eye, so the face reads as turned toward us and not flat on one side.
-function face(im,L,R,N,blink){
-  const near=Math.abs(L[0]-N[0])>Math.abs(R[0]-N[0])?L:R, far=near===L?R:L;   // in a three-quarter face the near eye is the one further from the nose
-  const I=C.iris,G=C.glint,Pl=C.pale;
-  if(blink){ for(const dx of [-1,0,1]) dot(im,near[0]+dx,near[1],C.lid); for(const dx of [0,1]) dot(im,far[0]+dx-1,far[1],C.lid); }
-  else{
-    [[0,I,I],[G,I,I],[I,I,I],[0,Pl,Pl]].forEach((row,ry)=>row.forEach((v,rx)=>{ if(v) dot(im,near[0]-1+rx,near[1]-2+ry,v); }));
-    [[I,I],[G,I],[I,I],[Pl,0]].forEach((row,ry)=>row.forEach((v,rx)=>{ if(v) dot(im,far[0]-1+rx,far[1]-2+ry,v); }));
-  }
-  const mx=Math.max(N[0]+2,far[0]+2), my=N[1], W=C.whisker;   // whiskers out from the far cheek, clear of the eye
-  for(const [x,y] of [[mx,my],[mx+1,my],[mx+2,my-1],[mx+3,my-1],[mx,my+1],[mx+1,my+2],[mx+2,my+2],[mx+3,my+3]]) dot(im,x,y,W);
-}
-function markerAt(im){ for(let y=0;y<im.h;y++) for(let x=0;x<im.w;x++){ const i=(y*im.w+x)*4; if(im.px[i+3]&&im.px[i]>200&&im.px[i+1]<80&&im.px[i+2]>200) return [x,y]; } return null; }
-function nineCats(out){
-  let shift=null; const YAW=0.35, TG=[-0.3,1.3,0];
-  for(const [name,o] of Object.entries(NINE)){
-    let im=shot(M.nine(o),44,30,TG,YAW);
-    if(shift===null){ const b=bbox(im); shift=[Math.round(22-(b.x0+b.x1+1)/2),27-b.y1]; }
-    im=crop(im,-shift[0],-shift[1],44,30);
-    const at=k=>{ const p=markerAt(crop(shot(M.nine(Object.assign({},o,{marker:k})),44,30,TG,YAW),-shift[0],-shift[1],44,30)); if(!p) throw new Error('no '+k+' marker for '+name); return p; };
-    face(im,at('eyeL'),at('eyeR'),at('nose'),o.blink);
-    out['cat_'+name]=im;
-  }
-}
+// Nine is hand-drawn pixel art (tools/ink/nine-pixel.js): the 2D design seen a little from the front,
+// shaded as round forms. The 3D model made too few pixels to hold its shape at 30 px tall.
 const hall={};
-nineCats(hall);
+Object.assign(hall,require('./nine-pixel.js').nineFrames());
 hall.box=T(48,40,M.boxDry(24,17,7),[0,0.9,0],0.3);
 hall.robo=T(40,24,M.robo(false),[0,0.3,0],0.3);
 hall.robo_lit=T(40,24,M.robo(true),[0,0.3,0],0.3);
