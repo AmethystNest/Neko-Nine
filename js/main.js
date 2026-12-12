@@ -646,7 +646,7 @@ function sheet(id,on){
 }
 function pauseGame(){
   if(S.paused || !(S.mode==='play'||S.mode==='dying')) return;
-  S.paused=true; input.left=input.right=input.jump=false; input.press=false;
+  S.paused=true; resetPad(); input.jump=false; input.press=false;
   document.querySelectorAll('.controls button').forEach(b=>b.classList.remove('active'));
   sheet('pause',true);
   AU.held=true;
@@ -710,7 +710,33 @@ function syncTapWords(){
   document.querySelector('#credits .back').textContent=w+' TO TITLE';
 }
 syncTapWords();
-bindHold('left','left'); bindHold('right','right'); bindHold('jump','jump');
+// ◀ ▶ work as one pad: a thumb held down can roll from one arrow to the other without lifting.
+// Each finger on the pad steers by which half of the pad it is over (it keeps steering if it
+// slides a little past the pad's edge); the last finger to move wins if two are down.
+const padTouch=new Map();
+function syncPad(){
+  let dir=0; for(const d of padTouch.values()) dir=d;
+  input.left=dir<0; input.right=dir>0;
+  $('left').classList.toggle('active',dir<0); $('right').classList.toggle('active',dir>0);
+}
+function resetPad(){ padTouch.clear(); syncPad(); }
+(function(){
+  const pad=document.querySelector('.controls .pad');
+  const dirAt=x=>{ const r=pad.getBoundingClientRect(); return x<r.left+r.width/2?-1:1; };
+  pad.addEventListener('pointerdown',e=>{
+    e.preventDefault(); AU.unlock();
+    padTouch.delete(e.pointerId); padTouch.set(e.pointerId,dirAt(e.clientX)); syncPad();
+    try{ pad.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  pad.addEventListener('pointermove',e=>{
+    if(!padTouch.has(e.pointerId)) return;
+    const d=dirAt(e.clientX);
+    if(padTouch.get(e.pointerId)!==d){ padTouch.delete(e.pointerId); padTouch.set(e.pointerId,d); syncPad(); }
+  });
+  const up=e=>{ if(padTouch.delete(e.pointerId)){ e.preventDefault(); syncPad(); } };
+  pad.addEventListener('pointerup',up); pad.addEventListener('pointercancel',up); pad.addEventListener('lostpointercapture',up);
+})();
+bindHold('jump','jump');
 addEventListener('keydown',e=>{
   if(e.repeat && (e.code==='Space'||e.key==='ArrowUp')) { e.preventDefault(); return; }
   if(e.key==='ArrowLeft'||e.key==='a') input.left=true;
@@ -733,7 +759,7 @@ addEventListener('keyup',e=>{
   if(e.key==='ArrowRight'||e.key==='d') input.right=false;
   if(e.code==='Space'||e.key==='ArrowUp'||e.key==='w'||e.key==='z') input.jump=false;
 });
-addEventListener('blur',()=>{ input.left=input.right=input.jump=false; });
+addEventListener('blur',()=>{ resetPad(); input.jump=false; });
 
 // ---------------------------------------------------------------------------
 // Main loop (fixed 120 Hz simulation)
