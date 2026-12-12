@@ -46,15 +46,29 @@ const L={
         this.cat=f;
         this.spr={box:this.cut('box'),robo:this.cut('robo'),roboLit:this.cut('robo_lit'),door:this.cut('door')};
         this.ready=true; ok(this);
+        this.loadKitten();
       }catch(e){ no(e); } };
       im.onerror=()=>no(new Error('hallway art did not decode'));
       im.src=ART.png;
     });
   },
-  cut(name){
-    const r=ART.rects[name], cv=mkcv(r[2],r[3]);
-    const g=cv.getContext('2d'); g.imageSmoothingEnabled=false; g.drawImage(this.sheet,r[0],r[1],r[2],r[3],0,0,r[2],r[3]);
+  cut(name,art,sheet){
+    const r=(art||ART).rects[name], cv=mkcv(r[2],r[3]);
+    const g=cv.getContext('2d'); g.imageSmoothingEnabled=false; g.drawImage(sheet||this.sheet,r[0],r[1],r[2],r[3],0,0,r[2],r[3]);
     return cv;
+  },
+  // the extra's kitten (js/ink-kitten.js): the same hand-drawn recipe, smaller, nothing round its neck
+  loadKitten(){
+    const KA=window.NEKO_INK_KITTEN; if(!KA||this.kitten) return;
+    const im=new Image();
+    im.onload=()=>{ try{
+      const c=n=>this.cut('cat_'+n,KA,im);
+      const f={idle:c('idle'),idleBlink:c('idleBlink'),walk:[c('walk0'),c('walk1'),c('walk2'),c('walk3')],
+        jump:{rise:c('rise'),apex:c('apex'),fall:c('fall'),land:c('land')},sit:c('sit'),sitBlink:c('sitBlink')};
+      f.icon=f.idle.toDataURL(); f.design='stray'; f.ink=true;
+      this.kitten=f;
+    }catch(_){ } };
+    im.src=KA.png;
   },
   // a sprite at two game pixels per sprite pixel, bottom centre at (x, y)
   put(g,cv,x,y,flip){
@@ -100,6 +114,7 @@ const L={
   // which lane a thing is drawn in (between 0 and 1 while it moves; things in both lanes are in front)
   laneOf(e){
     if(e.kind==='robo') return e.laneT();
+    if(e.laneT!==undefined&&e.follow!==undefined) return e.laneT;
     if(e.lane!==undefined) return e.lane;
     return 0;
   },
@@ -165,6 +180,7 @@ const L={
   },
   // the stage's own drawing of a thing, moved down by dy (the back lane is drawn higher)
   drawEnt(g,e,w,T,dy){
+    if(e.split&&e.only===undefined){ e.only=dy===dy2(1)?1:0; try{ this.drawEnt(g,e,w,T,dy); }finally{ e.only=undefined; } return; }
     // something as deep as the alley (in both lanes): its top runs back from the front lane to the back one
     if(e.wide){
       const top=dy2(1)-dy2(0);
@@ -173,10 +189,12 @@ const L={
       g.restore();
     }
     // floors that move or fall: their top in the lane, as the floors around them
-    const lane=dy===dy2(1)?1:0;
+    const lane=e.split?e.only:dy===dy2(1)?1:0;
     for(const s of e.solids){
       if(!PLATFORM[s.kind]||s.on===false||s.w<0.5||s.hidden) continue;
-      for(const l of e.both&&!lane?[1,0]:[lane]){
+      // a thing in parts (notifications, a crowd): each part in its own lane, or in both
+      if(e.split&&(s.lane===undefined?0:s.lane)!==lane) continue;
+      for(const l of (e.both||(e.split&&s.lane===undefined))&&!lane?[1,0]:[lane]){
         const d=l?MID2-TOP2:G-MID2;
         g.save(); g.translate(s.x,(l?TOP2:MID2)+s.y-G); this.top2(g,s.x,s.w,d,T,w.def.theme,!!l); g.restore();
       }
@@ -233,7 +251,7 @@ const L={
     if(R.dynBack) R.dynBack(g,w,T);
     const pit=th.pit, pk=pit?pit.plank():null, homeT=this.homeT(w);
     const ents=w.ents.filter(e=>e.draw&&!OWN(e)&&e.kind!=='fakedoor');
-    const inLane=(e,l)=>e.mid?l===1:(e.both&&l===1&&!e.solids.some(s=>PLATFORM[s.kind]))||(this.laneOf(e)>=0.5?1:0)===l;
+    const inLane=(e,l)=>e.split?true:e.mid?l===1:(e.both&&l===1&&!e.solids.some(s=>PLATFORM[s.kind]))||(this.laneOf(e)>=0.5?1:0)===l;
     // the back half of the floor
     for(const s of this.floorSolids(w,1)){ g.save(); g.translate(s.x,TOP2+s.y-G); this.top2(g,s.x,s.w,MID2-TOP2,T,theme,true); g.restore(); }
     const plank=()=>{ const sh=pk.shake?Math.sin(w.t*60)*2:0, y=TOP2+(MID2-TOP2)*(1-pk.laneT);
@@ -524,13 +542,14 @@ const L={
       const n=[0,0];
       for(const e of w.ents){
         if(OWN(e)) continue;
-        const lane=this.laneOf(e)>=0.5?1:0;
+        const el=this.laneOf(e)>=0.5?1:0;
         for(const s of e.solids){
           if(!PLATFORM[s.kind]||s.on===false||s.w<0.5) continue;
           const h=Math.min(s.h||12,WH+420-s.y);
+          const lane=e.split&&s.lane!==undefined?s.lane:el;
           const pool=this.movers[lane]; let m=pool[n[lane]]; if(!m) m=pool[n[lane]]=this.moverMesh(lane);
           m.visible=true;
-          if(e.both){ m.scale.set(s.w,Math.max(2,h),ZF-ZW-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),(ZW+ZF)/2); }
+          if(e.both||(e.split&&s.lane===undefined)){ m.scale.set(s.w,Math.max(2,h),ZF-ZW-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),(ZW+ZF)/2); }
           else { m.scale.set(s.w,Math.max(2,h),ZF-ZM-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),lane?(ZW+ZM)/2:(ZM+ZF)/2); }
           n[lane]++;
         }
@@ -581,6 +600,11 @@ const L={
       for(const pass of [0,1]) for(const e of w.ents){
         if(!e.draw||OWN(e)||!!e.front!==!!pass) continue;
         if(e.x!==undefined&&!vis(e)&&e.kind!=='wind'&&e.kind!=='lightning'&&e.kind!=='dark'&&e.kind!=='shadow') continue;
+        if(e.split){
+          const edge=e.solids.some(s=>PLATFORM[s.kind]);
+          for(const l of [1,0]){ const n=(l?'back':'front')+(edge?'Edge':''); e.only=l; try{ e.draw(gs[n],w,T); }finally{ e.only=undefined; } SH[n].used=true; }
+          continue;
+        }
         const lane=this.laneOf(e)>=0.5?1:0, edge=e.wide||e.solids.some(s=>PLATFORM[s.kind]);
         const n=e.mid?'backEdge':(lane?'back':'front')+(edge?'Edge':'');
         if(e.both&&!edge&&!lane){ e.draw(gs.back,w,T); SH.back.used=true; }

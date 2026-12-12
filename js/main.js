@@ -163,8 +163,9 @@ const _stageDefCache={};
 function lapStages(lap){ return lap===3?PREQUEL:STAGES; }
 function stageNo(i,lap){ return ((lap||S.loop)===3?'EXTRA ':'STAGE ')+(i+1); }
 function stageDef(i){
+  // preview with ?lanes: every lap in two lanes (the first lap, the dawn, the extra)
+  if(LANES_ON){ const NS=window.NEKO_STORY, LN=S.loop===3?NS.LANES_EXTRA:S.loop===2?NS.LANES_DAWN:NS.LANES; if(LN&&LN[i]) return LN[i]; }
   if(S.loop===3) return PREQUEL[i];
-  if(LANES_ON&&S.loop===1){ const LN=window.NEKO_STORY.LANES; if(LN&&LN[i]) return LN[i]; }
   const d=STAGES[i];
   if(!(S.loop===2&&d.loop2)) return d;
   return _stageDefCache[i]||(_stageDefCache[i]=Object.assign({},d,d.loop2));
@@ -277,11 +278,11 @@ const LANES_ON=PREVIEW && QS.has('lanes');
 const INK={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
 // Two lanes (prototype): with ?lanes on the preview build, stage 1 has a front lane and a back lane
 // along the wall (one tap on the lane button, or the S / down key). Drawn by js/lanes.js; the physics is the
-// usual engine. The first lap's stage 1 is the only one that changes.
+// usual engine. Every lap has its two-lane version (js/stages.js LANES, LANES_DAWN, LANES_EXTRA).
 const LANES={state:0,r3:0}; // state as INK; r3: 0 none, 2 three.js ready, -1 flat only
 const R3={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
 function loadScript(src){ return new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=src; s.async=true; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
-function want3D(def){ return R3_ON && R3.state>=0 && def && def.theme==='alleyEve' && INK.state!==1; }
+function want3D(def){ return R3_ON && R3.state>=0 && def && !def.lanes && def.theme==='alleyEve' && INK.state!==1; }
 function loadInk(){
   if(!INK_ON||INK.state) return;
   INK.state=1;
@@ -300,7 +301,7 @@ function load3D(){
 function loadLanes(){
   if(!LANES_ON||LANES.state) return;
   LANES.state=1;
-  loadScript('js/ink-hall.js').then(()=>loadScript('js/lanes.js')).then(()=>window.NEKO_LANES.load())
+  loadScript('js/ink-hall.js').then(()=>loadScript('js/ink-kitten.js').catch(()=>{})).then(()=>loadScript('js/lanes.js')).then(()=>window.NEKO_LANES.load())
     .then(()=>{
       LANES.state=2;
       if(!R3_ON){ LANES.r3=-1; return; }
@@ -313,7 +314,8 @@ function loadLanes(){
 function frameLanes(w,ui,dt){
   if(!w.def.lanes||LANES.state!==2) return false;
   const L=window.NEKO_LANES, keep=R.imgs;
-  R.imgs=L.cat;
+  // the extra: the kitten with nothing round its neck yet (until its sheet is in, the usual one)
+  R.imgs=w.def.kitten?(L.kitten||keep):L.cat;
   try{
     if(LANES.r3===2&&L.frame3d(R,w,ui,dt)) return true;
     if(LANES.r3===2) LANES.r3=-1;
