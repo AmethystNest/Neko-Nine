@@ -297,6 +297,7 @@ function onDeath(ev){
   syncMercyUI();
   writeSave({deaths:S.deaths,fallGag:S.fallGag,playTime:Math.round(S.playTime)});
   updateLifeUI(true);
+  buzz(S.lives<=0?[90,70,180]:70);
   if(S.lives<=0){
     S.ui.deathQuote='';
     S.mode='dying';
@@ -648,7 +649,17 @@ $('splash').addEventListener('pointerup',e=>{
 // ---------------------------------------------------------------------------
 const SETTINGS_KEY='nekonine.settings';
 // quickRespawn: after a miss, a jump or a tap on the screen skips the rest of the wait.
-const SETTINGS_DEFAULT={music:80,se:90,quickRespawn:true};
+const SETTINGS_DEFAULT={music:80,se:90,quickRespawn:true,vibrate:true};
+// Vibration: Android Chrome supports it; iPhone Safari has no navigator.vibrate, so the row is hidden there.
+const CAN_VIBRATE=typeof navigator!=='undefined' && typeof navigator.vibrate==='function';
+let buzzUntil=0;
+function buzz(pattern){
+  if(!CAN_VIBRATE || !SET.vibrate) return;
+  const now=performance.now(); if(now<buzzUntil) return;   // one buzz at a time
+  const len=Array.isArray(pattern)?pattern.reduce((a,b)=>a+b,0):pattern;
+  buzzUntil=now+len;
+  try{ navigator.vibrate(pattern); }catch(_){}
+}
 function loadSettings(){ try{ return Object.assign({},SETTINGS_DEFAULT,JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')); }catch(_){ return Object.assign({},SETTINGS_DEFAULT); } }
 let SET=loadSettings();
 function saveSettings(o){ try{ localStorage.setItem(SETTINGS_KEY,JSON.stringify(o)); }catch(_){} }
@@ -658,6 +669,8 @@ function applySettings(o){
   $('volMusic').value=o.music; $('volSe').value=o.se;
   $('volMusicV').textContent=o.music; $('volSeV').textContent=o.se;
   $('quickRespawn').checked=!!o.quickRespawn; $('quickRespawnV').textContent=o.quickRespawn?'オン':'オフ';
+  $('vibrate').checked=!!o.vibrate; $('vibrateV').textContent=o.vibrate?'オン':'オフ';
+  $('vibrateRow').hidden=!CAN_VIBRATE;
 }
 function sheet(id,on){
   const el=$(id); const was=el.classList.contains('show');
@@ -704,6 +717,7 @@ for(const id of ['volMusic','volSe']){
   $(id).addEventListener('input',()=>setSetting({music:+$('volMusic').value,se:+$('volSe').value}));
 }
 $('quickRespawn').addEventListener('change',()=>setSetting({quickRespawn:$('quickRespawn').checked}));
+$('vibrate').addEventListener('change',()=>{ setSetting({vibrate:$('vibrate').checked}); if(SET.vibrate) buzz(30); });
 // Leaving the app or tab pauses the game.
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pauseGame(); });
 addEventListener('blur',()=>pauseGame());
@@ -809,6 +823,7 @@ function stepWorld(w,h){
     else if(ev.type==='clear') onClear();
     else if(ev.type==='gust') AU.whoosh(1.2,0.07,380);
     else if(ev.type==='whoosh') AU.whoosh(0.35,0.035,900);
+    else if(ev.type==='shake' && ev.a>=6 && !w.P.dead) buzz(25);   // heavy impacts nearby
     R.onEvent(ev,w);
   }
   w.events.length=0;

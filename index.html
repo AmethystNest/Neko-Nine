@@ -200,6 +200,7 @@ body.nohud #pauseBtn{opacity:0;pointer-events:none}
 .sheet button.item:focus-visible,.sheet button.item:hover{color:#9fdcff}
 .sheet label{display:grid;grid-template-columns:5.5em 1fr 2.6em;align-items:center;gap:10px;font:600 14px/1 var(--serif);letter-spacing:.08em}
 .sheet input[type=range]{width:100%;accent-color:#7f9dff}
+.sheet label[hidden]{display:none}
 .sheet input[type=checkbox]{justify-self:start;width:22px;height:22px;margin:0;accent-color:#7f9dff}
 .sheet .help{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:2px 0 4px;font:600 14px/1.45 var(--serif);letter-spacing:.06em}
 .sheet .help dt{color:#b5acd8;white-space:nowrap}
@@ -332,6 +333,7 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
   <label for="volMusic">BGM<input id="volMusic" type="range" min="0" max="100" step="5"><span class="val" id="volMusicV"></span></label>
   <label for="volSe">効果音<input id="volSe" type="range" min="0" max="100" step="5"><span class="val" id="volSeV"></span></label>
   <label for="quickRespawn">すぐ復活<input id="quickRespawn" type="checkbox"><span class="val" id="quickRespawnV"></span></label>
+  <label for="vibrate" id="vibrateRow">振動<input id="vibrate" type="checkbox"><span class="val" id="vibrateV"></span></label>
   <button class="item" id="btnSettingsClose" type="button">とじる</button>
 </div></div>
 <div id="select" class="sheet" aria-hidden="true"><div class="box selectBox">
