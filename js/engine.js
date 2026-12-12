@@ -91,6 +91,8 @@ class World{
   kill(cause,killer){
     const P=this.P;
     if(P.dead||this.cleared||P.invuln>0) return;
+    // test mode only: traps do nothing, but a fall still costs a life so you can't get stuck below the floor
+    if(this.opts.god && cause!=='fall') return;
     if(this.wingMode && !this.shieldUsed){
       this.shieldUsed=true;
       P.invuln=0.9;
