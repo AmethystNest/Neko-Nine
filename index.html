@@ -202,7 +202,6 @@ body.nohud #pauseBtn{opacity:0;pointer-events:none}
 .sheet button.item:focus-visible,.sheet button.item:hover{color:#9fdcff}
 .sheet label{display:grid;grid-template-columns:5.5em 1fr 2.6em;align-items:center;gap:10px;font:600 14px/1 var(--serif);letter-spacing:.08em}
 .sheet input[type=range]{width:100%;accent-color:#7f9dff}
-.sheet label[hidden]{display:none}
 .sheet input[type=checkbox]{justify-self:start;width:22px;height:22px;margin:0;accent-color:#7f9dff}
 .sheet .help{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:2px 0 4px;font:600 14px/1.45 var(--serif);letter-spacing:.06em}
 .sheet .help dt{color:#b5acd8;white-space:nowrap}
@@ -210,7 +209,7 @@ body.nohud #pauseBtn{opacity:0;pointer-events:none}
 .sheet kbd{display:inline-block;min-width:1.5em;padding:1px 6px;border:1px solid #4a4580;border-bottom-width:2px;border-radius:5px;background:#221f40;font:600 12px/1.5 system-ui;text-align:center;color:#efe9ff}
 .sheet .help .note{grid-column:1/-1;color:#b5acd8;font-size:12.5px}
 body.touch .help.pc,body:not(.touch) .help.tp{display:none}
-.selectBox{max-height:calc(100dvh - 24px);overflow:auto}
+.selectBox{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;-webkit-overflow-scrolling:touch}
 @media (orientation:landscape) and (max-height:420px){ #settings .box{gap:8px;padding:14px 22px 12px} #settings h2{font-size:22px} }
 .stageGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
 .stageGrid button{display:flex;align-items:baseline;gap:10px;background:none;border:0;border-radius:8px;padding:7px 8px;text-align:left;color:#efe9ff;cursor:pointer;font:700 15px/1.3 var(--serif);letter-spacing:.08em;white-space:nowrap}
@@ -341,7 +340,6 @@ body.touch .help.pc,body:not(.touch) .help.tp{display:none}
   <label for="quickRespawn">すぐ復活<input id="quickRespawn" type="checkbox"><span class="val" id="quickRespawnV"></span></label>
   <label for="btnSize">ボタン<input id="btnSize" type="range" min="80" max="130" step="10"><span class="val" id="btnSizeV"></span></label>
   <label for="swapControls">左右入替<input id="swapControls" type="checkbox"><span class="val" id="swapControlsV"></span></label>
-  <label for="vibrate" id="vibrateRow">振動<input id="vibrate" type="checkbox"><span class="val" id="vibrateV"></span></label>
   <button class="item" id="btnSettingsClose" type="button">とじる</button>
 </div></div>
 <div id="select" class="sheet" aria-hidden="true"><div class="box selectBox">
