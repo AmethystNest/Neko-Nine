@@ -501,5 +501,8 @@ const LANES1=Object.assign({},STAGES[0],{
   ]
 });
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES};
 })(typeof window!=='undefined'?window:globalThis);

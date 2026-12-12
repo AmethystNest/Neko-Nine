@@ -164,7 +164,7 @@ function lapStages(lap){ return lap===3?PREQUEL:STAGES; }
 function stageNo(i,lap){ return ((lap||S.loop)===3?'EXTRA ':'STAGE ')+(i+1); }
 function stageDef(i){
   if(S.loop===3) return PREQUEL[i];
-  if(LANES_ON&&S.loop===1&&i===0&&window.NEKO_STORY.LANES1) return window.NEKO_STORY.LANES1;
+  if(LANES_ON&&S.loop===1){ const LN=window.NEKO_STORY.LANES; if(LN&&LN[i]) return LN[i]; }
   const d=STAGES[i];
   if(!(S.loop===2&&d.loop2)) return d;
   return _stageDefCache[i]||(_stageDefCache[i]=Object.assign({},d,d.loop2));

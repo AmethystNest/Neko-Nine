@@ -37,7 +37,8 @@ function spikesDown(g,x,y,w,h,c1,c2){
 // Returns the loaded art only while the alley is on screen; everything else keeps its own drawing.
 function inkFor(w){ const k=window.NEKO_INK; return k&&k.ready&&w&&w.def&&w.def.theme==='alleyEve'?k:null; }
 function floorPainter(o){
-  return function(g,x,y,w,h){
+  // the options stay on the painter, so the two-lane view can colour the tops of its floors to match
+  const fn=function(g,x,y,w,h){
     if(w<=0) return;
     g.save();
     g.beginPath(); g.rect(x,y,w,h); g.clip();
@@ -58,6 +59,8 @@ function floorPainter(o){
     if(o.lip) rect(g,o.lip,x,y+(o.top?o.top[1]:0),w,2);
     g.restore();
   };
+  fn.o=o;
+  return fn;
 }
 
 // Pits: the room's wall carries on down into the dark, so a hole reads as deep, not as a black box.
@@ -1704,13 +1707,21 @@ const R={
     if(T.rain) this.drawRain(g,w,v,cam,dt);
     g.restore();
 
+    this.postFx(w,ui,dt,v,cam,sx,sy,homeT);
+  },
+  // What comes over the whole picture after the world is drawn: the darkness, memories, dizziness, the
+  // still clock, lightning, the vignette. The two-lane view calls it too; o.dy(e) is how far a thing is
+  // drawn below its place (the back lane is drawn higher in the flat view), o.catDy the same for the cat.
+  postFx(w,ui,dt,v,cam,sx,sy,homeT,o){
+    o=o||{};
+    const g=this.g, T=TH[w.def.theme];
     if(w.def.dusk){
       // the last hallway: the darkness of stage 9 lifts from every place the cat has walked
       const tr=this.trailOf(w);
       tr.max=Math.max(tr.max,w.P.x);
       tr.reveal+=(tr.max-tr.reveal)*Math.min(1,dt*1.6);
       const dk=this.duskAt(w,tr.max)*(homeT>=0?Math.max(0,1-homeT/1.1):1);
-      if(dk>0.01) this.drawDark(w,v,cam,sx,sy,{alpha:dk,clearTo:tr.reveal,holes:this.duskHoles(w),motes:false});
+      if(dk>0.01) this.drawDark(w,v,cam,sx,sy,{alpha:dk,clearTo:tr.reveal,holes:this.duskHoles(w),motes:false,catDy:o.catDy});
     }
     if(w.def.memories){
       g.save(); g.translate(sx,v.oy+sy); g.scale(v.scale,v.scale); g.translate(-cam,0);
@@ -1718,10 +1729,10 @@ const R={
       g.restore();
     }
     if(T.dark){
-      this.drawDark(w,v,cam,sx,sy);
+      this.drawDark(w,v,cam,sx,sy,{catDy:o.catDy});
       // things that must stay visible in the dark
       g.save(); g.translate(sx,v.oy+sy); g.scale(v.scale,v.scale); g.translate(-cam,0);
-      for(const e of w.ents) if(e.drawOver) e.drawOver(g,w,T);
+      for(const e of w.ents) if(e.drawOver){ const dy=o.dy?o.dy(e):0; if(dy){ g.save(); g.translate(0,dy); e.drawOver(g,w,T); g.restore(); } else e.drawOver(g,w,T); }
       g.restore();
     }
 
@@ -1748,7 +1759,7 @@ const R={
     vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.35)');
     g.fillStyle=vg; g.fillRect(0,0,this.W,this.H);
     if(ui.lastLife){ const a=0.12+0.1*Math.sin(performance.now()/260); g.fillStyle=`rgba(160,0,20,${a})`; g.fillRect(0,0,this.W,6); g.fillRect(0,this.H-6,this.W,6); g.fillRect(0,0,6,this.H); g.fillRect(this.W-6,0,6,this.H); }
-  },
+    },
   ambient(g,w,T){
     // small signs of life in each place, computed from time alone (a few rects per frame)
     const t=w.t, W=w.W;
@@ -2039,7 +2050,7 @@ const R={
     d.globalCompositeOperation='destination-out';
     const hole=(x,y,r,a)=>{ const gr=d.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`rgba(0,0,0,${a})`); gr.addColorStop(0.6,`rgba(0,0,0,${a*0.7})`); gr.addColorStop(1,'rgba(0,0,0,0)'); d.fillStyle=gr; d.fillRect(x-r,y-r,r*2,r*2); };
     const P=w.P;
-    hole(P.x,P.y-24,P.dead?90:170,1);
+    hole(P.x,P.y-24+(o.catDy||0),P.dead?90:170,1);
     for(const e of w.ents) if(e.kind==='light') hole(e.x,e.y,e.r,0.9);
     if(w.goal) hole(w.goal.x,G-40,150,0.95);
     for(const gh of this.ghosts) hole(gh.x,gh.y-16,50,0.5);
