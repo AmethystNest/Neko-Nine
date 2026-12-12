@@ -87,12 +87,13 @@ const L={
   },
   // the things in the lanes, for both views
   things(w){
-    const out={box:[],robo:null,pit:null,trap:[]};
+    const out={box:[],robo:null,pit:null,trap:[],shift:[]};
     for(const e of w.ents){
       if(e.kind==='block'&&e.style==='box') out.box.push(e);
       else if(e.kind==='robo') out.robo=e;
       else if(e.kind==='lanepit') out.pit=e;
       else if(e.kind==='trapdoor') out.trap.push(e);
+      else if(e.kind==='pit') out.shift.push(e);
     }
     return out;
   },
@@ -105,7 +106,7 @@ const L={
   // the solids drawn as plain floor: the stage's floors, and the trapdoor's stretch until it opens
   floorSolids(w,lane){
     const pit=this.things(w).pit;
-    return w.S.filter(s=>s.kind==='floor'&&(s.lane||0)===lane&&s.on!==false&&s.w>0.5&&!(pit&&s.owner===pit)&&(!s.owner||s.owner.kind==='trapdoor'));
+    return w.S.filter(s=>s.kind==='floor'&&(s.lane||0)===lane&&s.on!==false&&s.w>0.5&&!(pit&&s.owner===pit)&&(!s.owner||s.owner.kind==='trapdoor'||s.owner.kind==='pit'));
   },
   camera(R,w,ui,dt){
     const v=R.view(w), P=w.P;
@@ -180,7 +181,7 @@ const L={
         g.save(); g.translate(s.x,(l?TOP2:MID2)+s.y-G); this.top2(g,s.x,s.w,d,T,w.def.theme,!!l); g.restore();
       }
     }
-    if(e.kind==='wind'&&e.level>0.02) this.gust2(g,e,w,dy);
+    if(e.kind==='wind'&&e.lane!==undefined&&e.level>0.02) this.gust2(g,e,w,dy);
     if(dy){ g.save(); g.translate(0,dy); e.draw(g,w,T); g.restore(); }
     else e.draw(g,w,T);
   },
@@ -403,6 +404,14 @@ const L={
       const z=m.position.z;
       this.dyn.push((w,th)=>{ const e=th.trap[i]; if(!e){ m.visible=false; return; } const s=e.s; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/e.w; m.position.set(s.x+s.w/2,m.position.y,z); });
     });
+    // the floor either side of a gap that moves to where you land
+    th.shift.forEach((e,i)=>{
+      for(const k of ['L','R']){
+        const span=e.x1-e.x0, m=this.block(e.x0,span,e.lane||0,T,0,G,theme); S.add(m);
+        const z=m.position.z;
+        this.dyn.push((w,th)=>{ const p=th.shift[i]; if(!p){ m.visible=false; return; } const s=p[k]; m.visible=s.w>0.5; if(!m.visible) return; m.scale.x=s.w/span; m.position.set(s.x+s.w/2,m.position.y,z); });
+      }
+    });
     if(th.pit){
       const e=th.pit, m=this.block(e.x,e.w,0,T,16,undefined,theme);
       // the plank is lighter than the floor around it, so it reads as a loose board
@@ -573,7 +582,7 @@ const L={
         const lane=this.laneOf(e)>=0.5?1:0, edge=e.wide||e.solids.some(s=>PLATFORM[s.kind]);
         const n=e.mid?'backEdge':(lane?'back':'front')+(edge?'Edge':'');
         if(e.both&&!edge&&!lane){ e.draw(gs.back,w,T); SH.back.used=true; }
-        if(e.kind==='wind'&&e.level>0.02) this.gust2(gs[n],e,w,0);
+        if(e.kind==='wind'&&e.lane!==undefined&&e.level>0.02) this.gust2(gs[n],e,w,0);
         if(e.kind==='lightning'&&e.st==='aim'&&e.target!==undefined){ for(const m of e.both?['back','front']:[n]){ this.aim3(gs[m],e,w); SH[m].used=true; } }
         e.draw(gs[n],w,T); SH[n].used=true;
       }

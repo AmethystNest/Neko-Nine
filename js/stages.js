@@ -689,8 +689,40 @@ const LANES9=Object.assign({},STAGES[8],{
   }
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9];
+// Stage 10 in two lanes: the way home, every lane gimmick of the journey once more. Each lane has
+// its own loose floorboards and its own gap that moves to where you land, but only the gap in the
+// lane you jump from moves: change lanes in the air, as on the first night, and land past it.
+// The lamps hang between the lanes; the pot falls in your lane; your shadow changes lanes where you
+// did; the door home is at the back.
+const LANES10=Object.assign({},STAGES[9],{
+  lanes:true,
+  floors:[[0,470],[1030,1480],[1580,1900],[2000,3150]],
+  floorsBack:[[0,470],[1030,1480],[1580,1900],[2000,3150]],
+  checkpoint:{x:1430},
+  goal:{x:3050,locked:false,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    const pit=k=>F.ShiftPit({x0:610,x1:1030,px:700,pw:120,minShift:40,maxShift:150,look:150,speed:800,lane:k});
+    return [
+      F.TrapFloor({x:470,w:140,dir:'lr',delay:0.03,speed:900,lane:0}),
+      pit(0),
+      F.Pendulum({px:1190,py:90,len:262,amp:0.4,period:1.8,phase:0,r:18,style:'lamp',mid:true}),
+      F.Pendulum({px:1300,py:90,len:262,amp:0.4,period:1.8,phase:0.9,r:18,style:'lamp',mid:true}),
+      F.Wind({x0:1440,x1:1575,v:-240,onT:1.3,offT:1.5,phase:0,both:true}),
+      F.Deco({type:'window',x:1702,y:150,lane:1}),
+      F.FallBlock({x:1690,w:24,h:24,y0:130,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:0,when:yours(w=>w.P.x>=1590)}),
+      F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:0}),
+      F.Shadow({tx:2150,delay:1.6}),
+      F.Light({x:3050,y:370,r:170,warm:true,doorGlow:true}),
+      F.TrapFloor({x:470,w:140,dir:'lr',delay:0.03,speed:900,lane:1}),
+      pit(1),
+      F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:1})
+    ];
+  }
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10,LANES};
 })(typeof window!=='undefined'?window:globalThis);

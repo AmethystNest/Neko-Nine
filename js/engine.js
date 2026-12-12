@@ -440,9 +440,13 @@ class ShiftPit extends Ent{
   }
   update(w,dt){
     const P=w.P;
-    if(!this.done && !P.dead && !P.ground && P.vx>0 &&
+    // two lanes: only the gap in the lane you jumped from moves (for that jump)
+    if(P.ground) this.skip=false;
+    let go=!this.done && !P.dead && !P.ground && P.vx>0 &&
        P.jumpX>=this.p0-this.look && P.jumpX<=this.p0+16 &&
-       P.x>=this.p0+(this.trigIn||10)){
+       P.x>=this.p0+(this.trigIn||10);
+    if(go && w.def.lanes && this.lane!==undefined){ if(this.skip) go=false; else if(this.lane!==P.lane){ this.skip=true; go=false; } }
+    if(go){
       const g=CFG.gravity, vy=P.vy, dy=G-P.y;
       const t=(-vy+Math.sqrt(Math.max(0,vy*vy+2*g*dy)))/g;
       const land=P.x+P.vx*t;
