@@ -1,6 +1,10 @@
 {
   "name": "Neko Nine",
   "short_name": "Neko Nine",
+  "id": "./",
+  "lang": "ja",
+  "description": "九つの命を持つ黒猫ナインが、帰らない飼い主を探して夜を歩く初見殺しアクション。",
+  "categories": ["games"],
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

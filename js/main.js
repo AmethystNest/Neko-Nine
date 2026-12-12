@@ -132,6 +132,12 @@ const KANA_NUM=['ひとつ','ふたつ','みっつ','よっつ','いつつ','む
 function clearsOf(sv){ return sv.clears||(sv.cleared?1:0); }
 // the dawn is only reached by clearing the second lap (older saves: judged by the lap last cleared)
 function dawnOf(sv){ return sv.dawnDone!==undefined?!!sv.dawnDone:(clearsOf(sv)>=2&&sv.loop===2); }
+// The recorded song (4.5MB) is only heard after the first clear (second lap's ending, the title after
+// the dawn). Until then nothing of it is downloaded; after it, the offline cache picks it up too.
+function wantTheme(){
+  AU.wantTheme=true;
+  try{ const c=navigator.serviceWorker&&navigator.serviceWorker.controller; if(c) c.postMessage('warm-theme'); }catch(_){}
+}
 // Memoized per stage+loop: a fresh object every call broke reference-equality checks
 // elsewhere (e.g. the dusk reveal surviving a death) for every lap-2 stage.
 const _stageDefCache={};
@@ -141,7 +147,7 @@ function stageDef(i){
   return _stageDefCache[i]||(_stageDefCache[i]=Object.assign({},d,d.loop2));
 }
 function loadSave(){ try{ return JSON.parse(localStorage.getItem(SAVE_KEY)||'null')||{}; }catch(_){ return {}; } }
-function writeSave(o){ try{ localStorage.setItem(SAVE_KEY,JSON.stringify(Object.assign(loadSave(),o))); }catch(_){} }
+function writeSave(o){ if(S.noSave) return; try{ localStorage.setItem(SAVE_KEY,JSON.stringify(Object.assign(loadSave(),o))); }catch(_){} }
 
 // ---------------------------------------------------------------------------
 // Audio: WebAudio bank decoded from the original SE, HTMLAudio fallback.
@@ -279,7 +285,7 @@ function startStage(i,fresh){
   syncMercyUI();
   AU.setRain(stageDef(i).rain||0);
   AU.music(stageDef(i).music||stageDef(i).theme);
-  writeSave({stage:i,deaths:S.deaths,loop:S.loop,['seen'+S.loop]:Math.max(loadSave()['seen'+S.loop]||0,i+1)});
+  writeSave({stage:i,deaths:S.deaths,playTime:Math.round(S.playTime),loop:S.loop,['seen'+S.loop]:Math.max(loadSave()['seen'+S.loop]||0,i+1)});
   S.mode='play';
   if(M.toastOnStart){ const t=M.toastOnStart; M.toastOnStart=null; setTimeout(()=>toast(t),600); }
 }
@@ -289,7 +295,7 @@ function onDeath(ev){
   M.deaths++;
   if(ev.killer>=0) M.known.set(ev.killer,(M.known.get(ev.killer)||0)+1);
   syncMercyUI();
-  writeSave({deaths:S.deaths,fallGag:S.fallGag});
+  writeSave({deaths:S.deaths,fallGag:S.fallGag,playTime:Math.round(S.playTime)});
   updateLifeUI(true);
   if(S.lives<=0){
     S.ui.deathQuote='';
@@ -439,7 +445,8 @@ function startEnding(){
   AU.setRain(0.6);
   const dawn=S.loop===2;
   const prev=loadSave();
-  writeSave({cleared:true,clears:clearsOf(prev)+1,dawnDone:dawnOf(prev)||dawn,stage:0,deaths:0});
+  writeSave({cleared:true,clears:clearsOf(prev)+1,dawnDone:dawnOf(prev)||dawn,stage:0,deaths:0,playTime:0});
+  wantTheme();
   Object.assign(END,{t:0,catX:40,catWalking:true,door:0,light:0,lookUp:0,rainStop:dawn?1:0,fade:1,white:fromDoor?1:0,idx:-1,lineAt:0,phase:'enter',dawn,sun:0,sunUp:false,turn:0,turnTo:0});
   if(dawn) AU.setRain(0);
   END.lines=endingLines(dawn,S.deaths,Math.max(1,S.lives));
@@ -515,12 +522,14 @@ function beginGame(fromStage,picked,lap){
   const sv=loadSave();
   // a run in progress without a saved lap comes from before laps existed: that was the first night
   S.loop=lap||sv.loop||(fromStage>0?1:(clearsOf(sv)>=1?2:1));
+  if(S.loop===2) wantTheme();
   S.lives=LIVES;
   // a stage picked from the select menu starts a fresh run from there
   S.deaths=fromStage>0&&!picked?(sv.deaths||0):0;
   S.retires=fromStage>0&&!picked?(sv.retires||0):0;
   S.fallGag=fromStage>0?(sv.fallGag||0):0;
-  S.playTime=0;
+  // a continued run keeps its clock, so the credits show the whole run's play time
+  S.playTime=fromStage>0&&!picked?(sv.playTime||0):0;
   M.wingMode=false;
   const t=$('titleScreen'); t.classList.add('hide'); setTimeout(()=>{ if(t.classList.contains('hide')) t.style.display='none'; },700);
   enterStage(fromStage,fromStage===0?'prologue':true);
@@ -646,9 +655,10 @@ function sheet(id,on){
 }
 function pauseGame(){
   if(S.paused || !(S.mode==='play'||S.mode==='dying')) return;
-  S.paused=true; input.left=input.right=input.jump=false; input.press=false;
+  S.paused=true; resetPad(); input.jump=false; input.press=false;
   document.querySelectorAll('.controls button').forEach(b=>b.classList.remove('active'));
   sheet('pause',true);
+  writeSave({playTime:Math.round(S.playTime)});
   AU.held=true;
   if(AU.ctx) AU.ctx.suspend();
 }
@@ -710,16 +720,48 @@ function syncTapWords(){
   document.querySelector('#credits .back').textContent=w+' TO TITLE';
 }
 syncTapWords();
-bindHold('left','left'); bindHold('right','right'); bindHold('jump','jump');
+// ◀ ▶ work as one pad: a thumb held down can roll from one arrow to the other without lifting.
+// Each finger on the pad steers by which half of the pad it is over (it keeps steering if it
+// slides a little past the pad's edge); the last finger to move wins if two are down.
+const padTouch=new Map();
+function syncPad(){
+  let dir=0; for(const d of padTouch.values()) dir=d;
+  input.left=dir<0; input.right=dir>0;
+  $('left').classList.toggle('active',dir<0); $('right').classList.toggle('active',dir>0);
+}
+function resetPad(){ padTouch.clear(); syncPad(); }
+(function(){
+  const pad=document.querySelector('.controls .pad');
+  const dirAt=x=>{ const r=pad.getBoundingClientRect(); return x<r.left+r.width/2?-1:1; };
+  pad.addEventListener('pointerdown',e=>{
+    e.preventDefault(); AU.unlock();
+    padTouch.delete(e.pointerId); padTouch.set(e.pointerId,dirAt(e.clientX)); syncPad();
+    try{ pad.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  pad.addEventListener('pointermove',e=>{
+    if(!padTouch.has(e.pointerId)) return;
+    const d=dirAt(e.clientX);
+    if(padTouch.get(e.pointerId)!==d){ padTouch.delete(e.pointerId); padTouch.set(e.pointerId,d); syncPad(); }
+  });
+  const up=e=>{ if(padTouch.delete(e.pointerId)){ e.preventDefault(); syncPad(); } };
+  pad.addEventListener('pointerup',up); pad.addEventListener('pointercancel',up); pad.addEventListener('lostpointercapture',up);
+})();
+bindHold('jump','jump');
+// Keys are matched by position (e.code) and by letter in any case (e.key), so Shift, Caps Lock
+// or a Japanese IME can't leave a direction held after the key is let go.
+const keyIs=(e,codes,keys)=>codes.includes(e.code)||keys.includes(String(e.key||'').toLowerCase());
+const isLeft=e=>keyIs(e,['ArrowLeft','KeyA'],['arrowleft','a']);
+const isRight=e=>keyIs(e,['ArrowRight','KeyD'],['arrowright','d']);
+const isJump=e=>keyIs(e,['Space','ArrowUp','KeyW','KeyZ'],['arrowup','w','z']);
 addEventListener('keydown',e=>{
   if(e.repeat && (e.code==='Space'||e.key==='ArrowUp')) { e.preventDefault(); return; }
-  if(e.key==='ArrowLeft'||e.key==='a') input.left=true;
-  if(e.key==='ArrowRight'||e.key==='d') input.right=true;
-  if(e.code==='Space'||e.key==='ArrowUp'||e.key==='w'||e.key==='z'){ if(!input.jump) input.press=true; input.jump=true; e.preventDefault(); }
+  if(isLeft(e)) input.left=true;
+  if(isRight(e)) input.right=true;
+  if(isJump(e)){ if(!input.jump) input.press=true; input.jump=true; e.preventDefault(); }
   // a help/settings sheet opened from the title: Esc closes it, other keys are ignored
   const sub=['archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
   if(sub && !S.paused){ if(e.key==='Escape') sheet(sub,false); return; }
-  if(e.key==='Escape'||e.key==='p'){ if(sub){ sheet(sub,false); return; } if(S.paused) resumeGame(); else pauseGame(); return; }
+  if(e.key==='Escape'||keyIs(e,['KeyP'],['p'])){ if(sub){ sheet(sub,false); return; } if(S.paused) resumeGame(); else pauseGame(); return; }
   if(S.paused){ if(e.key==='Enter') resumeGame(); return; }
   if(e.key==='Enter'||e.code==='Space'){
     if(S.mode==='splash'){ $('splash').dispatchEvent(new PointerEvent('pointerup')); }
@@ -729,11 +771,11 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>{
-  if(e.key==='ArrowLeft'||e.key==='a') input.left=false;
-  if(e.key==='ArrowRight'||e.key==='d') input.right=false;
-  if(e.code==='Space'||e.key==='ArrowUp'||e.key==='w'||e.key==='z') input.jump=false;
+  if(isLeft(e)) input.left=false;
+  if(isRight(e)) input.right=false;
+  if(isJump(e)) input.jump=false;
 });
-addEventListener('blur',()=>{ input.left=input.right=input.jump=false; });
+addEventListener('blur',()=>{ resetPad(); input.jump=false; });
 
 // ---------------------------------------------------------------------------
 // Main loop (fixed 120 Hz simulation)
@@ -829,9 +871,12 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   R.init($('game'),imgs);
   window.NEKO_TITLE.init($('titleCv'),imgs);
   S.mode='splash';
+  if(clearsOf(loadSave())>=1) wantTheme();
   // Debug / test hook: ?stage=N starts directly at stage N.
   const q=new URLSearchParams(location.search);
   R.debug=q.has('debug')||location.hash==='#debug';
+  // ?stage= / ?ending= are for testing: they must not overwrite the player's real progress
+  if(q.has('stage')||q.has('ending')) S.noSave=true;
   if(q.has('title')){ $('splash').classList.add('hide'); toTitle(); }
   if(q.has('loop')) S.loop=+q.get('loop')||1;
   if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(STAGES.length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
