@@ -5,17 +5,17 @@ const E=root.NEKO_ENGINE;
 const G=E.G;
 
 const PROLOGUE=[
-  '猫には、九つの命があるという。',
-  'だから君は、ぼくを「ナイン」と呼んだ。',
-  '「長生きしてね」って、笑いながら。'
+  '猫には九つの命があるという',
+  'だから君はぼくを「ナイン」と呼んだ',
+  '「長生きしてね」って笑いながら'
 ];
 
 const STAGES=[
 // ---------------------------------------------------------------- 1
 {
   name:'はじまりの廊下', theme:'hall',
-  story:['君が帰ってこない夜が、三日つづいた。','だから今度は、ぼくが君を探しにいく。'],
-  storyYou:['会社に泊まりこんで、三日目の夜。','ナインのごはん、ちゃんと足りてるかな。'],
+  story:['君が帰ってこない夜が三日つづいた','だから今度はぼくが君を探しにいく'],
+  storyYou:['会社に泊まりこんで三日目の夜','ナインのごはん　ちゃんと足りてるかな'],
   floors:[[0,300]],
   checkpoint:{x:520},
   goal:{x:905},
@@ -29,14 +29,14 @@ const STAGES=[
 // ---------------------------------------------------------------- 2
 {
   name:'雨の路地', theme:'alley', rain:1,
-  story:['外の世界は、つめたくて、うるさい。','君はいつも、こんな雨の中を帰ってきていたんだね。'],
-  storyYou:['傘をさす気力も、もう残っていなかった。','雨の音だけが、やけにやさしかった。'],
+  story:['外の世界はつめたくてうるさい','君はいつもこんな雨の中を帰ってきていたんだね'],
+  storyYou:['傘をさす気力ももう残っていなかった','雨の音だけがやけにやさしかった'],
   floors:[[0,350],[500,680],[880,1000]],
   checkpoint:{x:590},
   goal:{x:905},
   ents:F=>[
     F.Deco({type:'window',x:304,y:150}),
-    F.FallBlock({x:292,w:24,h:24,y0:130,tx:205,delay:0,gravity:3000,style:'pot',landSE:'floorbreak',shadow:true}),
+    F.FallBlock({x:292,w:24,h:24,y0:130,tx:205,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true}),
     // a delivery truck backs down the alley; the steel plate over the roadworks is the second joke
     F.Truck({startX:1010,minX:470,speed:520,when:w=>w.P.x>=640&&w.P.x<760}),
     F.TrapFloor({x:680,w:200,dir:'mid',delay:0.05,speed:900,style:'plate',armed:w=>!!w.flags.wallDone})
@@ -45,8 +45,8 @@ const STAGES=[
 // ---------------------------------------------------------------- 3
 {
   name:'錆びた工場', theme:'factory',
-  story:['「頑張らなきゃ」って、君は毎朝つぶやいて出かけた。','もう、十分すぎるくらい頑張っていたのに。'],
-  storyYou:['「頑張らなきゃ」って言わないと、立てなかった。','言うたびに、何かが少しずつすり減っていった。'],
+  story:['「頑張らなきゃ」って君は毎朝つぶやいて出かけた','もう十分すぎるくらい頑張っていたのに'],
+  storyYou:['「頑張らなきゃ」って言わないと立てなかった','言うたびに何かが少しずつすり減っていった'],
   floors:[[0,600],[740,1000]],
   checkpoint:{x:560},
   goal:{x:920},
@@ -66,23 +66,23 @@ const STAGES=[
 // ---------------------------------------------------------------- 4
 {
   name:'地下水路', theme:'sewer',
-  story:['最後に君の笑った顔を見たのは、','いつだっただろう。'],
-  storyYou:['最後に笑ったのは、いつだっただろう。','……ナインの寝顔を見たとき、かな。'],
+  story:['最後に君の笑った顔を見たのは','いつだっただろう'],
+  storyYou:['最後に笑ったのはいつだっただろう','……ナインの寝顔を見たときかな'],
   floors:[[0,432],[528,1000]],
   checkpoint:{x:555},
   goal:{x:905},
   ents:F=>[
-    F.Spikes({x:292,w:96,maxH:42,tx:280,delay:0.12,riseSpeed:300,hold:0.48,fallSpeed:220,style:'jet'}),
+    F.Spikes({x:292,w:96,maxH:42,tx:280,delay:0.12,riseSpeed:300,hold:0.48,fallSpeed:220,style:'jet',se:'waterjet'}),
     F.DropFloor({x:432,w:96,delay:0.5,crack:true,gravity:1500,se:'floorbreak',style:'crumble'}),
     F.FallBlock({x:649,w:82,h:86,y0:90-86,tx:565,delay:0.16,speed:760,solid:true,style:'stone',shadow:true}),
-    F.Spikes({x:779,w:92,maxH:128,tx:735,delay:0.12,riseSpeed:760,permanent:true,style:'jet'})
+    F.Spikes({x:779,w:92,maxH:128,tx:735,delay:0.12,riseSpeed:760,permanent:true,style:'jet',se:'waterjet'})
   ]
 },
 // ---------------------------------------------------------------- 5
 {
   name:'白い研究所', theme:'lab',
-  story:['「大丈夫」が、君の口ぐせだった。','ぜんぜん大丈夫じゃない声で。'],
-  storyYou:['「大丈夫です」って、今日も何回言っただろう。','ほんとうは、一回も大丈夫じゃなかった。'],
+  story:['「大丈夫」が君の口ぐせだった','ぜんぜん大丈夫じゃない声で'],
+  storyYou:['「大丈夫です」って今日も何回言っただろう','ほんとうは一回も大丈夫じゃなかった'],
   floors:[[0,1000]],
   checkpoint:{x:505},
   goal:{x:905},
@@ -91,37 +91,37 @@ const STAGES=[
     F.Lift({x:335,w:100,rise:272,speed:440}),
     F.SpikeRow({x:335,w:100,y:90,h:38,dirn:'down'}),
     F.Arc({x:585,w:28,maxH:G-60,tx:470,delay:0.22,riseSpeed:560,hold:0.3}),
-    F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'wallmove'}),
-    F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'wallmove'}),
+    F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'slide'}),
+    F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'slide'}),
     F.Shutter({x:766,w:58,top:90,tx:735,delay:0.05,dropSpeed:1350,holdClosed:1.6,riseSpeed:520,gap:70})
   ]
 },
 // ---------------------------------------------------------------- 6
 {
   name:'雨の屋上', theme:'roof', rain:2,
-  story:['ごはんを食べることも、眠ることも、','君はいつからか、できなくなっていった。'],
-  storyYou:['眠れない夜は、窓から街の灯りを数えた。','あの灯りのどれかに、帰りたかった。'],
+  story:['ごはんを食べることも眠ることも','君はいつからかできなくなっていった'],
+  storyYou:['眠れない夜は窓から街の灯りを数えた','あの灯りのどれかに帰りたかった'],
   floors:[[0,360,420],[470,530,400],[590,640,400],[800,1000,430]],
   checkpoint:{x:612,y:400},
   goal:{x:915,y:430},
   deathY:600,
   ents:F=>[
     F.Lightning({lock:0.5,strike:1.0,predict:true,width:34,when:w=>w.P.x>=150&&w.P.x<360}),
-    F.DropFloor({x:530,w:60,y:400,thick:14,delay:0.04,gravity:1800,style:'glass',se:'floorbreak'}),
+    F.DropFloor({x:530,w:60,y:400,thick:14,delay:0.04,gravity:1800,style:'glass',se:'glass'}),
     F.Wind({x0:600,x1:840,v:-175,onT:1.3,offT:1.7,phase:0}),
     // the wind drops and you want to jump... a crow comes in at the height of that jump.
     // Leap at once and you meet it mid-air; let it pass first.
-    F.Shot({from:'right',y:225,w:34,h:18,speed:1000,delay:0,style:'crow',se:'trap',warnSE:'warn',
+    F.Shot({from:'right',y:225,w:34,h:18,speed:1000,delay:0,style:'crow',se:'swoosh',warnSE:'crow',
       when:w=>w.P.ground&&w.P.x>=590&&w.P.x<=640&&!w.ents[2].active}),
     // ...and its partner swoops in low from behind once you land. Don't linger.
-    F.Shot({from:'left',x0:560,y:430-20,w:34,h:18,speed:760,delay:0.2,style:'crow',se:'trap',warnSE:'warn',when:w=>w.P.ground&&w.P.x>=800})
+    F.Shot({from:'left',x0:560,y:430-20,w:34,h:18,speed:760,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',when:w=>w.P.ground&&w.P.x>=800})
   ]
 },
 // ---------------------------------------------------------------- 7
 {
   name:'終電の駅', theme:'station', width:1600,
-  story:['終電で帰ってきて、始発でまた出ていく。','そんな君が、今夜は最終電車にもいなかった。'],
-  storyYou:['終電の窓に映った顔が、知らない人みたいだった。','ナインが待ってる。それだけで、また歩けた。'],
+  story:['終電で帰ってきて始発でまた出ていく','そんな君が今夜は最終電車にもいなかった'],
+  storyYou:['終電の窓に映った顔が知らない人みたいだった','ナインが待ってる　それだけでまた歩けた'],
   floors:[[0,1000],[1120,1600]],
   checkpoint:{x:900},
   goal:{x:1520},
@@ -139,8 +139,8 @@ const STAGES=[
 // ---------------------------------------------------------------- 8
 {
   name:'時計塔', theme:'clock', width:1400,
-  story:['時間は、巻き戻らない。','命は、何度でも戻ってくるのに。'],
-  storyYou:['時計ばかり見ていた。','朝が来るのが、こわかった。'],
+  story:['時間は巻き戻らない','命は何度でも戻ってくるのに'],
+  storyYou:['時計ばかり見ていた','朝が来るのがこわかった'],
   spawn:{x:80,y:420},
   floors:[[0,760],[1040,1400]],
   checkpoint:{x:648},
@@ -154,15 +154,15 @@ const STAGES=[
       when:(w,e)=>w.P.ground&&w.P.ref===e.s&&w.P.x>=896}),
     F.FakeDoor({x:905,y:250}),
     F.SpikeRow({x:760,w:280,y:G+120,h:26}),
-    F.Crusher({x:1240,w:84,h:78,delay:0.12,fallSpeed:1100,lockGoal:true,hold:0.7,riseSpeed:380,style:'bell',
+    F.Crusher({x:1240,w:84,h:78,delay:0.12,fallSpeed:1100,lockGoal:true,hold:0.7,riseSpeed:380,style:'bell',se:'bellslam',
       when:w=>w.P.ground&&w.P.x>=1160&&w.P.y>=G-1})
   ]
 },
 // ---------------------------------------------------------------- 9
 {
   name:'暗闇', theme:'dark', width:2600,
-  story:['君の心の中も、こんなに暗かったのかな。','ひとりで、ずっとここを歩いていたのかな。'],
-  storyYou:['やっと帰った部屋に、ナインはいなかった。','明かりをつける気力もなくて、ずっと待っていた。'],
+  story:['君の心の中もこんなに暗かったのかな','ひとりでずっとここを歩いていたのかな'],
+  storyYou:['やっと帰った部屋にナインはいなかった','明かりをつける気力もなくてずっと待っていた'],
   floors:[[0,420],[520,700],[800,1000],[1300,1720],[1800,1880],[1990,2600]],
   checkpoint:{x:1330},
   goal:{x:2480},
@@ -179,8 +179,8 @@ const STAGES=[
 // ---------------------------------------------------------------- 10
 {
   name:'ただいま', theme:'home', width:3150,
-  story:['見覚えのある廊下。','ドアの向こうに、君の気配がする。'],
-  storyYou:['ドアの向こうで、小さな足音がした。','……ナイン？'],
+  story:['見覚えのある廊下','ドアの向こうに君の気配がする'],
+  storyYou:['ドアの向こうで小さな足音がした','……ナイン？'],
   // The way home: the journey comes back once more, but as the things of an old apartment hallway.
   floors:[[0,470],[1030,1480],[1580,1900],[2000,3150]],
   checkpoint:{x:1430},
@@ -190,11 +190,11 @@ const STAGES=[
   dusk:{from:0.84,x0:300,x1:2750},
   // the owner's voice, remembered along the way home
   memories:[
-    {x:300, text:'「ただいま、ナイン。いい子にしてた？」'},
-    {x:1130,text:'「ごめんね。今日も、遅くなっちゃった」'},
-    {x:1640,text:'「頑張らなきゃ。……みんな、頑張ってるんだから」'},
-    {x:1990,y:292,text:'「大丈夫。……大丈夫だから」'},
-    {x:2400,text:'「ごめんね。……なんにも、できなくなっちゃった」'},
+    {x:300, text:'「ただいま　ナイン　いい子にしてた？」'},
+    {x:1130,text:'「ごめんね　今日も遅くなっちゃった」'},
+    {x:1640,text:'「頑張らなきゃ……みんな頑張ってるんだから」'},
+    {x:1990,y:292,text:'「大丈夫……大丈夫だから」'},
+    {x:2400,text:'「ごめんね……なんにもできなくなっちゃった」'},
     {x:2800,text:'「長生きしてね」'}
   ],
   ents:F=>[
@@ -209,7 +209,7 @@ const STAGES=[
     F.Wind({x0:1440,x1:1575,v:-240,onT:1.3,offT:1.5,phase:0}),
     // 2: a pot on the windowsill above your landing spot. Hop short and let it fall.
     F.Deco({type:'window',x:1702,y:150}),
-    F.FallBlock({x:1690,w:24,h:24,y0:130,tx:1590,delay:0,gravity:3000,style:'pot',landSE:'floorbreak',shadow:true}),
+    F.FallBlock({x:1690,w:24,h:24,y0:130,tx:1590,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true}),
     // 4: rotten boards before the last stretch
     F.DropFloor({x:1900,w:100,delay:0.45,crack:true,gravity:1500,se:'floorbreak',style:'crumble'}),
     // 9: and your shadow from the dark follows you in. Don't stop now.
@@ -224,8 +224,8 @@ const STAGES=[
 // toward the dawn. Each stage twists one thing the first lap taught you.
 // ============================================================================
 const PROLOGUE2=[
-  '同じ夜を、もう一度。',
-  'こんどは、君のほうから。'
+  '同じ夜をもう一度',
+  'こんどは君のほうから'
 ];
 let TG1=560,TG2=720,PER=1.8,PH2=0.5;
 const LOOP2={
@@ -278,8 +278,8 @@ const LOOP2={
       F.Lift({x:335,w:100,rise:272,speed:440}),
       F.SpikeRow({x:335,w:100,y:90,h:38,dirn:'down'}),
       F.Arc({x:585,w:28,maxH:G-60,tx:470,delay:0.22,riseSpeed:560,hold:0.3}),
-      F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'wallmove'}),
-      F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'wallmove'}),
+      F.Shot({from:'right',y:G-21,w:74,h:42,speed:760,tx:540,delay:0.35,style:'block',se:'slide'}),
+      F.Shot({from:'right',y:G-150,w:74,h:42,speed:760,tx:540,delay:1.6,style:'block',se:'slide'}),
       F.Shutter({x:766,w:58,top:90,tx:735,delay:0.05,dropSpeed:1350,holdClosed:1.6,riseSpeed:520,gap:70})
     ]},
   // 6: an umbrella by the parapet. Held open, you drift down slowly and the gusts carry you
@@ -291,11 +291,11 @@ const LOOP2={
       F.Lightning({targets:[TG1],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:0,tx:120}),
       F.Lightning({targets:[TG2],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:PH2,tx:120}),
       // the crows want the umbrella. The first swoops in low from behind the moment you land: hop it.
-      F.Shot({from:'left',x0:720,y:430-20,w:34,h:18,speed:620,delay:0.2,style:'crow',se:'trap',warnSE:'warn',
+      F.Shot({from:'left',x0:720,y:430-20,w:34,h:18,speed:620,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',
         when:w=>w.P.ground&&w.P.x>=860}),
       // The second waits until you're back on solid ground after that (however long the hop took),
       // then comes from the front at head height a beat later. Stay down.
-      F.Shot({from:'right',y:352,w:34,h:34,speed:700,delay:0.6,style:'crow',se:'trap',warnSE:'warn',
+      F.Shot({from:'right',y:352,w:34,h:34,speed:700,delay:0.6,style:'crow',se:'swoosh',warnSE:'crow',
         when:w=>{ const c1=w.ents[4]; return (c1.st==='done'||(c1.st==='fly'&&c1.x>w.P.x+40))&&w.P.ground; }})
     ]},
   // 7: rush hour walks toward you and shoves you back toward the tracks
@@ -334,10 +334,10 @@ const LOOP2={
     dusk:{from:0.62,x0:300,x1:2750},
     memories:[
       {x:300, text:'「ナイン……どこにいるの」'},
-      {x:1130,text:'「会社に、電話しなきゃ。……休みますって」'},
-      {x:1640,text:'「こわかったけど、ちゃんと言えた」'},
-      {x:1990,y:292,text:'「大丈夫じゃないって、言ってもいいんだ」'},
-      {x:2400,text:'「ドアの向こうで、小さな音がした」'},
+      {x:1130,text:'「会社に電話しなきゃ……休みますって」'},
+      {x:1640,text:'「こわかったけどちゃんと言えた」'},
+      {x:1990,y:292,text:'「大丈夫じゃないって言ってもいいんだ」'},
+      {x:2400,text:'「ドアの向こうで小さな音がした」'},
       {x:2800,text:'「……ナイン？」'}
     ],
     ents:F=>[

@@ -13,53 +13,53 @@ const SAVE_KEY='nekonine.save.v2';
 
 // Said by Nine right after losing a life. Light-hearted on purpose: the game is cruel, the cat is not.
 const DEATH_QUOTES=[
-  "猫を大事にするゲームって聞いてたんだけど。","残機って言うな。命だぞ。","命の在庫、確認してきます。",
-  "転生、ヨシ。","四足歩行を過信した。","予備のぼく、出番です。",
-  "画面の前で「あっ」って言ったでしょ。","指、滑ったよね？ そういうことにしとこう。",
-  "知ってた。知らなかったけど。","これは経験値。ぼくの経験値。","今の避けれる猫いる？",
-  "転生RTA、更新。","避けたよ？ 気持ちでは。","猫背が敗因。","リスポーンって便利。",
-  "鑑識呼んで。","初見を狙った犯行ですね。",
-  "世界線間違えた。","学びがありました。","動物病院行きます。","新しいぼくにご期待ください。",
-  "これで厄がひとつ減った。","ぼくらは命に嫌われている。","ちゅ〜るで治ります。","労災おります？",
-  "次はちゃんと操作してね。","手汗拭いてからやろう。","ぼくの命、君の指にかかってるんだ。",
-  "タップ軽いね。命は重いよ。","代わろうか？","ねえ、まだやめないよね？"
+  "猫を大事にするゲームって聞いてたんだけど","残機って言うな　命だぞ","命の在庫確認してきます",
+  "転生ヨシ","四足歩行を過信した","予備のぼく　出番です",
+  "画面の前で「あっ」って言ったでしょ","指滑ったよね？ そういうことにしとこう",
+  "知ってた　知らなかったけど","これは経験値　ぼくの経験値","今の避けれる猫いる？",
+  "転生RTA更新","避けたよ？ 気持ちでは","猫背が敗因","リスポーンって便利",
+  "鑑識呼んで","初見を狙った犯行ですね",
+  "世界線間違えた","学びがありました","動物病院行きます","新しいぼくにご期待ください",
+  "これで厄がひとつ減った","ぼくらは命に嫌われている","ちゅ〜るで治ります","労災おります？",
+  "次はちゃんと操作してね","手汗拭いてからやろう","ぼくの命　君の指にかかってるんだ",
+  "タップ軽いね　命は重いよ","代わろうか？","ねえ　まだやめないよね？"
 ];
 // Lines for the trap that got you. Key: trap kind (or kind:style). Edit freely.
 const TRAP_QUOTES={
-  'trapdoor':     ["床が裏切った。","その床、さっきまで床だったのに。"],
-  'pit':          ["おまえが避けるんかい。","そこは受け止めてよ。","床にも回避性能あるの？"],
-  'dropfloor':    ["床ごと落ちるのはずるい。","床に置いていかれた。"],
-  'dropfloor:crumble':["ヒビには気づいてた。気づいてただけ。"],
-  'dropfloor:glass':  ["ガラスの上に乗る猫、いる？ いた。"],
-  'dropfloor:ledge':  ["扉だと思った？ ぼくも。"],
-  'crush':        ["薄型モデルじゃないです。","猫って液体だよね？","圧縮に失敗しました。","ねこふんじゃった。"],
-  'fallblock:pot':["植木鉢、狙ってたよね？"],
-  'fallblock:rock':["落石注意の看板、出しといて。"],
-  'spike':        ["トゲって、生えるんだ。","針治療にしては刺しすぎ。"],
-  'shot:arrow':   ["矢って、猫にも当たるんだ。","背中から撃つのは卑怯。"],
-  'shot:block':   ["壁が走ってきた。"],
-  'shot:crow':    ["カラスとは分かり合えない。"],
-  'shot:bolt':    ["ボルト、締まった。ぼくに。","工場は、猫に厳しい。"],
-  'spike:jet':    ["下水、元気すぎる。","噴き上がるのは、気持ちだけでよかった。"],
-  'wall:truck':   ["バックします、って言ってた。","配達先、ぼくじゃないです。"],
-  'trapfloor:plate':["工事中の札、出しといて。"],
-  'pendulum:lamp':["照明、揺れすぎ。","明かりに殴られた。"],
-  'laser':        ["しびれた。物理的に。"],
-  'electric':     ["しびれた。物理的に。"],
-  'shutter':      ["シャッター、閉店ガラガラ。"],
-  'wall':         ["壁ドンされた。物理的に。"],
-  'lightning':    ["これが10まんボルト。"],
-  'train':        ["終電、乗れなかった。轢かれた。","踏切では止まりましょう。"],
-  'pendulum':     ["振り子を見てたら、吸い込まれた。"],
-  'dark':         ["暗闇に食べられた。"],
-  'clock':        ["目覚ましに起こされた。永遠に。","スヌーズは効きません。"],
-  'crowd':        ["満員電車は、猫にはきつい。","押さないでください。押されました。"],
-  'scan':         ["「動かないでください」って言われてた。","じっとしてるの、苦手なんだ。"],
-  'shadow':       ["自分の影に追いつかれた。","立ち止まったら、昨日に捕まる。"],
-  'collapse':     ["足元から、世界が崩れた。","振り返ったら、床がなかった。"]
+  'trapdoor':     ["床が裏切った","その床さっきまで床だったのに"],
+  'pit':          ["おまえが避けるんかい","そこは受け止めてよ","床にも回避性能あるの？"],
+  'dropfloor':    ["床ごと落ちるのはずるい","床に置いていかれた"],
+  'dropfloor:crumble':["ヒビには気づいてた　気づいてただけ"],
+  'dropfloor:glass':  ["ガラスの上に乗る猫いる？ いた"],
+  'dropfloor:ledge':  ["扉だと思った？ ぼくも"],
+  'crush':        ["薄型モデルじゃないです","猫って液体だよね？","圧縮に失敗しました","ねこふんじゃった"],
+  'fallblock:pot':["植木鉢狙ってたよね？"],
+  'fallblock:rock':["落石注意の看板出しといて"],
+  'spike':        ["トゲって生えるんだ","針治療にしては刺しすぎ"],
+  'shot:arrow':   ["矢って猫にも当たるんだ","背中から撃つのは卑怯"],
+  'shot:block':   ["壁が走ってきた"],
+  'shot:crow':    ["カラスとは分かり合えない"],
+  'shot:bolt':    ["ボルト締まった　ぼくに","工場は猫に厳しい"],
+  'spike:jet':    ["下水　元気すぎる","噴き上がるのは気持ちだけでよかった"],
+  'wall:truck':   ["バックしますって言ってた","配達先　ぼくじゃないです"],
+  'trapfloor:plate':["工事中の札出しといて"],
+  'pendulum:lamp':["照明揺れすぎ","明かりに殴られた"],
+  'laser':        ["しびれた　物理的に"],
+  'electric':     ["しびれた　物理的に"],
+  'shutter':      ["シャッター　閉店ガラガラ"],
+  'wall':         ["壁ドンされた　物理的に"],
+  'lightning':    ["これが10まんボルト"],
+  'train':        ["終電乗れなかった　轢かれた","踏切では止まりましょう"],
+  'pendulum':     ["振り子を見てたら吸い込まれた"],
+  'dark':         ["暗闇に食べられた"],
+  'clock':        ["目覚ましに起こされた　永遠に","スヌーズは効きません"],
+  'crowd':        ["満員電車は猫にはきつい","押さないでください　押されました"],
+  'scan':         ["「動かないでください」って言われてた","じっとしてるの苦手なんだ"],
+  'shadow':       ["自分の影に追いつかれた","立ち止まったら昨日に捕まる"],
+  'collapse':     ["足元から世界が崩れた","振り返ったら床がなかった"]
 };
 // Falling into any pit, trapdoor or moving floor runs this gag in order (once per playthrough).
-const FALL_GAG=["次回作、鳥で。","まだ猫です。","鳥の企画、通った？","羽だけでも先に実装して。","もう飛べる気がしてきた。","飛べませんでした。"];
+const FALL_GAG=["次回作　鳥で","まだ猫です","鳥の企画通った？","羽だけでも先に実装して","もう飛べる気がしてきた","飛べませんでした"];
 const FALL_KEYS=new Set(['trapdoor','pit','dropfloor','dropfloor:crumble','dropfloor:glass','dropfloor:ledge','fall']);
 // How often a trap line wins over the random pool.
 const TRAP_QUOTE_RATE=0.5;
@@ -67,32 +67,32 @@ const TRAP_QUOTE_RATE=0.5;
 const COUNT_QUOTE_RATE=0.5;
 // Lines tied to how many lives are left (after this death).
 const COUNT_QUOTES={
-  3:["あと三つ。……急がなきゃ。","すでに満身創痍だ。"],
-  2:["あと、ふたつ。","すでに満身創痍だ。"],
-  1:["あと、ひとつ。","これが最後の命。","……まだ、終われない。"]
+  3:["あと三つ……急がなきゃ","すでに満身創痍だ"],
+  2:["あとふたつ","すでに満身創痍だ"],
+  1:["あとひとつ","これが最後の命","……まだ終われない"]
 };
 const RETRY_QUOTES=[
-  "ぼくには九つある。\nそれでも君のひとつのほうが、ずっと大切だよ。",
-  "うまく生きられなくてもいい。\n今日まで来たことは、なくならないから。",
-  "立ち止まってもいいよ。\n生きていれば、続きはいつか選べるから。",
-  "何もできない日だって、君の一日だよ。",
-  "答えが見つからなくても、君までいなくなる必要はないよ。",
-  "明日を好きになれなくてもいい。\n今日を終えた君は、それだけで十分だよ。",
-  "遠回りでもいい。\n君の人生に、決められた攻略法なんてないから。",
-  "何度つまずいたっていい。\n君まで失敗になったわけじゃない。",
-  "先が見えないなら、今日はここまででもいい。\nまた歩ける日に続きをしよう。",
-  "この先に何があるか、もう少しだけ一緒に見にいかない？",
-  "ぼくの続きを見届けなくてもいい。\nでも、君の続きは見てほしいな。",
-  "クリアできなくてもいいよ。\n君が明日もいてくれたら、ぼくはうれしい。",
-  "九つ使い切っても、ぼくはまた歩けるよ。\n君が「もう一回」って言ってくれるなら。",
-  "転んだ場所は、ちゃんと覚えてる。\nだから次は、少しだけ遠くまで行ける。",
-  "急がなくていい。\nぼくはここで、待っていられるから。",
-  "できなかったことより、\n今日も続けようとした君は偉いよ。",
-  "休むことも、ちゃんと前に進む方法のひとつだよ。",
-  "明日終わりを迎えるとしても、\n今日から幸福になったって遅くないんだよ。",
-  "君のいない天国よりも、君のいる地獄を選ぶよ。",
-  "涙で目が洗えるほどたくさん泣いたひとは、\n視野が広くなるんだ。",
-  "止まりさえしなければ、\nどんなにゆっくりでも進めばいいんだ。"
+  "ぼくには九つある\nそれでも君のひとつのほうがずっと大切だよ",
+  "うまく生きられなくてもいい\n今日まで来たことはなくならないから",
+  "立ち止まってもいいよ\n生きていれば続きはいつか選べるから",
+  "何もできない日だって君の一日だよ",
+  "答えが見つからなくても　君までいなくなる必要はないよ",
+  "明日を好きになれなくてもいい\n今日を終えた君はそれだけで十分だよ",
+  "遠回りでもいい\n君の人生に決められた攻略法なんてないから",
+  "何度つまずいたっていい\n君まで失敗になったわけじゃない",
+  "先が見えないなら今日はここまででもいい\nまた歩ける日に続きをしよう",
+  "この先に何があるか　もう少しだけ一緒に見にいかない？",
+  "ぼくの続きを見届けなくてもいい\nでも君の続きは見てほしいな",
+  "クリアできなくてもいいよ\n君が明日もいてくれたらぼくはうれしい",
+  "九つ使い切ってもぼくはまた歩けるよ\n君が「もう一回」って言ってくれるなら",
+  "転んだ場所はちゃんと覚えてる\nだから次は少しだけ遠くまで行ける",
+  "急がなくていい\nぼくはここで待っていられるから",
+  "できなかったことより\n今日も続けようとした君は偉いよ",
+  "休むこともちゃんと前に進む方法のひとつだよ",
+  "明日終わりを迎えるとしても\n今日から幸福になったって遅くないんだよ",
+  "君のいない天国よりも君のいる地獄を選ぶよ",
+  "涙で目が洗えるほどたくさん泣いたひとは\n視野が広くなるんだ",
+  "止まりさえしなければ\nどんなにゆっくりでも進めばいいんだ"
 ];
 function bag(list){ let b=[]; return ()=>{ if(!b.length){ b=list.slice(); for(let i=b.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [b[i],b[j]]=[b[j],b[i]]; } } return b.pop(); }; }
 const nextDeathQuote=bag(DEATH_QUOTES), nextRetryQuote=bag(RETRY_QUOTES);
@@ -107,7 +107,7 @@ function trapKeyOf(ev){
   return ev.cause==='fall'?'fall':null;
 }
 function trapLine(key){
-  if(S.world&&S.world.flap&&FALL_KEYS.has(key)) return '羽、生えた気がしたのに。';
+  if(S.world&&S.world.flap&&FALL_KEYS.has(key)) return '羽　生えた気がしたのに';
   // pits and floors: the running bird gag comes first (the moving floor also has its own lines)
   if(FALL_KEYS.has(key) && S.fallGag<FALL_GAG.length && !(key==='pit' && Math.random()<0.5)){
     return FALL_GAG[S.fallGag++];
@@ -333,7 +333,7 @@ function checkMercy(){
     M.cpReached=true; syncMercyUI();
     AU.play('checkpoint');
     R.onEvent({type:'checkpoint',x:cp.x,y:cp.y},S.world);
-    toast('ここから、また歩ける。');
+    toast('ここからまた歩ける');
   }
 }
 let toastT=0;
@@ -409,8 +409,8 @@ $('retryBtn').addEventListener('click',e=>{
     M.cpOn=true;
     const wingUp=M.gameOvers===WING_AT_GAMEOVERS;
     if(wingUp) M.wingMode=true;
-    if(wingUp) M.toastOnStart='羽が応えた。二段ジャンプ＋罠1回無効。';
-    else if(firstMercy) M.toastOnStart='失くした命が、道しるべを残していった。';
+    if(wingUp) M.toastOnStart='羽が応えた　二段ジャンプ＋罠1回無効';
+    else if(firstMercy) M.toastOnStart='失くした命が道しるべを残していった';
     enterStage(S.stage,'retry');
     // the story screen is already fully up, so nothing of the old stage shows through
     over.classList.remove('show','lifeCount','retryMoment'); over.setAttribute('aria-hidden','true');
@@ -424,46 +424,46 @@ $('retryBtn').addEventListener('click',e=>{
 const END={t:0,catX:110,catWalking:true,door:0,light:0,lookUp:0,rainStop:0,fade:1,lines:[],idx:-1,lineAt:0,phase:'enter'};
 function endingLines(dawn,d,left){
   // d===null: the archive's telling, without a death count
-  const died=d===null?'ここに来るまでに、ぼくは何度も死んだ。':(d>0?`ここに来るまでに、ぼくは ${d} 回死んだ。`:'ここに来るまで、ぼくは一度も死ななかった。');
+  const died=d===null?'ここに来るまでにぼくは何度も死んだ':(d>0?`ここに来るまでにぼくは ${d} 回死んだ`:'ここに来るまでぼくは一度も死ななかった');
   if(!dawn) return [
     ['you','……ナイン？',()=>END.lookUp=1],
-    ['you','どこに行ってたの。……ずっと、探してたんだよ。'],
-    ['cat','ぼくも、君を探してた。'],
+    ['you','どこに行ってたの……ずっと探してたんだよ'],
+    ['cat','ぼくも君を探してた'],
     ['cat',died],
-    ['cat',d!==0?'そのたびに君が「もう一回」って、ぼくを立たせてくれた。':'君がずっと、ぼくを前へ進ませてくれた。'],
-    ['you','……ずっと「大丈夫」って言ってたけど、'],
-    ['you','ほんとは、ぜんぜん大丈夫じゃなかった。'],
-    ['cat','知ってたよ。'],
-    ['cat','だから今度は、ぼくが言う番。'],
-    ['cat','もう、ひとりで頑張らなくていい。'],
-    ['cat','君の命は、ひとつだけ。'],
-    ['cat','うまく生きられない日があっても、'],
-    ['cat','そのひとつを、どうか手放さないで。'],
-    ['cat',`残った${KANA_NUM[left-1]}の命は、ぜんぶ君のそばで使うよ。`],
+    ['cat',d!==0?'そのたびに君が「もう一回」ってぼくを立たせてくれた':'君がずっとぼくを前へ進ませてくれた'],
+    ['you','……ずっと「大丈夫」って言ってたけど'],
+    ['you','ほんとはぜんぜん大丈夫じゃなかった'],
+    ['cat','知ってたよ'],
+    ['cat','だから今度はぼくが言う番'],
+    ['cat','もうひとりで頑張らなくていい'],
+    ['cat','君の命はひとつだけ'],
+    ['cat','うまく生きられない日があっても'],
+    ['cat','そのひとつをどうか手放さないで'],
+    ['cat',`残った${KANA_NUM[left-1]}の命はぜんぶ君のそばで使うよ`],
     // a few words more, depending on how many lives Nine brought home
-    ...(left>=LIVES?[['you','……九つとも、ちゃんと持って帰ってきたんだね。'],['cat','うん。ぜんぶ、君に会うためにとっておいた。']]:
-        left===1?[['you','……たったひとつしか、残ってないの？'],['cat','うん。最後のひとつで、間に合った。']]:[]),
-    ['you','……おかえり、ナイン。',()=>{ END.lightOn=true; }],
-    ['cat','ただいま。']
+    ...(left>=LIVES?[['you','……九つともちゃんと持って帰ってきたんだね'],['cat','うん　ぜんぶ君に会うためにとっておいた']]:
+        left===1?[['you','……たったひとつしか残ってないの？'],['cat','うん　最後のひとつで間に合った']]:[]),
+    ['you','……おかえり　ナイン',()=>{ END.lightOn=true; }],
+    ['cat','ただいま']
   ];
   return [
-    ['you','……ナイン。',()=>END.lookUp=1],
-    ['you','おかえり。……ずっと、待ってた。'],
-    ['cat','ただいま。'],
-    ['you','夜のあいだ、ずっと考えてた。'],
-    ['you','明日もまた「大丈夫」って言って、出かけるのかなって。'],
-    ['cat','君がいない朝は、もういやだよ。'],
-    ['you','……うん。だから、会社に電話した。'],
-    ['you','しばらく、休むことにしたよ。'],
-    ['you','来週、病院にも行ってみる。'],
-    ['cat','うん。ぼくも、ついていく。'],
-    ['cat','ぼくはひとりじゃない、だから君もひとりじゃないんだよ。'],
-    ['you','……うん。ありがとう。'],
-    ['you','見て、ナイン。……朝だ。',()=>{ END.sunUp=true; END.lightOn=true; END.turnTo=1; }],
-    ['you','……ずっと、どこか遠くにいた気がする。'],
+    ['you','……ナイン',()=>END.lookUp=1],
+    ['you','おかえり……ずっと待ってた'],
+    ['cat','ただいま'],
+    ['you','夜のあいだずっと考えてた'],
+    ['you','明日もまた「大丈夫」って言って出かけるのかなって'],
+    ['cat','君がいない朝はもういやだよ'],
+    ['you','……うん　だから会社に電話した'],
+    ['you','しばらく休むことにしたよ'],
+    ['you','来週病院にも行ってみる'],
+    ['cat','うん　ぼくもついていく'],
+    ['cat','ぼくはひとりじゃない　だから君もひとりじゃないんだよ'],
+    ['you','……うん　ありがとう'],
+    ['you','見て　ナイン……朝だ',()=>{ END.sunUp=true; END.lightOn=true; END.turnTo=1; }],
+    ['you','……ずっとどこか遠くにいた気がする'],
     // Nine said 「ただいま」 first; now it's your turn to come home
-    ['you','ただいま、ナイン。',()=>{ END.turnTo=0; }],
-    ['cat','おかえり。']
+    ['you','ただいま　ナイン',()=>{ END.turnTo=0; }],
+    ['cat','おかえり']
   ];
 }
 function startEnding(){
@@ -491,7 +491,7 @@ function endingStep(dt){
     if(e.catX>=482){ e.catX=482; e.catWalking=false; e.phase='talk'; e.lineAt=e.t+1.0; }
   }
   if(e.lightOn){ e.light=Math.min(1,e.light+dt*0.35); e.rainStop=Math.min(1,e.rainStop+dt*0.3); AU.setRain(0.6*(1-e.rainStop)); }
-  // second lap: the window stays night until "見て、ナイン。……朝だ。", then the sun comes up
+  // second lap: the window stays night until "見て　ナイン……朝だ", then the sun comes up
   if(e.dawn) e.sun=e.sunUp?Math.min(1,e.sun+dt*0.18):0;
   // at dawn you turn from Nine to the window, and back again for the last words
   if(e.turn!==e.turnTo) e.turn=e.turn<e.turnTo?Math.min(e.turnTo,e.turn+dt*1.4):Math.max(e.turnTo,e.turn-dt*1.4);
@@ -526,14 +526,16 @@ document.addEventListener('pointerdown',()=>{ if(S.mode==='ending' && END.phase=
 // What's new: shown once on the title after the game was updated. A first-time
 // player (nothing saved yet) never sees it; the version is just noted.
 // ---------------------------------------------------------------------------
-const GAME_VERSION='1.1';
+const GAME_VERSION='1.2';
 const WHATS_NEW=[
-  '効果音を、録音された音に入れ替えました',
-  '◀▶は指をすべらせて切り替えられます。ミスのあとはタップですぐ復活。ボタンの大きさと左右も設定で変えられます',
-  '羽の助けは、ステージごとに1回呼べるようになりました',
-  'ステージセレクトに、ステージごとの記録が出ます',
-  '穴の奥行き、機械、電車、時計塔の歯車など、景色とギミックを描き込みました',
-  '遊んでいる間は、画面が暗くならなくなりました',
+  '罠やギミックの効果音を　それぞれに合った音にしました',
+  '文章の句読点を減らしました',
+  '効果音を録音された音に入れ替えました',
+  '◀▶は指をすべらせて切り替えられます　ミスのあとはタップですぐ復活　ボタンの大きさと左右も設定で変えられます',
+  '羽の助けはステージごとに1回呼べるようになりました',
+  'ステージセレクトにステージごとの記録が出ます',
+  '穴の奥行き・機械・電車・時計塔の歯車など　景色とギミックを描き込みました',
+  '遊んでいる間は画面が暗くならなくなりました',
 ];
 const NEWS_KEY='nekonine.seenVersion';
 let newsChecked=false;
@@ -653,14 +655,14 @@ function archiveEntries(){
   out.push({no:'ENDING',name:'おかえり',open:c>=1,lines:endingLines(false,null,3).map(([w,t])=>[w,t])});
   if(c>=1){
     out.push({grp:'夜明け'});
-    out.push({no:'PROLOGUE',name:'同じ夜を、もう一度',open:true,lines:PROLOGUE2.map(t=>['you',t])});
+    out.push({no:'PROLOGUE',name:'同じ夜をもう一度',open:true,lines:PROLOGUE2.map(t=>['you',t])});
     STAGES.forEach((d,i)=>out.push({no:'STAGE '+(i+1),name:d.name,open:seen2>=i+1,lines:(d.storyYou||[]).map(t=>['you',t]).concat(L2[i].memories?[['note','— 廊下の壁に浮かんだ声 —']].concat(mem(L2[i].memories)):[])}));
     out.push({no:'ENDING',name:'朝',open:dawn,lines:endingLines(true,null,3)});
   }
   if(dawn) out.push({grp:'窓辺'},{no:'FLOWER',name:'ブルースター',open:true,lines:[
-    ['note','ブルースター。星のかたちをした、淡い青の花。'],['note','花言葉は「信じあう心」。'],
-    ['you','はじめて病院に行った帰りに、一鉢だけ買ってきた。'],['you','ナインのマフラーと、同じ色だったから。'],
-    ['note','夜を歩き終えるたびに、花はひとつずつ増えていく。']]});
+    ['note','ブルースター　星のかたちをした淡い青の花'],['note','花言葉は「信じあう心」'],
+    ['you','はじめて病院に行った帰りに一鉢だけ買ってきた'],['you','ナインのマフラーと同じ色だったから'],
+    ['note','夜を歩き終えるたびに花はひとつずつ増えていく']]});
   return out;
 }
 function openArchive(){
@@ -954,7 +956,7 @@ function loop(now){
   btn.addEventListener('pointerdown',e=>e.stopPropagation(),true);
   btn.addEventListener('click',async e=>{
     e.preventDefault(); e.stopPropagation();
-    if(!canFs){ toast('共有 → ホーム画面に追加 で、全画面で遊べます'); return; }
+    if(!canFs){ toast('共有 → ホーム画面に追加 で全画面で遊べます'); return; }
     if(isFs()){ try{ if(document.exitFullscreen) await document.exitFullscreen(); else if(document.webkitExitFullscreen) document.webkitExitFullscreen(); }catch(_){} try{ screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock(); }catch(_){} }
     else requestFs();
     upd();

@@ -10,16 +10,16 @@ const PAL=[null,'#1c1926','#4d4868','#9fdcff','#3f8fe0','#ffffff','#f39bb2','#5a
 // Character designs. Eyes and neckwear are blue in every design.
 // ---------------------------------------------------------------------------
 const DESIGNS={
-  maru:{name:'まる',desc:'丸い頭のちびキャラ。青い首輪に金の鈴。',
+  maru:{name:'まる',desc:'丸い頭のちびキャラ　青い首輪に金の鈴',
     body:[17,17,10.5,5.8], neck:[24,14,4.2], head:[29,10,7.4,6.6], ear:10, legs:[[9,13,21,25],5,3],
     tail:[[8,15],[1,10],[3,2],1.35], eye:'round', acc:'collar'},
-  sura:{name:'すらり',desc:'細身で大人びた猫。細い青の首輪にタグ。長いしっぽ。',
+  sura:{name:'すらり',desc:'細身で大人びた猫　細い青の首輪にタグ　長いしっぽ',
     body:[16,17.5,10.5,4.6], neck:[24,13,3.4], head:[29,8.5,6.2,5.6], ear:11.5, legs:[[8,12,20,23],6,2],
     tail:[[6,16],[-1,8],[5,1],1.05], eye:'almond', acc:'tag'},
-  mafu:{name:'マフラー',eyeCute:true,desc:'ふわっと丸い体。青いマフラーの端が風になびく。',
+  mafu:{name:'マフラー',eyeCute:true,desc:'ふわっと丸い体　青いマフラーの端が風になびく',
     body:[17,17.5,11,6.4], neck:[24,14,4.6], head:[29,11,7.6,6.8], ear:12, earW:1.25, legs:[[9,13,21,25],4,3],
     tail:[[7,15],[0,12],[2,5],1.7], eye:'oval', acc:'scarf', noPink:true, whiskers:true},
-  koneko:{name:'こねこ',desc:'頭の大きな子猫。大きな瞳と青いリボン。',
+  koneko:{name:'こねこ',desc:'頭の大きな子猫　大きな瞳と青いリボン',
     body:[17,19,9,5], neck:[23,15,4], head:[28.5,10,8.6,7.6], ear:9, legs:[[10,13.5,20,23.5],4,3],
     tail:[[9,17],[3,14],[4,7],1.3], eye:'big', acc:'ribbon'}
 };

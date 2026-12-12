@@ -4,7 +4,7 @@
 // answer still refreshes the cache for next time. Offline: cache. Old caches go on activate.
 // The recorded song (4.5MB) is not downloaded on install: it is cached once the first night is
 // cleared (the page asks for it), since only the second lap's ending and the title after it use it.
-const CACHE='neko-nine-v11';
+const CACHE='neko-nine-v12';
 const CORE=['./','./index.html','./manifest.webmanifest','./js/loop.js','./js/sprites.js','./js/audio.js','./js/title.js','./js/engine.js','./js/stages.js','./js/render.js','./js/main.js','./icons/favicon-32.png','./icons/icon-192.png'];
 const THEME='./audio/theme.mp3';
 const NET_WAIT=3000;
