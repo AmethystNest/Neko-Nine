@@ -790,15 +790,21 @@ P.Wind.prototype.draw=function(g,w,T){
 // Over open air (a gap, a parapet drop) there is no floor to stop at: let the bolt run to the bottom of the world.
 P.Lightning.prototype.floorY=function(w){ for(const s of w.statics) if(this.target>=s.x&&this.target<=s.x+s.w) return s.y; return WH; };
 P.Conveyor.prototype.draw=function(g,w,T){
-  const y=this.y===undefined?G:this.y;
-  rect(g,'#2d3136',this.x,y,this.w,10);
-  g.save(); g.beginPath(); g.rect(this.x,y,this.w,10); g.clip();
+  const y=this.y===undefined?G:this.y, x=this.x, W_=this.w;
+  // a moving walkway: dark grooved belt between steel skirts, comb plates at both ends
+  rect(g,'#2d3136',x,y,W_,10);
+  g.save(); g.beginPath(); g.rect(x+10,y,W_-20,10); g.clip();
   const dir=this.cur>=0?1:-1;
+  const off=((this.off%24)+24)%24, o6=((this.off%6)+6)%6;
+  g.fillStyle='rgba(255,255,255,.07)'; for(let xx=x-6+o6;xx<x+W_+6;xx+=6) g.fillRect(xx,y+1,2,8);
   g.fillStyle=this.reversed?'#e05050':'#d9b72a';
-  const off=((this.off%24)+24)%24;
-  for(let x=this.x-24+off;x<this.x+this.w+24;x+=24){ g.beginPath(); g.moveTo(x,y+2); g.lineTo(x+dir*8,y+5); g.lineTo(x,y+8); g.lineTo(x+dir*3,y+5); g.fill(); }
+  for(let xx=x-24+off;xx<x+W_+24;xx+=24){ g.beginPath(); g.moveTo(xx,y+2); g.lineTo(xx+dir*8,y+5); g.lineTo(xx,y+8); g.lineTo(xx+dir*3,y+5); g.fill(); }
   g.restore();
-  circ(g,'#1b1e22',this.x+5,y+5,5); circ(g,'#1b1e22',this.x+this.w-5,y+5,5);
+  for(const ex of [x,x+W_-10]){
+    rect(g,'#9aa0a6',ex,y,10,10); rect(g,'#c9ced2',ex,y,10,2);
+    g.fillStyle='#5d6268'; for(let k=0;k<4;k++) g.fillRect(ex+1+k*2.4,y+3,1,6);
+  }
+  rect(g,'#6d7379',x,y+9,W_,2);
 };
 P.Bonk.prototype.draw=function(g,w,T){
   if(this.s.hidden) return;
@@ -816,10 +822,12 @@ P.Bonk.prototype.draw=function(g,w,T){
 };
 P.Spring.prototype.draw=function(g,w,T){
   const sq=this.squash, x=this.x, top=G-14+sq*6;
-  g.strokeStyle='#c0c4cc'; g.lineWidth=3; g.beginPath();
-  for(let i=0;i<=6;i++){ const yy=G-(G-top-4)*i/6; g.lineTo(x+(i%2?this.w-8:8),yy); } g.stroke();
-  rect(g,'#e04848',x,top-4,this.w,6); rect(g,'#ff8a8a',x,top-4,this.w,2);
-  rect(g,'#555',x-2,G-3,this.w+4,3);
+  // coil with a lit front edge, on a bolted base plate
+  const coil=(c,lw,dx)=>{ g.strokeStyle=c; g.lineWidth=lw; g.beginPath();
+    for(let i=0;i<=6;i++){ const yy=G-(G-top-4)*i/6; g.lineTo(x+dx+(i%2?this.w-8:8),yy); } g.stroke(); };
+  coil('#7d828a',3,1); coil('#c0c4cc',3,0); coil('rgba(255,255,255,.55)',1,-1);
+  rect(g,'#e04848',x,top-4,this.w,6); rect(g,'#ff8a8a',x,top-4,this.w,2); rect(g,'rgba(0,0,0,.25)',x,top+1,this.w,1);
+  rect(g,'#555',x-2,G-3,this.w+4,3); circ(g,'#8a8f96',x+1,G-1.5,1); circ(g,'#8a8f96',x+this.w-1,G-1.5,1);
 };
 P.Pendulum.prototype.draw=function(g,w,T){
   const bx=this.bx(), by=this.by();
