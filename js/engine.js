@@ -13,7 +13,7 @@ const CFG={
   gravity:1450, jump:740, maxFall:800, cutGravity:1.4,
   halfW:9, bodyH:46,
   hurtHalfW:6.5, hurtHead:13, hurtTop:40, hurtBottom:3,
-  coyote:0.08, jumpBuffer:0.11,
+  coyote:0.08, jumpBuffer:0.11, laneBuffer:0.12,
   glideFall:95,
   walkFPS:10
 };
@@ -59,7 +59,7 @@ class World{
     const sp=this.opts.spawn||d.spawn||{x:110,y:G};
     this.P={x:sp.x,y:sp.y,vx:0,vy:0,facing:1,ground:true,ref:null,
       dead:false,deadT:0,cause:'',frame:0,anim:0,land:0,
-      jumpT:0,jumpX:sp.x,coyote:0,jbuf:0,air:0,squash:0,
+      jumpT:0,jumpX:sp.x,coyote:0,jbuf:0,lbuf:0,air:0,squash:0,
       doubleJumpUsed:false,invuln:0,lane:sp.lane||0,laneT:sp.lane||0};
     // 救済措置: 各ステージで2回目のゲームオーバー後のリトライから、そのステージをクリアするまで羽の力を借りる。
     this.wingMode=!!this.opts.wingMode;
@@ -105,19 +105,26 @@ class World{
     }
   }
   // step to the other lane (d: +1 back, -1 front, 2 the other one); refused if something is in the way there
-  switchLane(d){
+  switchLane(d,quiet){
     const P=this.P;
     const to=d===2?1-P.lane:clamp(P.lane+(d>0?1:-1),0,1);
     if(to===P.lane||P.dead) return false;
     const from=P.lane;
     P.lane=to; this.SP=this.laneSet();
-    if(this.anyOverlap(null,0.5)){ P.lane=from; this.SP=this.laneSet(); this.se('bonk'); this.emit('laneBlock',{x:P.x,y:P.y,to}); return false; }
-    this.se('swoosh'); this.emit('lane',{x:P.x,y:P.y,from,to});
+    if(this.anyOverlap(null,0.5)){
+      P.lane=from; this.SP=this.laneSet();
+      // blocked: keep the wish for a moment (like the jump buffer) and try again each frame, so a tap a
+      // little before the way clears still counts; only if it never clears does it bump
+      if(!quiet){ P.lbuf=CFG.laneBuffer; P.lbufD=d; }
+      return false;
+    }
+    P.lbuf=0;
+    this.se(to>from?'laneback':'lanefront'); this.emit('lane',{x:P.x,y:P.y,from,to});
     if(P.ground && !this.probe()){ P.ground=false; P.ref=null; P.coyote=CFG.coyote; }
     return true;
   }
   emit(type,data){ this.events.push(Object.assign({type},data||{})); }
-  se(name){ this.emit('se',{name}); }
+  se(name){ this.emit('se',this.seLane===undefined?{name}:{name,lane:this.seLane}); }
   shake(a){ this.emit('shake',{a}); }
   collect(){
     const out=this.statics.slice();
@@ -187,7 +194,10 @@ class World{
     // some things in the clock tower only move while you do
     this.flags.rate=this.timeRate();
     this.stime=(this.stime||0)+dt*this.flags.rate;
-    for(const e of this.ents) e.update && e.update(this,e.superhot?dt*this.flags.rate:dt);
+    // a sound made while a trap updates is tagged with that trap's lane (none when it fills both),
+    // so the game can play the other lane's sounds a little quieter
+    for(const e of this.ents){ if(!e.update) continue; this.seLane=(e.lane===undefined||e.both)?undefined:e.lane; e.update(this,e.superhot?dt*this.flags.rate:dt); }
+    this.seLane=undefined;
     if(this.def.lanes) this.laneFollow(dt);
     this.S=this.collect();
     for(const s of this.S){
@@ -242,6 +252,10 @@ class World{
     if(inp.press){ P.jbuf=CFG.jumpBuffer; }
     inp.press=false;
     if(inp.lane){ if(this.def.lanes) this.switchLane(inp.lane); inp.lane=0; }
+    else if(P.lbuf>0&&!P.dead){
+      P.lbuf-=dt;
+      if(!this.switchLane(P.lbufD,true) && P.lbuf<=0){ P.lbuf=0; this.se('bonk'); this.emit('laneBlock',{x:P.x,y:P.y}); }
+    }
 
     const turned=dir!==0 && dir!==P.facing;
     if(dir!==0){
