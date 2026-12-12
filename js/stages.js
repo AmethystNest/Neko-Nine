@@ -594,8 +594,32 @@ const LANES5=Object.assign({},STAGES[4],{
   }
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5];
+// Stage 6 in two lanes: the lightning strikes across both lanes. Each gust of wind now blows down
+// one lane, the one you are in when it starts: step out of it into the calm lane and jump there.
+// The crows still come down your lane, at the height of your jump and then low behind you.
+const LANES6=Object.assign({},STAGES[5],{
+  lanes:true,
+  floors:[[0,360,420],[470,530,400],[590,640,400],[800,1000,430]],
+  floorsBack:[[0,360,420],[470,530,400],[590,640,400],[800,1000,430]],
+  checkpoint:{x:612,y:400},
+  goal:{x:915,y:430,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    const wind=F.Wind({x0:600,x1:840,v:-175,onT:1.3,offT:1.7,phase:0,follow:true,lane:0});
+    return [
+      F.Lightning({lock:0.5,strike:1.0,predict:true,width:34,both:true,when:w=>w.P.x>=150&&w.P.x<360}),
+      F.DropFloor({x:530,w:60,y:400,thick:14,delay:0.04,gravity:1800,style:'glass',se:'glass',lane:0}),
+      wind,
+      F.Shot({from:'right',y:225,w:34,h:18,speed:1000,delay:0,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
+        when:yours(w=>w.P.ground&&w.P.x>=590&&w.P.x<=640&&!wind.blowing(w))}),
+      F.Shot({from:'left',x0:560,y:430-20,w:34,h:18,speed:760,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
+        when:yours(w=>w.P.ground&&w.P.x>=800)})
+    ];
+  }
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES};
 })(typeof window!=='undefined'?window:globalThis);

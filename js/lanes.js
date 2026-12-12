@@ -180,8 +180,29 @@ const L={
         g.save(); g.translate(s.x,(l?TOP2:MID2)+s.y-G); this.top2(g,s.x,s.w,d,T,w.def.theme,!!l); g.restore();
       }
     }
+    if(e.kind==='wind'&&e.level>0.02) this.gust2(g,e,w,dy);
     if(dy){ g.save(); g.translate(0,dy); e.draw(g,w,T); g.restore(); }
     else e.draw(g,w,T);
+  },
+  // where the lightning will strike, seen in depth: the stage's faint glow is lost there, so a brighter column
+  aim3(g,e,w){
+    const locked=e.tm>=e.lock, a=locked?0.7+0.3*Math.sin(w.t*50):0.45, fy=e.floorY(w), x=e.target, hw=e.width/2;
+    const gr=g.createLinearGradient(0,0,0,fy); gr.addColorStop(0,'rgba(190,215,255,0)'); gr.addColorStop(1,`rgba(190,215,255,${0.42*a})`);
+    g.fillStyle=gr; g.fillRect(x-hw,0,hw*2,fy);
+    g.fillStyle=`rgba(225,238,255,${0.75*a})`; g.fillRect(x-1.5,fy-160,3,160);
+  },
+  // a gust in the two lanes: streaks of rain blown sideways along its lane, so you can see which lane it is in
+  gust2(g,e,w,dy){
+    const dir=Math.sign(e.v)||-1, span=e.x1-e.x0+160, sp=Math.abs(e.v)*4;
+    g.save(); g.translate(0,dy); g.lineCap='round';
+    for(let i=0;i<22;i++){
+      const r1=hsh(i*7.3+1), r2=hsh(i*3.1+5), len=26+r2*34;
+      const x=e.x0-80+((r1*span+dir*w.t*sp*(0.7+0.6*r2))%span+span)%span;
+      const y=G-150+r2*125+Math.sin(w.t*3+i)*3;
+      g.strokeStyle=`rgba(205,220,250,${(0.22+0.3*r1)*e.level})`; g.lineWidth=1.2+r1;
+      g.beginPath(); g.moveTo(x,y); g.lineTo(x-dir*len,y+2); g.stroke();
+    }
+    g.restore();
   },
 
   // -------------------------------------------------------------------------------- the 2D view
@@ -550,6 +571,8 @@ const L={
         const lane=this.laneOf(e)>=0.5?1:0, edge=e.wide||e.solids.some(s=>PLATFORM[s.kind]);
         const n=(lane?'back':'front')+(edge?'Edge':'');
         if(e.both&&!edge&&!lane){ e.draw(gs.back,w,T); SH.back.used=true; }
+        if(e.kind==='wind'&&e.level>0.02) this.gust2(gs[n],e,w,0);
+        if(e.kind==='lightning'&&e.st==='aim'&&e.target!==undefined){ for(const m of e.both?['back','front']:[n]){ this.aim3(gs[m],e,w); SH[m].used=true; } }
         e.draw(gs[n],w,T); SH[n].used=true;
       }
       for(const n in SH) this.sheetEnd(SH[n]);

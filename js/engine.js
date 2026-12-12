@@ -801,11 +801,16 @@ class Wind extends Ent{
     const was=this.active;
     this.active=ph<this.onT;
     this.level=this.active?Math.min(1,ph/0.15):Math.max(0,1-(ph-this.onT)/0.25);
-    if(this.active&&!was) w.emit('gust',{});
-    w.flags.wind=this.level*Math.sign(this.v);
+    if(this.active&&!was){ w.emit('gust',{}); if(this.follow&&w.def.lanes) this.lane=w.P.lane; }
+    // two lanes: a gust blows down one lane, and the rain only leans in it
+    const here=!w.def.lanes||this.lane===undefined||this.lane===w.P.lane;
+    w.flags.wind=here?this.level*Math.sign(this.v):0;
   }
+  // is the wind blowing where the cat is (its lane, in the two-lane stages)
+  blowing(w){ return this.active&&(!w.def.lanes||this.lane===undefined||this.lane===w.P.lane); }
   drift(w){
     const P=w.P;
+    if(w.def.lanes && this.lane!==undefined && this.lane!==P.lane) return 0;
     if(P.x<this.x0||P.x>this.x1) return 0;
     return this.v*this.level*(P.ground?0.35:1);
   }
