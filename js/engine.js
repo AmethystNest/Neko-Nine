@@ -820,7 +820,10 @@ class Wind extends Ent{
 class Conveyor extends Ent{
   init(){ this.kind='conveyor'; this.cur=this.v; this.off=0; this.alwaysUpdate=true; }
   update(w,dt){
-    if(this.rx!==undefined && !this.reversed && !w.P.dead && w.P.x>=this.rx && w.P.ground){ this.reversed=true; w.se('gearshift'); w.shake(2); }
+    const mine=!w.def.lanes||this.lane===undefined||this.lane===w.P.lane;
+    if(this.rx!==undefined && !this.reversed && !w.P.dead && w.P.x>=this.rx && w.P.ground && mine){ this.reversed=true; w.se('gearshift'); w.shake(2); }
+    // two walkways side by side: this one turns round with the other
+    if(this.pair && !this.reversed && this.pair.reversed) this.reversed=true;
     const tgt=this.reversed?this.rv:this.v;
     this.cur=approach(this.cur,tgt,900*dt);
     this.off+=this.cur*dt;

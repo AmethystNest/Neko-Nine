@@ -618,8 +618,30 @@ const LANES6=Object.assign({},STAGES[5],{
   }
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6];
+// Stage 7 in two lanes: the trains cross both lanes. Two moving walkways run side by side, the
+// back one against you, too fast to walk up. When the front one turns round to throw you back,
+// the back one turns too and carries you on: step across.
+const LANES7=Object.assign({},STAGES[6],{
+  lanes:true,
+  floors:[[0,1000],[1120,1600]],
+  floorsBack:[[0,1000],[1120,1600]],
+  checkpoint:{x:900},
+  goal:{x:1520,lane:0},
+  ents:F=>{
+    const front=F.Conveyor({x:1120,w:300,v:140,rx:1290,rv:-430,lane:0});
+    const back=F.Conveyor({x:1120,w:300,v:-280,rv:330,lane:1,pair:front});
+    return [
+      F.Block({x:300,y:G-84,w:46,h:84,style:'vending',lane:0}),
+      F.Crossing({x0:600,x1:820,tx:530,trains:[{at:1.1,dur:0.75},{enter:2.0,delay:0.6,dur:0.75}],bells:[[0,2.0]],both:true}),
+      F.Bonk({x:990,y:G-180,w:80,h:36,style:'ad'}),
+      front, back,
+      F.Bonk({x:1288,y:G-176,w:110,h:34,style:'ad'})
+    ];
+  }
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES};
 })(typeof window!=='undefined'?window:globalThis);
