@@ -146,6 +146,8 @@ const SE_FILES={
   spring:{vol:0.85}, train:{vol:1}, alarm:{vol:0.7}, clockhop:{vol:0.55,vary:1},
   notify:{vol:0.8}, swipe:{vol:0.8}, lamp:{vol:0.75,vary:1}, umbrella:{vol:0.75},
   crow:{vol:0.75}, swoosh:{vol:0.6,vary:1},
+  // the night before: a soggy box giving way, a splash, loose tiles, a broken gutter, a kitten's mew
+  boxsog:{vol:0.8,vary:1}, splash:{vol:0.75,vary:1}, tiles:{vol:0.8}, pour:{vol:0.7,vary:1}, mew:{vol:0.85,vary:1},
 };
 // New sound names that have no synth version of their own: until (or unless) the file loads,
 // play the nearest synth sound instead, at that sound's volume.
@@ -154,6 +156,7 @@ const SE_FALLBACK={
   bellslam:'crusher', hydraulic:'wallmove', slide:'wallmove', thunder:'electric',
   gearshift:'shutter', spring:'jump', train:'wallmove', alarm:'warn', clockhop:'land',
   notify:'warn', swipe:'trapdoor', lamp:'shutter', umbrella:'checkpoint', crow:'warn', swoosh:'arrow',
+  boxsog:'trapdoor', splash:'dropfloor', tiles:'floorbreak', pour:'pitshift', mew:'meow',
 };
 
 // ---------------------------------------------------------------------------
@@ -188,7 +191,7 @@ const TRACKS={
   ending:{bpm:72,beats:4,chords:['C3 E3 G3 B3','A2 C3 E3 G3','F2 A2 C3 E3','G2 B2 D3 F3','C3 E3 G3 B3','A2 C3 E3 G3','F2 A2 C3 E3','C3 E3 G3 C4'],
     pad:0.04,arp:{inst:'ep',pat:[0,2,1,3],step:1,oct:2,vol:0.025},bass:{vol:0.05,beats:[0]},melody:{inst:'box',notes:mel(MOTIF,0),vol:0.07}}
 };
-const THEME_TRACK={hall:'hall',alley:'rain',roof:'rain',factory:'factory',sewer:'factory',lab:'lab',station:'station',clock:'clock',dark:'dark',home:'home'};
+const THEME_TRACK={hall:'hall',alley:'rain',roof:'rain',factory:'factory',sewer:'factory',lab:'lab',station:'station',clock:'clock',dark:'dark',home:'home',alleyEve:'rain',roofEve:'rain',street:'rain'};
 
 // ---------------------------------------------------------------------------
 // Audio object

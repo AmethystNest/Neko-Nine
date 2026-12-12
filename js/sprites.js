@@ -21,7 +21,11 @@ const DESIGNS={
     tail:[[7,15],[0,12],[2,5],1.7], eye:'oval', acc:'scarf', noPink:true, whiskers:true},
   koneko:{name:'こねこ',desc:'頭の大きな子猫　大きな瞳と青いリボン',
     body:[17,19,9,5], neck:[23,15,4], head:[28.5,10,8.6,7.6], ear:9, legs:[[10,13.5,20,23.5],4,3],
-    tail:[[9,17],[3,14],[4,7],1.3], eye:'big', acc:'ribbon'}
+    tail:[[9,17],[3,14],[4,7],1.3], eye:'big', acc:'ribbon'},
+  // the extra stages: Nine before the name, before anything blue. Not offered as a look.
+  stray:{name:'まだ名前のない子猫',hidden:true,desc:'頭の大きな子猫　首にはまだ何もない',
+    body:[17,19,9,5], neck:[23,15,4], head:[28.5,10,8.6,7.6], ear:9, legs:[[10,13.5,20,23.5],4,3],
+    tail:[[9,17],[3,14],[4,7],1.3], eye:'big', acc:'none'}
 };
 
 function makeGrid(){ return new Uint8Array(W*H); }
@@ -115,6 +119,7 @@ function face(g,D,HX,HY,blink){
   }
 }
 function neckwear(g,D,HX,HY,flutter){
+  if(D.acc==='none') return;
   const x=HX-Math.round(D.head[2]*0.8), y=HY+Math.round(D.head[3]*0.66);
   if(D.acc==='scarf'){
     // a thick knitted wrap around the neck, two ends hanging down the back

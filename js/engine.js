@@ -212,7 +212,7 @@ class World{
     const canDouble=this.wingMode && !P.ground && P.coyote<=0 && !P.doubleJumpUsed;
     if(P.jbuf>0 && (P.ground || P.coyote>0 || canDouble)){
       if(canDouble) P.doubleJumpUsed=true;
-      P.vy=-CFG.jump; P.ground=false; P.ref=null; P.coyote=0; P.jbuf=0;
+      P.vy=-(this.def.jump||CFG.jump); P.ground=false; P.ref=null; P.coyote=0; P.jbuf=0;
       P.jumpX=P.x; P.jumpT=0; P.land=0;
       this.se('jump');
       this.emit('jump',{x:P.x,y:P.y,double:canDouble});
@@ -444,7 +444,7 @@ class DropFloor extends Ent{
     if(this.st==='idle'){
       const go=(this.when||this.tx!==undefined)?this.triggered(w):
         (!P.dead && P.ground && P.ref===this.s && P.x>this.x+this.inset && P.x<this.x+this.w-this.inset);
-      if(go){ this.st='wait'; this.tm=0; if(this.crack) w.se('crack'); }
+      if(go){ this.st='wait'; this.tm=0; if(this.crack) w.se(this.crackSE||'crack'); }
     }
     if(this.st==='wait'){
       this.tm+=dt;
@@ -571,7 +571,10 @@ class Spikes extends Ent{
     }else if(this.st==='hold'){
       this.tm+=dt; if(this.tm>=(this.hold===undefined?0.48:this.hold)) this.st='lower';
     }else if(this.st==='lower'){
-      this.h=Math.max(0,this.h-this.fallSpeed*dt); if(this.h<=0) this.st=this.repeat?'idle':'done';
+      this.h=Math.max(0,this.h-this.fallSpeed*dt); if(this.h<=0){ this.st=this.repeat?(this.offT?'rest':'idle'):'done'; this.tm=0; }
+    }else if(this.st==='rest'){
+      // a steady rhythm: off for offT, then it waits for its trigger again
+      this.tm+=dt; if(this.tm>=this.offT) this.st='idle';
     }
   }
   hazards(){
@@ -1053,12 +1056,12 @@ class Crowd extends Ent{
     this.next-=dt;
     if(this.next<=0 && this.n<this.count){
       const h=this.heights[this.n%this.heights.length];
-      const s={x:this.spawnX,y:G-h,w:26,h,kin:true,kind:'person',on:true};
+      const s={x:this.spawnX,y:G-h,w:this.pw||26,h,kin:true,kind:'person',on:true};
       this.people.push({s,h,bob:this.n*1.7}); this.solids.push(s); this.n++;
       this.next=this.gaps[(this.n-1)%this.gaps.length];
     }
     const d=this.dir||-1;
-    for(const p of this.people){ if(p.s.on) p.s.x+=d*this.speed*dt; if(d<0?p.s.x<this.endX:p.s.x+26>this.endX){ p.s.on=false; } }
+    for(const p of this.people){ if(p.s.on) p.s.x+=d*this.speed*dt; if(d<0?p.s.x<this.endX:p.s.x+p.s.w>this.endX){ p.s.on=false; } }
   }
 }
 

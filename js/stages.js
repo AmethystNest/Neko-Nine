@@ -364,5 +364,78 @@ const LOOP2={
 };
 for(const k in LOOP2) STAGES[k].loop2=LOOP2[k];
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES};
+// ============================================================================
+// Extra (after the dawn): the night before everything. A stray kitten with no
+// name yet, a rainy evening, and the umbrella that stopped. It ends where the
+// first prologue begins. The kitten jumps lower: boxes and eaves are its stairs.
+// ============================================================================
+const PREQUEL_PROLOGUE=[
+  'これはぼくにまだ名前がなかったころの話',
+  'そのころのことはもうほとんど覚えていない',
+  'でもあの夜の雨のにおいだけは覚えてる'
+];
+// after the last stage: the meeting, then the first prologue word for word
+const PREQUEL_EPILOGUE=[
+  ['cat',['ひとつだけ立ち止まった傘があった','その人はしゃがんで　ぼくと同じ高さになった']],
+  ['you',['「ひとりなの？」','「……うちにくる？」']],
+  ['cat',['その人の部屋は二階にあって　あたたかかった','青いタオルでぼくをていねいにふいてくれた']],
+  ['you',['「名前　なにがいいかな」']],
+  ['cat',PROLOGUE]
+];
+const KITTEN={jump:600,kitten:true};
+const PREQUEL=[
+// ---------------------------------------------------------------- extra 1
+Object.assign({
+  name:'夕立の路地', theme:'alleyEve', rain:1, width:1300,
+  story:['ぼくはひとりだった','雨はつめたくて　車の音はおおきくて'],
+  floors:[[0,520],[640,1300]],
+  checkpoint:{x:700},
+  goal:{x:1220}, goalStyle:'shelter',
+  ents:F=>[
+    // a cardboard box in the way: a kitten can hop that much
+    F.Block({x:290,y:G-44,w:58,h:44,style:'box'}),
+    // a box lying across the ditch looks like a bridge. It is soaked through, and it doesn't reach the far side.
+    F.DropFloor({x:528,w:72,y:G,thick:50,delay:0.3,crack:true,crackSE:'boxsog',gravity:900,se:'splash',style:'box'}),
+    // a broken gutter that is dry... until you're under it. Then it keeps a rhythm: wait it out.
+    F.Spikes({x:880,w:44,y:150,dirn:'down',maxH:G-150,style:'pour',se:'pour',delay:0.15,riseSpeed:1600,fallSpeed:1600,
+      hold:0.8,repeat:true,offT:1.2,when:w=>w.P.x>=780})
+  ]
+},KITTEN),
+// ---------------------------------------------------------------- extra 2
+Object.assign({
+  name:'夕暮れの屋根', theme:'roofEve', rain:1, width:1500,
+  story:['からすが鳴いて　空がだんだん暗くなる','どこかあたたかい場所にいきたかった'],
+  floors:[[0,380,420],[520,600,400],[700,780,400],[920,1500,410]],
+  checkpoint:{x:740,y:400},
+  goal:{x:1420,y:410},
+  ents:F=>[
+    // the crow on the antenna caws when you reach the edge, and swoops through the height of your jump.
+    // Let it pass first.
+    F.Shot({from:'right',x0:760,y:300,w:34,h:18,speed:800,delay:0.25,style:'crow',se:'swoosh',warnSE:'crow',
+      when:w=>w.P.ground&&w.P.x>=330&&w.P.x<=380}),
+    // loose roof tiles: they slide away under a kitten that dawdles
+    F.DropFloor({x:600,w:100,y:400,thick:14,delay:0.1,crack:true,gravity:2400,se:'tiles',style:'tile'}),
+    // the evening wind blows from the town: jump the last gap when it drops
+    F.Wind({x0:760,x1:940,v:-150,onT:1.2,offT:1.6,phase:0})
+  ]
+},KITTEN),
+// ---------------------------------------------------------------- extra 3
+Object.assign({
+  name:'なまえのない夜', theme:'street', rain:1, width:1600, music:'home',
+  story:['階段をおりると夜になっていた','傘がいくつもぼくの横を通りすぎていった'],
+  floors:[[0,430],[500,1600]],
+  checkpoint:{x:600},
+  goal:{x:1500}, goalStyle:'owner',
+  final:true,
+  ents:F=>[
+    // umbrellas on the way home from the station. Nobody looks down; they walk you back into the ditch.
+    F.Crowd({umbrella:true,pw:30,tx:560,spawnX:1200,endX:400,speed:120,count:4,heights:[78,70,84,74],gaps:[2.0,1.7,2.2]}),
+    // the gutter of the apartment block keeps the same rhythm as the one in the alley
+    F.Spikes({x:1330,w:44,y:150,dirn:'down',maxH:G-150,style:'pour',se:'pour',delay:0.15,riseSpeed:1600,fallSpeed:1600,
+      hold:0.8,repeat:true,offT:1.2,when:w=>w.P.x>=1230})
+  ]
+},KITTEN)
+];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE};
 })(typeof window!=='undefined'?window:globalThis);
