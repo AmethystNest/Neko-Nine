@@ -9,7 +9,11 @@ const $=id=>document.getElementById(id);
 // Set to true to restore the old "back to Stage 1" rule.
 const RESTART_FROM_STAGE1=false;
 const LIVES=9;
-const SAVE_KEY='nekonine.save.v2';
+// Test mode (index.html?test): everything is unlocked and progress goes to a save of its own,
+// so the real save is never read or written. Add &god to make traps harmless (falls still count).
+const QS=new URLSearchParams(location.search);
+const TEST=QS.has('test'), GOD=TEST&&QS.has('god');
+const SAVE_KEY=TEST?'nekonine.save.test':'nekonine.save.v2';
 
 // Said by Nine right after losing a life. Light-hearted on purpose: the game is cruel, the cat is not.
 const DEATH_QUOTES=[
@@ -282,6 +286,7 @@ function spawnOpts(){
   const o={};
   if(M.cpReached&&cp) o.spawn={x:cp.x,y:cp.y===undefined?E.G:cp.y};
   if(M.wingMode) o.wingMode=true;
+  if(GOD) o.god=true;
   return Object.keys(o).length?o:undefined;
 }
 function syncMercyUI(){
@@ -576,7 +581,7 @@ const WHATS_NEW=[
 const NEWS_KEY='nekonine.seenVersion';
 let newsChecked=false;
 function maybeShowNews(){
-  if(newsChecked||S.noSave) return; newsChecked=true;
+  if(newsChecked||S.noSave||TEST) return; newsChecked=true;
   let seen=null, played=false;
   try{ seen=localStorage.getItem(NEWS_KEY); played=!!(localStorage.getItem(SAVE_KEY)||localStorage.getItem(SETTINGS_KEY)); }catch(_){ return; }
   if(seen===GAME_VERSION) return;
@@ -1031,6 +1036,13 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   R.init($('game'),imgs);
   window.NEKO_TITLE.init($('titleCv'),imgs);
   S.mode='splash';
+  if(TEST){
+    // every night open in the test save; whatever was played there stays
+    const t=loadSave();
+    try{ localStorage.setItem(SAVE_KEY,JSON.stringify(Object.assign(t,{clears:Math.max(2,t.clears||0),cleared:true,dawnDone:true,
+      seen1:10,seen2:10,seen3:PREQUEL.length}))); }catch(_){}
+    const b=document.createElement('div'); b.id='testBadge'; b.textContent=GOD?'TEST ・ 無敵':'TEST'; document.body.appendChild(b);
+  }
   if(clearsOf(loadSave())>=1) wantTheme();
   // Debug / test hook: ?stage=N starts directly at stage N.
   const q=new URLSearchParams(location.search);
