@@ -643,10 +643,25 @@ P.Laser.prototype.draw=function(g,w,T){
   }
 };
 P.Lift.prototype.draw=function(g,w,T){
-  const y=this.s.y;
-  if(y<G-1){ rect(g,'#5f676e',this.x+this.w/2-6,y+14,12,G-y-14); rect(g,'#7b848b',this.x+this.w/2-9,y+14,18,6); }
-  rect(g,'#aab2b8',this.x,y,this.w,14); rect(g,'#eceff1',this.x,y,this.w,4);
-  g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=1.5; g.strokeRect(this.x+0.5,y+0.5,this.w-1,13);
+  const y=this.s.y, x=this.x, W_=this.w, cx=x+W_/2;
+  if(y<G-1){
+    // a ribbed hydraulic ram, with a collar where it leaves the floor
+    const top=y+14, h=G-top;
+    rect(g,'#5f676e',cx-6,top,12,h); rect(g,'#8a939a',cx-4,top,3,h);
+    g.fillStyle='rgba(0,0,0,.18)'; for(let yy=top+6;yy<G;yy+=10) g.fillRect(cx-6,yy,12,2);
+    rect(g,'#7b848b',cx-9,top,18,6); rect(g,'#4b5258',cx-12,G-6,24,6);
+  }
+  rect(g,'#aab2b8',x,y,W_,14); rect(g,'#eceff1',x,y,W_,4);
+  // non-slip tread; the hazard ends only show on the side of the lift, once it is up,
+  // so the plate still looks like plain floor before it moves
+  g.fillStyle='rgba(0,0,0,.14)'; for(let xx=x+12;xx<x+W_-12;xx+=6) g.fillRect(xx,y+6,3,4);
+  if(y<G-1){ g.save(); g.beginPath(); g.rect(x,y+4,10,10); g.rect(x+W_-10,y+4,10,10); g.clip();
+  g.fillStyle='#e0b020'; g.fillRect(x,y+4,W_,10); g.fillStyle='#222';
+  for(let xx=x-14;xx<x+W_+14;xx+=8){ g.beginPath(); g.moveTo(xx,y+14); g.lineTo(xx+4,y+14); g.lineTo(xx+10,y+4); g.lineTo(xx+6,y+4); g.fill(); }
+  g.restore(); }
+  g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=1.5; g.strokeRect(x+0.5,y+0.5,W_-1,13);
+  // a small status lamp: lit only once it is already moving, so it warns of nothing
+  circ(g,this.st==='rise'?'#5fe08a':'#3a5a46',cx,y+10,2);
 };
 P.Arc.prototype.draw=function(g,w,T){
   // floor emitter is always there (a hint for the attentive)
@@ -929,8 +944,15 @@ P.DarkChase.prototype.drawOver=function(g,w,T){
 };
 P.Mover.prototype.draw=function(g,w,T){
   const s=this.s;
-  rect(g,'#6b5a45',s.x,s.y,s.w,s.h); rect(g,'#9a8466',s.x,s.y,s.w,4);
   line(g,'rgba(120,110,90,.4)',1,[s.x+10,s.y+s.h,s.x+10,WH]); line(g,'rgba(120,110,90,.4)',1,[s.x+s.w-10,s.y+s.h,s.x+s.w-10,WH]);
+  rect(g,'#6b5a45',s.x,s.y,s.w,s.h); rect(g,'#9a8466',s.x,s.y,s.w,4);
+  // old boards: seams, a little grain and nail heads
+  const n=Math.max(2,Math.round(s.w/40)), bw=s.w/n;
+  for(let i=1;i<n;i++) rect(g,'rgba(0,0,0,.35)',Math.round(s.x+i*bw),s.y+1,1,s.h-1);
+  g.fillStyle='rgba(40,28,18,.35)';
+  for(let i=0;i<n;i++){ const bx=s.x+i*bw; g.fillRect(bx+5,s.y+8,bw*0.45,1); g.fillRect(bx+bw*0.35,s.y+11,bw*0.4,1); }
+  for(let i=0;i<n;i++){ const bx=s.x+i*bw; circ(g,'#c8b89a',bx+4,s.y+6,1.2); circ(g,'#c8b89a',bx+bw-4,s.y+6,1.2); }
+  g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=1; g.strokeRect(s.x+0.5,s.y+0.5,s.w-1,s.h-1);
 };
 P.Deco.prototype.draw=function(g,w,T){
   if(this.type==='window'){
