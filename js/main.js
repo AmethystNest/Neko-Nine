@@ -141,7 +141,7 @@ function stageDef(i){
   return _stageDefCache[i]||(_stageDefCache[i]=Object.assign({},d,d.loop2));
 }
 function loadSave(){ try{ return JSON.parse(localStorage.getItem(SAVE_KEY)||'null')||{}; }catch(_){ return {}; } }
-function writeSave(o){ try{ localStorage.setItem(SAVE_KEY,JSON.stringify(Object.assign(loadSave(),o))); }catch(_){} }
+function writeSave(o){ if(S.noSave) return; try{ localStorage.setItem(SAVE_KEY,JSON.stringify(Object.assign(loadSave(),o))); }catch(_){} }
 
 // ---------------------------------------------------------------------------
 // Audio: WebAudio bank decoded from the original SE, HTMLAudio fallback.
@@ -279,7 +279,7 @@ function startStage(i,fresh){
   syncMercyUI();
   AU.setRain(stageDef(i).rain||0);
   AU.music(stageDef(i).music||stageDef(i).theme);
-  writeSave({stage:i,deaths:S.deaths,loop:S.loop,['seen'+S.loop]:Math.max(loadSave()['seen'+S.loop]||0,i+1)});
+  writeSave({stage:i,deaths:S.deaths,playTime:Math.round(S.playTime),loop:S.loop,['seen'+S.loop]:Math.max(loadSave()['seen'+S.loop]||0,i+1)});
   S.mode='play';
   if(M.toastOnStart){ const t=M.toastOnStart; M.toastOnStart=null; setTimeout(()=>toast(t),600); }
 }
@@ -289,7 +289,7 @@ function onDeath(ev){
   M.deaths++;
   if(ev.killer>=0) M.known.set(ev.killer,(M.known.get(ev.killer)||0)+1);
   syncMercyUI();
-  writeSave({deaths:S.deaths,fallGag:S.fallGag});
+  writeSave({deaths:S.deaths,fallGag:S.fallGag,playTime:Math.round(S.playTime)});
   updateLifeUI(true);
   if(S.lives<=0){
     S.ui.deathQuote='';
@@ -439,7 +439,7 @@ function startEnding(){
   AU.setRain(0.6);
   const dawn=S.loop===2;
   const prev=loadSave();
-  writeSave({cleared:true,clears:clearsOf(prev)+1,dawnDone:dawnOf(prev)||dawn,stage:0,deaths:0});
+  writeSave({cleared:true,clears:clearsOf(prev)+1,dawnDone:dawnOf(prev)||dawn,stage:0,deaths:0,playTime:0});
   Object.assign(END,{t:0,catX:40,catWalking:true,door:0,light:0,lookUp:0,rainStop:dawn?1:0,fade:1,white:fromDoor?1:0,idx:-1,lineAt:0,phase:'enter',dawn,sun:0,sunUp:false,turn:0,turnTo:0});
   if(dawn) AU.setRain(0);
   END.lines=endingLines(dawn,S.deaths,Math.max(1,S.lives));
@@ -520,7 +520,8 @@ function beginGame(fromStage,picked,lap){
   S.deaths=fromStage>0&&!picked?(sv.deaths||0):0;
   S.retires=fromStage>0&&!picked?(sv.retires||0):0;
   S.fallGag=fromStage>0?(sv.fallGag||0):0;
-  S.playTime=0;
+  // a continued run keeps its clock, so the credits show the whole run's play time
+  S.playTime=fromStage>0&&!picked?(sv.playTime||0):0;
   M.wingMode=false;
   const t=$('titleScreen'); t.classList.add('hide'); setTimeout(()=>{ if(t.classList.contains('hide')) t.style.display='none'; },700);
   enterStage(fromStage,fromStage===0?'prologue':true);
@@ -649,6 +650,7 @@ function pauseGame(){
   S.paused=true; resetPad(); input.jump=false; input.press=false;
   document.querySelectorAll('.controls button').forEach(b=>b.classList.remove('active'));
   sheet('pause',true);
+  writeSave({playTime:Math.round(S.playTime)});
   AU.held=true;
   if(AU.ctx) AU.ctx.suspend();
 }
@@ -737,15 +739,21 @@ function resetPad(){ padTouch.clear(); syncPad(); }
   pad.addEventListener('pointerup',up); pad.addEventListener('pointercancel',up); pad.addEventListener('lostpointercapture',up);
 })();
 bindHold('jump','jump');
+// Keys are matched by position (e.code) and by letter in any case (e.key), so Shift, Caps Lock
+// or a Japanese IME can't leave a direction held after the key is let go.
+const keyIs=(e,codes,keys)=>codes.includes(e.code)||keys.includes(String(e.key||'').toLowerCase());
+const isLeft=e=>keyIs(e,['ArrowLeft','KeyA'],['arrowleft','a']);
+const isRight=e=>keyIs(e,['ArrowRight','KeyD'],['arrowright','d']);
+const isJump=e=>keyIs(e,['Space','ArrowUp','KeyW','KeyZ'],['arrowup','w','z']);
 addEventListener('keydown',e=>{
   if(e.repeat && (e.code==='Space'||e.key==='ArrowUp')) { e.preventDefault(); return; }
-  if(e.key==='ArrowLeft'||e.key==='a') input.left=true;
-  if(e.key==='ArrowRight'||e.key==='d') input.right=true;
-  if(e.code==='Space'||e.key==='ArrowUp'||e.key==='w'||e.key==='z'){ if(!input.jump) input.press=true; input.jump=true; e.preventDefault(); }
+  if(isLeft(e)) input.left=true;
+  if(isRight(e)) input.right=true;
+  if(isJump(e)){ if(!input.jump) input.press=true; input.jump=true; e.preventDefault(); }
   // a help/settings sheet opened from the title: Esc closes it, other keys are ignored
   const sub=['archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
   if(sub && !S.paused){ if(e.key==='Escape') sheet(sub,false); return; }
-  if(e.key==='Escape'||e.key==='p'){ if(sub){ sheet(sub,false); return; } if(S.paused) resumeGame(); else pauseGame(); return; }
+  if(e.key==='Escape'||keyIs(e,['KeyP'],['p'])){ if(sub){ sheet(sub,false); return; } if(S.paused) resumeGame(); else pauseGame(); return; }
   if(S.paused){ if(e.key==='Enter') resumeGame(); return; }
   if(e.key==='Enter'||e.code==='Space'){
     if(S.mode==='splash'){ $('splash').dispatchEvent(new PointerEvent('pointerup')); }
@@ -755,9 +763,9 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>{
-  if(e.key==='ArrowLeft'||e.key==='a') input.left=false;
-  if(e.key==='ArrowRight'||e.key==='d') input.right=false;
-  if(e.code==='Space'||e.key==='ArrowUp'||e.key==='w'||e.key==='z') input.jump=false;
+  if(isLeft(e)) input.left=false;
+  if(isRight(e)) input.right=false;
+  if(isJump(e)) input.jump=false;
 });
 addEventListener('blur',()=>{ resetPad(); input.jump=false; });
 
@@ -858,6 +866,8 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   // Debug / test hook: ?stage=N starts directly at stage N.
   const q=new URLSearchParams(location.search);
   R.debug=q.has('debug')||location.hash==='#debug';
+  // ?stage= / ?ending= are for testing: they must not overwrite the player's real progress
+  if(q.has('stage')||q.has('ending')) S.noSave=true;
   if(q.has('title')){ $('splash').classList.add('hide'); toTitle(); }
   if(q.has('loop')) S.loop=+q.get('loop')||1;
   if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(STAGES.length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
