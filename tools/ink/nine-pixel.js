@@ -67,8 +67,8 @@ function rim(g){
 }
 
 // the head: the 2D head with a muzzle, both ears, the 2D face (near eye 3 wide, far eye 2 wide)
-function head(g,HX,HY,blink){
-  const k=0.9, rx=7.2*k, ry=6.4*k, E=(dx,dy)=>[HX+dx*k,HY+dy*k];
+function head(g,HX,HY,blink,K){
+  const k=K||0.9, rx=7.2*k, ry=6.4*k, E=(dx,dy)=>[HX+dx*k,HY+dy*k];
   // far ear first, darker, then the head over its base, then the near ear
   tri(g,E(+0.6,-4.8),E(+5.2,-11.4),E(+6.9,-2.4),(x,y)=>y<HY-8*k?3:2);
   tri(g,E(+3.4,-6.6),E(+5.1,-9.8),E(+5.9,-5.2),15);
@@ -114,30 +114,33 @@ function recolor(g,x0,y0,x1,y1,fn){
 
 // o: {bob, legs:[[dx,dlen]x4] (far back, near back, far front, near front), head:[dx,dy],
 //     tail:[[cx,cy],[tx,ty]] offsets, squash, blink, sit, flutter}
+// body proportions for the standing frames: head size, how far the body is lifted on longer legs,
+// how deep and how long the body is
+const V={head:0.9,up:-0.2,fat:1.22,len:0.82};
 function paint(o){
   const g=grid();
   if(o.sit) return paintSit(o);
-  const b=o.bob||0, sq=o.squash||0;
+  const b=o.bob||0, sq=o.squash||0, u=V.up, f=V.fat, l=V.len, X=x=>18+(x-18)*l;
   const T=o.tail||[[0,0],[0,0]];
   // tail behind everything, an S that ends in a curled tip
-  tube(g,bez([11,16.5+b],[3+T[0][0],15.5+b+T[0][1]],[5.5+T[1][0],4.5+b+T[1][1]],18),1.5,-0.1,1.1);
-  const LG=o.legs||[[0,0],[0,0],[0,0],[0,0]], top=19+b;
+  tube(g,bez([X(11),16.5-u+b],[X(11)-8+T[0][0],15.5-u+b+T[0][1]],[X(11)-5.5+T[1][0],4.5-u+b+T[1][1]],18),1.5,-0.1,1.1);
+  const LG=o.legs||[[0,0],[0,0],[0,0],[0,0]], top=19-u+b;
   const paw=(x,y,bias)=>ball(g,x+0.5,y-0.6,1.75,1.0,bias+0.15);
   // far legs, darker, a pixel higher
   const far=(i,x)=>{ const [dx,dl]=LG[i]; tube(g,[[x+dx,top],[x+dx+0.1,26+dl-1.2]],1.25,-0.42); paw(x+dx,26+dl,-0.42); };
-  far(0,15.2); far(2,25.4);
+  far(0,X(15.2)); far(2,X(25.4));
   // body: haunch, barrel, chest, short and round so it reads as a cat and not a long box
-  ball(g,13,17.6+b+sq*0.4,5.3,4.9-sq*0.6,-0.02);
-  ball(g,18,17.4+b+sq*0.5,6.4,4.5-sq*0.7,0);
-  ball(g,22.6,17.2+b+sq*0.4,4.7,5.2-sq*0.6,0.04);
+  ball(g,X(13),17.6-u+b+sq*0.4,5.3*l,(4.9-sq*0.6)*f,-0.02);
+  ball(g,18,17.4-u+b+sq*0.5,6.4*l,(4.5-sq*0.7)*f,0);
+  ball(g,X(22.6),17.2-u+b+sq*0.4,4.7*l,(5.2-sq*0.6)*f,0.04);
   // near legs: a round thigh and a hind leg that slopes back, a shoulder and a straight foreleg
-  { const [dx,dl]=LG[1]; ball(g,12.6+dx*0.5,19.6+b,3.3,3.7,0.05); tube(g,[[12.4+dx,21+b],[11.4+dx,27+dl-1.2]],1.4,0.02); paw(11.4+dx,27+dl,0.02); }
-  { const [dx,dl]=LG[3]; ball(g,22.4+dx*0.4,19.4+b,2.7,3.1,0.07); tube(g,[[22.5+dx,20.5+b],[22.8+dx,27+dl-1.2]],1.35,0.05); paw(22.8+dx,27+dl,0.05); }
+  { const [dx,dl]=LG[1], x=X(12.6); ball(g,x+dx*0.5,19.6-u+b,3.3*f,3.7*f,0.05); tube(g,[[x-0.2+dx,21-u+b],[x-1.2+dx,27+dl-1.2]],1.4,0.02); paw(x-1.2+dx,27+dl,0.02); }
+  { const [dx,dl]=LG[3], x=X(22.4); ball(g,x+dx*0.4,19.4-u+b,2.7*f,3.1*f,0.07); tube(g,[[x+0.1+dx,20.5-u+b],[x+0.4+dx,27+dl-1.2]],1.35,0.05); paw(x+0.4+dx,27+dl,0.05); }
   // neck, head
-  const HX=29.5+(o.head?o.head[0]:0), HY=10.6+(o.head?o.head[1]:0)+b;
-  ball(g,25.3,13.8+b,3.7,4.1,0.02);
+  const HX=X(22.6)+6.9+(o.head?o.head[0]:0), HY=10.6-u+(o.head?o.head[1]:0)+b;
+  ball(g,X(22.6)+2.7,13.8-u+b,3.7,4.1,0.02);
   rim(g);
-  head(g,HX,HY,o.blink);
+  head(g,HX,HY,o.blink,V.head);
   scarf(g,HX,HY,o.flutter,true);
   return g;
 }
@@ -174,4 +177,4 @@ function toImage(g){
   return {w:W,h:H,px};
 }
 function nineFrames(){ const out={}; for(const [k,o] of Object.entries(POSES)) out['cat_'+k]=toImage(paint(o)); return out; }
-module.exports={nineFrames,W,H};
+module.exports={nineFrames,W,H,V};
