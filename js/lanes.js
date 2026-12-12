@@ -54,8 +54,11 @@ const L={
   },
   // a line of help at the top of the screen, only while it is needed
   help(w){
-    const P=w.P;
+    const P=w.P, pit=this.things(w).pit;
+    // a fall into the gap that runs from you: from then on a line tells how to beat it
+    if(P.dead&&pit&&this.fellIn!==w&&P.x>pit.x-30&&P.x<pit.x+pit.w+30){ this.fellIn=w; this.pitFalls=(this.pitFalls||0)+1; }
     if(P.dead||w.cleared) return '';
+    if(this.pitFalls&&pit&&P.x>pit.x-420&&P.x<pit.x) return '橋は逃げる　穴のすぐ手前か空中で乗り換えよう';
     if(P.lane||P.laneT>0.01) this.used=true;
     if(!this.used) return IS_TOUCH()?'上下にスワイプで　奥と手前を行き来できる':'S か ↓ キーで　奥と手前を行き来できる';
     if(w.goal&&w.goal.lane===1&&P.lane===0&&P.x>w.goal.x-90) return 'ドアは奥の壁ぎわ';
@@ -282,14 +285,14 @@ const L={
     if(th.trap){
       const e=th.trap, m=this.block(e.x,e.w,e.lane||0,T); S.add(m);
       const z=m.position.z;
-      this.dyn.push(()=>{ const s=e.s; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/e.w; m.position.set(s.x+s.w/2,m.position.y,z); });
+      this.dyn.push((w,th)=>{ const e=th.trap; if(!e){ m.visible=false; return; } const s=e.s; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/e.w; m.position.set(s.x+s.w/2,m.position.y,z); });
     }
     if(th.pit){
       const e=th.pit, m=this.block(e.x,e.w,0,T,16);
       // the plank is lighter than the floor around it, so it reads as a loose board
       m.material[2]=this.mat({map:this.tex((()=>{ const c=mkcv(e.w,ZF-ZM), g=c.getContext('2d'); g.fillStyle='#a5805a'; g.fillRect(0,0,e.w,ZF-ZM); g.fillStyle='rgba(60,40,24,.45)'; for(let y=0;y<ZF-ZM;y+=ZF-ZM>>2) g.fillRect(0,y,e.w,1); for(let x=60;x<e.w;x+=100) g.fillRect(x,0,1,ZF-ZM); return c; })())});
       S.add(m);
-      this.dyn.push(()=>{ const p=e.plank(), sh=p.shake?Math.sin(w.t*60)*2.5:0; m.position.set(e.x+e.w/2+sh,m.position.y,laneZ(p.laneT)); });
+      this.dyn.push((w,th)=>{ const e=th.pit; if(!e) return; const p=e.plank(), sh=p.shake?Math.sin(w.t*60)*2.5:0; m.position.set(e.x+e.w/2+sh,m.position.y,laneZ(p.laneT)); });
     }
     // sprites at their depth
     this.sprites=[];
@@ -297,7 +300,7 @@ const L={
     for(const e of th.box){ const s=e.solids[0], m=this.bill(this.spr.box); this.at(m,s.x+s.w/2,s.y+s.h+2,laneZ(e.lane||0)); }
     if(th.robo){
       const e=th.robo, a=this.bill(this.spr.robo), b=this.bill(this.spr.roboLit);
-      this.dyn.push(()=>{ const lit=(w.t%0.8)<0.4; a.visible=!lit; b.visible=lit; const z=laneZ(e.laneT()); this.at(a,e.x,G+1,z,e.dir<0); this.at(b,e.x,G+1,z,e.dir<0); });
+      this.dyn.push((w,th)=>{ const e=th.robo; if(!e) return; const lit=(w.t%0.8)<0.4; a.visible=!lit; b.visible=lit; const z=laneZ(e.laneT()); this.at(a,e.x,G+1,z,e.dir<0); this.at(b,e.x,G+1,z,e.dir<0); });
     }
     // a soft shadow under Nine
     const sc=mkcv(64,64), sg=sc.getContext('2d'), rg=sg.createRadialGradient(32,32,0,32,32,32); rg.addColorStop(0,'rgba(0,0,0,1)'); rg.addColorStop(0.5,'rgba(0,0,0,.45)'); rg.addColorStop(1,'rgba(0,0,0,0)'); sg.fillStyle=rg; sg.fillRect(0,0,64,64);
@@ -336,7 +339,10 @@ const L={
     C.position.set(cx+sx/v.scale,-yc+D*0.36+sy/v.scale,D);
     C.lookAt(cx,-(yc+64),0);
     C.updateProjectionMatrix();
-    for(const f of this.dyn) f();
+    // the scene is built once per stage, but every death brings a new world (traps back in place),
+    // so the moving parts always follow the entities of the world being drawn now
+    const th=this.things(w);
+    for(const f of this.dyn) f(w,th);
     // Nine
     {
       const k=2, bw=170, bh=260, x0=Math.round(P.x-bw/2), y0=Math.round(Math.min(P.y,WH+20)+50-bh);
