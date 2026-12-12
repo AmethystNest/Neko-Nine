@@ -569,8 +569,33 @@ const LANES4=Object.assign({},STAGES[3],{
   }
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2,LANES3,LANES4];
+// Stage 5 in two lanes: the laser fence, the lift and the shutter fill both lanes. The two sliding
+// blocks are now walls too tall to jump: the first comes down your lane, the second down the other
+// one a moment later. Step across for the first, and back for the second.
+const LANES5=Object.assign({},STAGES[4],{
+  lanes:true,
+  floors:[[0,1000]],
+  floorsBack:[[0,1000]],
+  checkpoint:{x:505},
+  goal:{x:905,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    const go=w=>{ const f=w.flags; if(f.wallL===undefined){ if(w.P.x<500||w.P.dead) return false; f.wallL=w.P.lane; } return true; };
+    const wall=(first,delay)=>F.Shot({from:'right',y:G-115,w:74,h:230,speed:760,delay,style:'block',se:'slide',lane:0,
+      when:(w,e)=>{ if(!go(w)) return false; e.lane=first?w.flags.wallL:1-w.flags.wallL; return true; }});
+    return [
+      F.Laser({x:250,y0:90,y1:G,tx:150,warm:0.28,onT:0.72,offT:0.62,both:true}),
+      F.Lift({x:335,w:100,rise:272,speed:440,both:true}),
+      F.SpikeRow({x:335,w:100,y:90,h:38,dirn:'down',both:true}),
+      F.Arc({x:585,w:28,maxH:G-60,delay:0.22,riseSpeed:560,hold:0.3,lane:0,when:yours(w=>w.P.x>=470)}),
+      wall(true,0.35), wall(false,1.45),
+      F.Shutter({x:766,w:58,top:90,tx:735,delay:0.05,dropSpeed:1350,holdClosed:1.6,riseSpeed:520,gap:70,wide:true,roof:'#9aa3ab'})
+    ];
+  }
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES};
 })(typeof window!=='undefined'?window:globalThis);

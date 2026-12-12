@@ -172,11 +172,13 @@ const L={
       g.restore();
     }
     // floors that move or fall: their top in the lane, as the floors around them
-    const lane=this.laneOf(e)>=0.5?1:0;
+    const lane=dy===dy2(1)?1:0;
     for(const s of e.solids){
       if(!PLATFORM[s.kind]||s.on===false||s.w<0.5||s.hidden) continue;
-      const d=lane?MID2-TOP2:G-MID2;
-      g.save(); g.translate(s.x,(lane?TOP2:MID2)+s.y-G); this.top2(g,s.x,s.w,d,T,w.def.theme,!!lane); g.restore();
+      for(const l of e.both&&!lane?[1,0]:[lane]){
+        const d=l?MID2-TOP2:G-MID2;
+        g.save(); g.translate(s.x,(l?TOP2:MID2)+s.y-G); this.top2(g,s.x,s.w,d,T,w.def.theme,!!l); g.restore();
+      }
     }
     if(dy){ g.save(); g.translate(0,dy); e.draw(g,w,T); g.restore(); }
     else e.draw(g,w,T);
@@ -209,7 +211,7 @@ const L={
     if(R.dynBack) R.dynBack(g,w,T);
     const pit=th.pit, pk=pit?pit.plank():null, homeT=this.homeT(w);
     const ents=w.ents.filter(e=>e.draw&&!OWN(e)&&e.kind!=='fakedoor');
-    const inLane=(e,l)=>(this.laneOf(e)>=0.5?1:0)===l;
+    const inLane=(e,l)=>(e.both&&l===1&&!e.solids.some(s=>PLATFORM[s.kind]))||(this.laneOf(e)>=0.5?1:0)===l;
     // the back half of the floor
     for(const s of this.floorSolids(w,1)){ g.save(); g.translate(s.x,TOP2+s.y-G); this.top2(g,s.x,s.w,MID2-TOP2,T,theme,true); g.restore(); }
     const plank=()=>{ const sh=pk.shake?Math.sin(w.t*60)*2:0, y=TOP2+(MID2-TOP2)*(1-pk.laneT);
@@ -493,7 +495,9 @@ const L={
           if(!PLATFORM[s.kind]||s.on===false||s.w<0.5) continue;
           const h=Math.min(s.h||12,WH+420-s.y);
           let m=this.movers[n]; if(!m||m.lane!==lane){ if(m) m.visible=false; m=this.movers[n]=this.moverMesh(lane); m.lane=lane; }
-          m.visible=true; m.scale.set(s.w,Math.max(2,h),ZF-ZM-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),lane?(ZW+ZM)/2:(ZM+ZF)/2);
+          m.visible=true;
+          if(e.both){ m.scale.set(s.w,Math.max(2,h),ZF-ZW-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),(ZW+ZF)/2); }
+          else { m.scale.set(s.w,Math.max(2,h),ZF-ZM-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),lane?(ZW+ZM)/2:(ZM+ZF)/2); }
           n++;
         }
       }
@@ -545,6 +549,7 @@ const L={
         if(e.x!==undefined&&!vis(e)&&e.kind!=='wind'&&e.kind!=='lightning'&&e.kind!=='dark'&&e.kind!=='shadow') continue;
         const lane=this.laneOf(e)>=0.5?1:0, edge=e.wide||e.solids.some(s=>PLATFORM[s.kind]);
         const n=(lane?'back':'front')+(edge?'Edge':'');
+        if(e.both&&!edge&&!lane){ e.draw(gs.back,w,T); SH.back.used=true; }
         e.draw(gs[n],w,T); SH[n].used=true;
       }
       for(const n in SH) this.sheetEnd(SH[n]);
