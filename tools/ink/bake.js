@@ -57,9 +57,49 @@ frames.lantern=T(28,26,M.lantern(),[0,0,0],0.3);
 // ---- the floor: a tile 64 sprite pixels wide that wraps sideways, road top on row 0
 { const im=shot(M.floor(64,100),64,104,[0,-5,0],0); const b=bbox(im); frames.floor=crop(im,0,b.y0,64,100); }
 
-// ---- the hallway (stage 1 in two lanes, ?lanes): Nine with the collar and bell, a box, the robot vacuum, the door
+// ---- the hallway (stage 1 in two lanes, ?lanes): Nine, a box, the robot vacuum, the door
+// Nine's frames follow the 2D design's poses. The body and the scarf are the model; the face is the
+// 2D face ('mafu', cute eyes and whiskers) painted on at the head's centre, so Nine keeps its look.
+const NINE={
+  idle:{}, idleBlink:{blink:true},
+  walk0:{legs:[[1,0],[-1,-1],[-1,-1],[1,0]]}, walk1:{bob:-1,flutter:1,tail:[[-2.15,1.3],[-1.85,1.95]]},
+  walk2:{legs:[[-1,-1],[1,0],[1,0],[-1,-1]]}, walk3:{bob:-1,flutter:1,tail:[[-2.15,1.3],[-1.85,1.95]]},
+  rise:{legs:[[-2,0],[-2,0],[2,-2],[2,-2]],head:[0,-1],flutter:2,tail:[[-2.2,1.05],[-2.65,0.8]]},
+  apex:{legs:[[0,-2],[0,-2],[0,-2],[0,-2]],flutter:1},
+  fall:{legs:[[-1,1],[1,1],[-1,1],[1,1]],head:[0,1],flutter:-1,tail:[[-2.05,1.75],[-1.6,2.15]]},
+  land:{legs:[[-1,-2],[1,-2],[-1,-2],[1,-2]],bob:2,squash:1,tail:[[-2.1,1.0],[-1.95,1.45]]},
+  sit:{sit:true}, sitBlink:{sit:true,blink:true}
+};
+const HEX=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+const C={iris:HEX('#3a6fd8'),glint:HEX('#ffffff'),pale:HEX('#9ad6ff'),lid:HEX('#4d4868'),whisker:HEX('#9aa5c8')};
+function dot(im,x,y,c){ if(x<0||y<0||x>=im.w||y>=im.h) return; const i=(y*im.w+x)*4; im.px[i]=c[0]; im.px[i+1]=c[1]; im.px[i+2]=c[2]; im.px[i+3]=255; }
+// the 2D face of the design 'mafu' (js/sprites.js), with (HX, HY) the head's centre
+function face(im,HX,HY,blink){
+  const far=4;
+  if(blink){ for(const x of [HX-1,HX,HX+1]) dot(im,x,HY,C.lid); for(const x of [HX+far,HX+far+1]) dot(im,x,HY,C.lid); }
+  else{
+    const I=C.iris,G=C.glint,Pl=C.pale;
+    [[0,I,I],[G,I,I],[I,I,I],[0,Pl,Pl]].forEach((row,ry)=>row.forEach((v,rx)=>{ if(v) dot(im,HX-1+rx,HY-2+ry,v); }));
+    [[I,I],[G,I],[I,I],[Pl,0]].forEach((row,ry)=>row.forEach((v,rx)=>{ if(v) dot(im,HX+far+rx,HY-2+ry,v); }));
+  }
+  const mx=HX+7, W=C.whisker;
+  for(const [x,y] of [[mx,HY+2],[mx+1,HY+2],[mx+2,HY+1],[mx+3,HY+1],[mx,HY+3],[mx+1,HY+4],[mx+2,HY+4],[mx+3,HY+5]]) dot(im,x,y,W);
+}
+function markerAt(im){ for(let y=0;y<im.h;y++) for(let x=0;x<im.w;x++){ const i=(y*im.w+x)*4; if(im.px[i+3]&&im.px[i]>200&&im.px[i+1]<80&&im.px[i+2]>200) return [x,y]; } return null; }
+function nineCats(out){
+  let shift=null; const YAW=0.35, TG=[-0.3,1.3,0];
+  for(const [name,o] of Object.entries(NINE)){
+    let im=shot(M.nine(o),44,30,TG,YAW);
+    if(shift===null){ const b=bbox(im); shift=[Math.round(22-(b.x0+b.x1+1)/2),27-b.y1]; }
+    im=crop(im,-shift[0],-shift[1],44,30);
+    const mk=shot(M.nine(Object.assign({marker:true},o)),44,30,TG,YAW), at=markerAt(crop(mk,-shift[0],-shift[1],44,30));
+    if(!at) throw new Error('no face marker for '+name);
+    face(im,at[0],at[1],o.blink);
+    out['cat_'+name]=im;
+  }
+}
 const hall={};
-cats(hall,{nine:true});
+nineCats(hall);
 hall.box=T(48,40,M.boxDry(24,17,7),[0,0.9,0],0.3);
 hall.robo=T(40,24,M.robo(false),[0,0.3,0],0.3);
 hall.robo_lit=T(40,24,M.robo(true),[0,0.3,0],0.3);

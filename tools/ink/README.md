@@ -14,6 +14,8 @@ for example outside the project folder, and be deleted afterwards):
 
 Outputs: `assets/ink/atlas.png` (for viewing) and `js/ink-art.js` (what the game loads).
 The same run also bakes the sheet for stage 1 in two lanes (`?lanes` on the preview build):
-Nine with its collar and bell, the box, the robot vacuum and the door, into
+Nine in its knitted blue scarf (the eyes and whiskers are painted on in the same
+pixels as the 2D sprite, at a marker the model projects for the head), the box,
+the robot vacuum and the door, into
 `assets/ink/hall.png` and `js/ink-hall.js` (drawn by `js/lanes.js`).
 Models live in `tools/ink/models.js`.

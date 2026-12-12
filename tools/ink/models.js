@@ -16,7 +16,9 @@ module.exports=function(K,makeBuilder,makeSculpt){
     0x1e3f9a,0x3d86f0,0x8fc0ff,                     // 32-34 Nine's blue collar
     0x8a5a0c,0xd9a52e,0xfff0a0,                     // 35-37 the gold bell
     0x3a2a1c,0x5a4330,0x7a5d40,0x9a7a56,0xbfa07a,   // 38-42 the hallway's door and boards
-    0x1a1c22,0x3a3e48,0x8a909c,0xd6dae2,0x58f08a    // 43-47 the robot vacuum, its light
+    0x1a1c22,0x3a3e48,0x8a909c,0xd6dae2,0x58f08a,   // 43-47 the robot vacuum, its light
+    0x24508f,0x3d86f0,0x6aa6f5,0xa8ceff,            // 48-51 Nine's knitted scarf, the colours of the 2D one
+    0xff00ff                                        // 52 a marker for the face (never in a sprite)
   ]);
   const fin=(B,yaw)=>B.finish({cam:{target:[0,1,0],dist:10,pitch:0.22,yaw},detail:14});
   const start=(seed,pal)=>{ const B=makeBuilder(seed,pal||PAL); return [B,K.sculpt(makeSculpt(B))]; };
@@ -32,27 +34,19 @@ module.exports=function(K,makeBuilder,makeSculpt){
     }
     S.ball([hx+0.62,hy-0.15,0],0.05,{r:[3]},{res:0.015});
   }
-  // Nine's blue collar with its gold bell (the stray has nothing round its neck yet)
-  function collar(S,cx,cy,sit){
-    const ax=sit?[0.25,1,0]:[0.75,0.66,0];
-    S.tube(K.curve.circle([cx,cy,0],0.43,24,ax),0.08,0.08,{r:[32,33,34]},{res:0.02});
-    S.ball([cx+(sit?0.4:0.3),cy-(sit?0.16:0.34),0],0.13,{r:[35,36,37]},{res:0.02});
-  }
   // the stray kitten. o: {legs:[[dx,dlen]x4], bob, head:[dx,dy], tail:[[x,y],[x,y]], squash, blink, sit}
   // offsets are in sprite pixels with y down, the same numbers the hand-drawn frames use
   function kitten(o={}){
-    const [B,S]=o.nine?start(4,PAL2):start(3);
+    const [B,S]=start(3);
     const fur={r:[1,2,3,4]}, res={res:0.035};
     if(o.sit){
       S.tube([[-0.55,0.08,0.1],[-1.15,0.1,0.25],[-1.05,0.42,0.32]],0.1,0.07,fur,res);
       S.ball([-0.6,0.6,0],[0.6,0.6,0.5],fur,res);
       for(const z of [0.18,-0.18]) S.ball([-0.25,0.12,z],[0.42,0.14,0.16],fur,res);
       S.ball([-0.25,1.12,0],0.38,fur,res);
-      if(o.nine) collar(S,-0.12,1.2,true);
       head(S,0.0,1.5,fur,res,o);
     } else {
       const b=-(o.bob||0)*0.1, L=o.legs||[[0,0],[0,0],[0,0],[0,0]], h=o.head||[0,0], sq=o.squash||0;
-      if(o.nine) collar(S,0.42+h[0]*0.05,0.98+b-h[1]*0.05,false);
       S.ball([-0.4,0.68+b-sq*0.04,0],[0.96+sq*0.05,0.56-sq*0.08,0.48],fur,res);
       S.ball([0.2,1.0+b,0],0.4,fur,res);
       const X=[-1.1,-0.75,-0.1,0.25], Z=[0.24,-0.24,-0.24,0.24];
@@ -64,6 +58,62 @@ module.exports=function(K,makeBuilder,makeSculpt){
     }
     S.bake();
     return fin(B,0.7);
+  }
+  // Nine as the game draws it (the 2D design 'mafu'): a grown cat with a long body, slim legs, a long
+  // tail and the blue knitted scarf whose two ends hang down the back. The face (eyes, whiskers) is
+  // not modelled: at this size a modelled eye turns into a blur, so bake.js paints the 2D face on at
+  // the head's place. o.marker builds only a dot at the head's centre, for bake.js to find it.
+  // o: {legs:[[dx,dlen]x4], bob, head:[dx,dy], tail:[[x,y],[x,y]], squash, sit, flutter}
+  function nine(o={}){
+    const [B,S]=start(4,PAL2);
+    const fur={r:[1,2,3,4]}, res={res:0.03};
+    const knit={r:[48,49,50]}, knitL={r:[50,51]};
+    const b=-(o.bob||0)*0.1, h=o.head||[0,0], sq=o.squash||0, fl=o.flutter||0;
+    let hx,hy;
+    if(o.sit){ hx=0.1; hy=1.62; } else { hx=0.82+h[0]*0.1; hy=1.42+b-h[1]*0.1; }
+    if(o.marker){ S.ball([hx,hy,0.5],0.05,{r:[52],em:true},{res:0.012}); S.bake(); return fin(B,0.35); }
+    // the scarf: a thick wrap round the neck with knitted ridges, and its two ends down the back
+    function scarf(nx,ny,tilt){
+      const ax=[Math.sin(tilt),Math.cos(tilt),0];
+      S.tube(K.curve.circle([nx,ny,0],0.4,28,ax),0.13,0.13,knit,{res:0.018});
+      for(let i=0;i<10;i++){ const a=i/10*Math.PI*2, c=Math.cos(a), sn=Math.sin(a);
+        S.ball([nx+c*0.4*Math.cos(tilt),ny-c*0.4*Math.sin(tilt),sn*0.4],[0.05,0.13,0.05],knitL,{res:0.015}); }
+      const bx=nx-0.32, by=ny-0.12;
+      S.tube([[bx,by,0.22],[bx-0.12,by-0.32,0.3],[bx-0.22-fl*0.06,by-0.62,0.32]],0.1,0.08,knit,{res:0.018});
+      S.tube([[bx+0.06,by-0.02,0.34],[bx+0.06,by-0.36,0.42],[bx-fl*0.05,by-0.7,0.44]],0.09,0.075,knitL,{res:0.018});
+    }
+    function headAndEars(x,y){
+      S.ball([x,y,0],[0.66,0.58,0.56],fur,res);
+      S.ball([x+0.42,y-0.2,0],[0.26,0.2,0.3],fur,res);           // a little muzzle
+      // two ears standing apart, as in the 2D drawing, each with a lighter inside facing us
+      for(const [dx,z] of [[-0.36,-0.12],[0.34,0.14]]){
+        S.tube([[x+dx,y+0.36,z],[x+dx*1.2,y+1.0,z]],0.25,0.02,fur,res);
+        S.tube([[x+dx,y+0.44,z+0.16],[x+dx*1.18,y+0.84,z+0.13]],0.12,0.01,{r:[3,4]},{res:0.02});
+      }
+    }
+    if(o.sit){
+      S.tube([[-0.5,0.1,0.2],[-1.25,0.1,0.35],[-1.3,0.5,0.4]],0.14,0.09,fur,res);
+      S.ball([-0.45,0.62,0],[0.66,0.64,0.52],fur,res);
+      for(const z of [0.2,-0.2]) S.ball([-0.1,0.13,z],[0.5,0.15,0.17],fur,res);
+      for(const z of [0.18,-0.18]) S.tube([[0.12,0.9,z],[0.18,0.08,z]],0.14,0.13,fur,res);
+      S.ball([0.0,1.15,0],0.42,fur,res);
+      scarf(0.02,1.18,0.15);
+      headAndEars(hx,hy);
+    } else {
+      const L=o.legs||[[0,0],[0,0],[0,0],[0,0]];
+      S.ball([-0.32,0.8+b-sq*0.04,0],[1.1+sq*0.05,0.6-sq*0.08,0.5],fur,res);
+      S.ball([0.38,1.12+b,0],0.44,fur,res);
+      const X=[-1.0,-0.6,0.2,0.6], Z=[0.26,-0.26,-0.26,0.26];
+      for(let i=0;i<4;i++){ const len=0.62+L[i][1]*0.1;
+        S.tube([[X[i],0.66+b,Z[i]],[X[i]+L[i][0]*0.1,0.66+b-len,Z[i]]],0.15,0.12,fur,res);
+        S.ball([X[i]+L[i][0]*0.1+0.04,0.66+b-len+0.02,Z[i]],[0.15,0.08,0.12],fur,res); }
+      const T=o.tail||[[-2.1,1.35],[-1.85,2.05]];
+      S.tube([[-1.32,1.0+b,0],[T[0][0],T[0][1]+b,0],[T[1][0],T[1][1]+b,0]],0.15,0.09,fur,res);
+      scarf(0.45,1.06+b,-0.55);
+      headAndEars(hx,hy);
+    }
+    S.bake();
+    return fin(B,0.35);
   }
   // a cardboard box, w x h sprite pixels, slightly soggy
   function box(w,h,seed){
@@ -170,5 +220,5 @@ module.exports=function(K,makeBuilder,makeSculpt){
     S.bake();
     return B.finish({cam:{target:[0,2,0],dist:10,pitch:0.22,yaw:0},detail:14});
   }
-  return {PAL,kitten,box,pot,crate,lantern,floor,boxDry,robo,door};
+  return {PAL,kitten,nine,box,pot,crate,lantern,floor,boxDry,robo,door};
 };

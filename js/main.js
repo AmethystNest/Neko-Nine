@@ -276,7 +276,7 @@ const INK_ON=PREVIEW && QS.has('ink');
 const LANES_ON=PREVIEW && QS.has('lanes');
 const INK={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
 // Two lanes (prototype): with ?lanes on the preview build, stage 1 has a front lane and a back lane
-// along the wall (swipe up or down, or the S / down key). Drawn by js/lanes.js; the physics is the
+// along the wall (one tap on the lane button, or the S / down key). Drawn by js/lanes.js; the physics is the
 // usual engine. The first lap's stage 1 is the only one that changes.
 const LANES={state:0,r3:0}; // state as INK; r3: 0 none, 2 three.js ready, -1 flat only
 const R3={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
@@ -978,21 +978,31 @@ syncTapWords();
 // Each finger on the pad steers by which half of the pad it is over (it keeps steering if it
 // slides a little past the pad's edge); the last finger to move wins if two are down.
 const padTouch=new Map();
-// In the two-lane stage a finger that slides up or down (on the arrows or on the stage itself)
-// steps into the back or the front lane: one step per slide, then lift or slide back to go again.
-const swipes=new Map(), SWIPE=26;
-function swipeDown(e){ swipes.set(e.pointerId,{y:e.clientY,done:0}); }
-function swipeMove(e){
-  const s=swipes.get(e.pointerId); if(!s) return;
-  const w=S.world; if(S.mode!=='play'||!w||!w.def.lanes) return;
-  const dy=e.clientY-s.y;
-  if(Math.abs(dy)<SWIPE){ if(Math.abs(dy)<SWIPE*0.4) s.done=0; return; }
-  const d=dy<0?1:-1;
-  if(s.done!==d){ input.lane=d; s.done=d; }
-  s.y=e.clientY;
+// In the two-lane stage one tap on the lane button (or S / the down key) steps into the other lane.
+// The button only exists on the preview build with ?lanes, and only shows in that stage.
+const laneBtn=(()=>{
+  if(!LANES_ON) return null;
+  const jump=$('jump'), col=document.createElement('div'), b=document.createElement('button');
+  col.className='jumpcol'; b.id='laneBtn'; b.type='button'; b.textContent='奥へ'; b.setAttribute('aria-label','奥と手前を切り替え');
+  jump.parentNode.insertBefore(col,jump); col.appendChild(b); col.appendChild(jump);
+  const st=document.createElement('style');
+  st.textContent='.jumpcol{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}'+
+    '#laneBtn{width:calc(86px*var(--bs,1));height:calc(46px*var(--bs,1));border-radius:23px;font-size:16px;font-weight:700;letter-spacing:.05em}'+
+    '#laneBtn[hidden]{display:none}'+
+    '@media (orientation:landscape) and (max-height:600px){#laneBtn{width:calc(78px*var(--bs,1));height:calc(40px*var(--bs,1))}}';
+  document.head.appendChild(st);
+  b.hidden=true;
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); AU.unlock(); if(S.mode==='play'&&S.world&&S.world.def.lanes) input.lane=2; b.classList.add('active'); });
+  const up=()=>b.classList.remove('active');
+  b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('pointerleave',up);
+  return b;
+})();
+function syncLaneBtn(w){
+  if(!laneBtn) return;
+  const on=!!(w&&w.def.lanes&&S.mode==='play'&&IS_TOUCH());
+  if(laneBtn.hidden===on) laneBtn.hidden=!on;
+  if(on){ const t=w.P.lane?'手前へ':'奥へ'; if(laneBtn.textContent!==t) laneBtn.textContent=t; }
 }
-addEventListener('pointerup',e=>swipes.delete(e.pointerId),{capture:true,passive:true});
-addEventListener('pointercancel',e=>swipes.delete(e.pointerId),{capture:true,passive:true});
 function syncPad(){
   let dir=0; for(const d of padTouch.values()) dir=d;
   input.left=dir<0; input.right=dir>0;
@@ -1004,13 +1014,11 @@ function resetPad(){ padTouch.clear(); syncPad(); }
   const dirAt=x=>{ const r=pad.getBoundingClientRect(); return x<r.left+r.width/2?-1:1; };
   pad.addEventListener('pointerdown',e=>{
     e.preventDefault(); AU.unlock();
-    swipeDown(e);
     padTouch.delete(e.pointerId); padTouch.set(e.pointerId,dirAt(e.clientX)); syncPad();
     try{ pad.setPointerCapture(e.pointerId); }catch(_){}
   });
   pad.addEventListener('pointermove',e=>{
     if(!padTouch.has(e.pointerId)) return;
-    swipeMove(e);
     const d=dirAt(e.clientX);
     if(padTouch.get(e.pointerId)!==d){ padTouch.delete(e.pointerId); padTouch.set(e.pointerId,d); syncPad(); }
   });
@@ -1043,8 +1051,7 @@ addEventListener('keydown',e=>{
     else if(S.mode==='credits'){ $('credits').classList.remove('show'); toTitle(); }
   }
 });
-$('game').addEventListener('pointerdown',e=>{ skipRespawnWait(); swipeDown(e); });
-$('game').addEventListener('pointermove',e=>swipeMove(e));
+$('game').addEventListener('pointerdown',()=>skipRespawnWait());
 addEventListener('keyup',e=>{
   if(isLeft(e)) input.left=false;
   if(isRight(e)) input.right=false;
@@ -1120,6 +1127,7 @@ function loop(now){
   S.ui.idleT=(active&&!busy&&w&&!w.P.dead)?(S.ui.idleT||0)+dt:0;
   S.ui.sleep=!!S.paused;
   try{
+    syncLaneBtn(w);
     if(w && (S.mode==='play'||S.mode==='dying'||S.mode==='story'||S.mode==='gameover')){
       if(!frameLanes(w,S.ui,rdt) && !frame3D(w,S.ui,rdt)) R.frame(w,S.ui,rdt);
       R.overlay(w,S.ui,now);
