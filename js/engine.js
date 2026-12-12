@@ -61,7 +61,7 @@ class World{
       dead:false,deadT:0,cause:'',frame:0,anim:0,land:0,
       jumpT:0,jumpX:sp.x,coyote:0,jbuf:0,air:0,squash:0,
       doubleJumpUsed:false,invuln:0};
-    // 救済措置: 累計9回目のゲームオーバー後のリトライで一度だけ、羽の力を借りる。
+    // 救済措置: 各ステージで2回目のゲームオーバー後のリトライから、そのステージをクリアするまで羽の力を借りる。
     this.wingMode=!!this.opts.wingMode;
     this.shieldUsed=false;
     this.statics=[];

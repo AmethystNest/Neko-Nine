@@ -255,10 +255,11 @@ function enterStage(i,withStory){
 // Mercy (only after a game over in this stage): a checkpoint appears, and traps
 // that killed you twice start showing a faint outline before they trigger.
 const HINT_AFTER=2;
-const M={deaths:0,known:new Map(),cpOn:false,cpReached:false,wingMode:false,t0:0};
-// Rescue: on the 2nd cumulative game-over's retry, Nine comes back in wing form for that
-// stage's clear attempt — a double jump, and one trap hit forgiven.
-const WING_AT_RETIRES=2;
+const M={deaths:0,known:new Map(),cpOn:false,cpReached:false,wingMode:false,t0:0,gameOvers:0};
+// Rescue: in any stage, the retry after that stage's 2nd game over brings Nine back in wing
+// form — a double jump, and one trap hit forgiven. It stays until the stage is cleared, and
+// the count starts again in the next stage, so every stage can call on it once.
+const WING_AT_GAMEOVERS=2;
 function spawnOpts(){
   const cp=stageDef(S.stage).checkpoint;
   const o={};
@@ -273,7 +274,7 @@ function syncMercyUI(){
   S.ui.known=k;
 }
 function startStage(i,fresh){
-  if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; M.t0=S.playTime; }
+  if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; M.t0=S.playTime; M.gameOvers=0; M.wingMode=false; }
   S.stage=i;
   S.world=new E.World(stageDef(i),spawnOpts());
   rollFlap(S.world);
@@ -373,6 +374,7 @@ let goTimers=[];
 function showGameOver(){
   S.mode='gameover';
   S.retires++;
+  M.gameOvers++;
   writeSave({retires:S.retires});
   setHud(false);
   AU.setRain(0);
@@ -406,7 +408,7 @@ $('retryBtn').addEventListener('click',e=>{
     if(RESTART_FROM_STAGE1){ S.stage=0; }
     const firstMercy=!M.cpOn && !!stageDef(S.stage).checkpoint;
     M.cpOn=true;
-    const wingUp=S.retires===WING_AT_RETIRES;
+    const wingUp=M.gameOvers===WING_AT_GAMEOVERS;
     if(wingUp) M.wingMode=true;
     if(wingUp) M.toastOnStart='羽が応えた。二段ジャンプ＋罠1回無効。';
     else if(firstMercy) M.toastOnStart='失くした命が、道しるべを残していった。';
