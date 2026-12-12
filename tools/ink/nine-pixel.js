@@ -95,34 +95,42 @@ function head(g,HX,HY,blink,K){
 // shows behind the head at the nape, its front half dips toward us under the chin
 // tilted: the back of the ring rides up over the nape so it crosses the line of the back,
 // the front drops under the chin
-const RING=(HX,HY)=>({cx:HX-4.3,cy:HY+4.4,rx:4.9,ry:1.7,tilt:2.3});
+// slim: one band about three pixels deep, the two halves of the ring almost on top of each other
+const SV={ry:0.9,back:2,front:3,tip:0.8,fill:false,ends:'slim'};
+const RING=(HX,HY)=>({cx:HX-4.3,cy:HY+4.4,rx:4.9,ry:SV.ry,tilt:2.3});
 const ringAt=(R,t,dy)=>[Math.round(R.cx+R.rx*Math.cos(t)),Math.round(R.cy+(dy||0)+R.ry*Math.sin(t)+R.tilt*Math.cos(t))];
 function scarfBack(g,HX,HY,flutter,stand){
-  const f=flutter||0, R=RING(HX,HY);
+  const f=flutter||0, R=RING(HX,HY), w=SV.tip;
   // the loose end flies back from the nape
   const nx=R.cx-R.rx+0.8, ny=R.cy-R.tilt+1;
-  if(stand) tube(g,[[nx,ny],[nx-2.4,ny+1.6+f*0.5],[nx-4,ny+3.2+f*0.8]],1.1,0.05,0.75,SC);
-  else tube(g,[[nx,ny],[nx-2.8,ny+1.8+f*0.4],[nx-4.2,ny+2+f]],1.1,0.1,0.8,SC);
-  // the back half of the ring, behind the neck: three rows, in shade
+  if(stand) tube(g,[[nx,ny],[nx-2.4,ny+1.6+f*0.5],[nx-4,ny+3.2+f*0.8]],w,0.05,w*0.7,SC);
+  else tube(g,[[nx,ny],[nx-2.8,ny+1.8+f*0.4],[nx-4.2,ny+2+f]],w,0.1,w*0.7,SC);
+  // the back half of the ring, behind the neck, in shade
   for(let k=0;k<=24;k++){
     const [x,y]=ringAt(R,Math.PI+k/24*Math.PI);
-    put(g,x,y,13); put(g,x,y+1,13); put(g,x,y+2,12);
+    for(let r=0;r<SV.back;r++) put(g,x,y+r,r===SV.back-1?12:13);
   }
 }
 function scarf(g,HX,HY,flutter,stand){
   const R=RING(HX,HY);
-  // the inside of the ring between its two halves reads as the scarf's thickness, not a gap
-  { const top={}, bot={};
+  if(SV.fill){ const top={}, bot={};
     for(let k=0;k<=96;k++){ const t=k/96*Math.PI*2, [x,y]=ringAt(R,t); if(top[x]==null||y<top[x]) top[x]=y; if(bot[x]==null||y>bot[x]) bot[x]=y; }
     for(const xs in top){ const x=+xs; for(let y=top[x]+1;y<=bot[x];y++){ const v=at(g,x,y); if(v>=1&&v<=6) put(g,x,y,12); } } }
-  // the front half of the ring, under the chin: four knitted rows, lit on top
+  // the front half of the ring, under the chin, lit on top
+  const n=SV.front;
   for(let k=0;k<=28;k++){
     const t=k/28*Math.PI, [x,y]=ringAt(R,t,-0.4);
-    for(let r=0;r<4;r++) put(g,x,y+r,r===0?(Math.abs(Math.cos(t))<0.8?14:13):r===3?12:13);
-    if(k%7===3) put(g,x,y+2,12);               // knit ridges
+    for(let r=0;r<n;r++) put(g,x,y+r,r===0?(Math.abs(Math.cos(t))<0.8?14:13):r===n-1?12:13);
+  }
+  const kx=stand?HX-2:HX-3, ky=HY+8, len=stand?-1:0;
+  if(SV.ends==='slim'){
+    // a small knot and two narrow ends
+    for(const [dx,dy,c] of [[0,0,14],[1,0,13],[0,1,13],[1,1,12]]) put(g,kx+dx,ky+dy,c);
+    for(let y=ky+2;y<=ky+5+len;y++){ const s2=y>ky+3?1:0; put(g,kx-s2,y,y===ky+5+len?12:13); }
+    for(let y=ky+2;y<=ky+4+len;y++) put(g,kx+1+(y>ky+3?1:0),y,12);
+    return;
   }
   // knot on the near side and two broad ends hanging down the chest
-  const kx=stand?HX-2:HX-3, ky=HY+8, len=stand?-1:0;
   for(const [dx,dy,c] of [[-1,0,13],[0,0,14],[1,0,13],[-1,1,13],[0,1,13],[1,1,12]]) put(g,kx+dx,ky+dy,c);
   for(let y=ky+2;y<=ky+6+len;y++){ const s2=y>ky+4?1:0; put(g,kx-1-s2,y,13); put(g,kx-s2,y,y===ky+6+len?12:13); }
   for(let y=ky+2;y<=ky+5+len;y++){ put(g,kx+1,y,12); put(g,kx+2,y,y<ky+4?13:12); }
@@ -198,4 +206,4 @@ function toImage(g){
   return {w:W,h:H,px};
 }
 function nineFrames(){ const out={}; for(const [k,o] of Object.entries(POSES)) out['cat_'+k]=toImage(paint(o)); return out; }
-module.exports={nineFrames,W,H,V};
+module.exports={nineFrames,W,H,V,SV};
