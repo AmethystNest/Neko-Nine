@@ -1,5 +1,6 @@
-// Neko Nine audio: every sound effect and every piece of music is synthesized here.
-// SE are rendered once into buffers (OfflineAudioContext); music is a small live sequencer.
+// Neko Nine audio. Music is a small live sequencer, plus one recorded song (the dawn).
+// SE: synthesized once into buffers (OfflineAudioContext); the physical ones (jumps, traps,
+// the cat) are replaced by recorded files from Lumina SFX when those load (SE_FILES).
 (function(root){
 'use strict';
 
@@ -127,6 +128,17 @@ const SE_DEF={
 };
 const SE_VOL={darkrise:1.3,darkpulse:1.2,shadow:1.3,shadowmew:1.2,jump:0.8,land:0.55,death:1,goal:1,warn:1.6,trap:0.9,life:1,gameover:1,retry:1,start:1,checkpoint:1,door:1,laser:1.5,lasercharge:1.5,electric:0.7,crusher:0.8,floorbreak:0.8,spike:0.8,blockfall:0.8,wallmove:0.7,arrow:0.9,trapdoor:0.9,pitshift:1.8,dropfloor:0.8,shutter:1.4,meow:0.8};
 
+// Recorded SE from Lumina SFX (audio/se/*.mp3, rendered from its CC0/original recipes; see README).
+// Each replaces the synth sound of the same name once it has loaded; until then, or if it can't
+// load or decode, the synth sound above plays. vol replaces SE_VOL for that file; vary nudges the
+// pitch a little on each play so sounds heard every few seconds don't repeat identically.
+const SE_FILES={
+  jump:{vol:0.7,vary:1}, land:{vol:0.7,vary:1}, death:{vol:0.9}, meow:{vol:1},
+  door:{vol:0.9}, laser:{vol:0.9}, lasercharge:{vol:0.8}, electric:{vol:0.8},
+  crusher:{vol:0.9}, floorbreak:{vol:0.85,vary:1}, spike:{vol:0.9}, blockfall:{vol:0.9},
+  arrow:{vol:0.9,vary:1}, trapdoor:{vol:0.9}, dropfloor:{vol:1},
+};
+
 // ---------------------------------------------------------------------------
 // Music. Shared leitmotif: the ending's music box melody.
 // ---------------------------------------------------------------------------
@@ -181,6 +193,7 @@ const AU={
     const wet=c.createGain(); wet.gain.value=0.5; this.rev.connect(wet); wet.connect(this.musicBus);
     this.dry=c.createGain(); this.dry.gain.value=0.8; this.dry.connect(this.musicBus);
     this.renderSE();
+    this.loadSEFiles();
     document.addEventListener('visibilitychange',()=>{ if(!this.ctx) return; if(document.hidden) this.ctx.suspend(); else if(this.ready && !this.held) this.ctx.resume(); });
   },
   // The lap-2 ending (and the title after it) use a recorded song. It streams through an
@@ -220,6 +233,17 @@ const AU={
       if(Math.sqrt(s/d.length)<1e-4) this.themeFail();
     },2500);
   },
+  // Fetch and decode the recorded SE (callback-style decodeAudioData, for older Safari).
+  loadSEFiles(){
+    const c=this.ctx; this.fileBuf={};
+    if(!c || location.protocol==='file:') return;
+    for(const name in SE_FILES){
+      fetch('./audio/se/'+name+'.mp3').then(r=>{ if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(ab=>new Promise((res,rej)=>{ const p=c.decodeAudioData(ab,res,rej); if(p&&p.catch) p.catch(rej); }))
+        .then(b=>{ this.fileBuf[name]=b; })
+        .catch(()=>{});
+    }
+  },
   async renderSE(){
     const OAC=root.OfflineAudioContext||root.webkitOfflineAudioContext;
     for(const k in SE_DEF){
@@ -248,9 +272,14 @@ const AU={
   },
   play(name,volMul){
     const c=this.ctx; if(!c) return;
-    const v=(SE_VOL[name]||0.8)*(volMul||1);
-    if(this.buf[name]){
-      try{ const s=c.createBufferSource(); s.buffer=this.buf[name]; const g=c.createGain(); g.gain.value=v; s.connect(g); g.connect(this.seBus); s.start(); }catch(_){}
+    const file=this.fileBuf&&this.fileBuf[name], f=file&&SE_FILES[name], buf=file||this.buf[name];
+    const v=(f?f.vol:(SE_VOL[name]||0.8))*(volMul||1);
+    if(buf){
+      try{
+        const s=c.createBufferSource(); s.buffer=buf;
+        if(f&&f.vary) s.playbackRate.value=1+(Math.random()-0.5)*0.08;
+        const g=c.createGain(); g.gain.value=v; s.connect(g); g.connect(this.seBus); s.start();
+      }catch(_){}
     }
   },
   setVolumes(music,se){

@@ -27,7 +27,8 @@
 ## 構成
 - `index.html` 画面・UI
 - `js/sprites.js` 主人公ナインのドット絵（コードで生成）
-- `js/audio.js` 効果音・BGM（すべて WebAudio で合成）
+- `js/audio.js` 効果音・BGM（BGM と合図の音は WebAudio で合成。夜明けの曲は `audio/theme.mp3`）
+- `audio/se/` 効果音の録音素材（ジャンプ・着地・罠・ナインの声など15種。読み込めない環境では合成音で鳴る）
 - `js/title.js` タイトル画面の雨の窓辺シーン
 - `js/loop.js` フレームペーシング（どのリフレッシュレートでも毎フレーム1回なめらかに更新。LittleJS の考え方を参考）
 - `js/engine.js` 物理・当たり判定・罠のロジック（DOM非依存）
@@ -54,3 +55,7 @@ node tests/loop.test.js            # フレームペーシング
 - Android Chrome / iPhone Safari / PC Chrome・Edge
 - 本番は横画面前提。PWA manifest / Service Worker 対応
 - iPhone Safari はブラウザ仕様上、画面向き固定やフルスクリーン動作が Android と同一にならない場合があります
+
+## 効果音のクレジット
+`audio/se/` の効果音は [Lumina SFX](https://github.com/LuminaBench/lumina-sfx) v1.5.0 のレシピから書き出したものです（Lumina Open Game Audio License 1.0。ゲームへの同梱は可、クレジット表記は任意）。
+元になった録音はすべて CC0 です。このフォルダの音を効果音集として再配布することはライセンスで禁止されています。
