@@ -30,6 +30,55 @@ const WOOD=t=>t==='hall'||t==='home';
 function hex(c){ const m=/^#?([0-9a-f]{6})$/i.exec(c||''); if(!m) return [90,90,96]; const n=parseInt(m[1],16); return [n>>16&255,n>>8&255,n&255]; }
 function mixc(a,b,k){ const A=hex(a),B=hex(b); return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'; }
 
+// Light on phones: a sheet is a canvas as big as the view, but most of it is empty. The sheet's context
+// keeps the box that everything drawn this frame covers (in canvas pixels), so only that part is sent
+// to the GPU each frame. It is generous on purpose: a stroke counts its widest corner, a curve its control
+// points, text a box well past its letters, a shadow its blur, and anything it can't measure counts as
+// the whole sheet. Drawing itself is unchanged.
+function bbTrack(g){
+  if(g.__bb) return g;
+  const B={x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity}, Pb={x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity};
+  let m=null;
+  const M=()=>m||(m=g.getTransform());
+  const pt=(x,y)=>{ const t=M(), X=t.a*x+t.c*y+t.e, Y=t.b*x+t.d*y+t.f;
+    if(X<Pb.x0) Pb.x0=X; if(X>Pb.x1) Pb.x1=X; if(Y<Pb.y0) Pb.y0=Y; if(Y>Pb.y1) Pb.y1=Y; };
+  const box=(x,y,w,h)=>{ pt(x,y); pt(x+w,y); pt(x,y+h); pt(x+w,y+h); };
+  const sc=()=>{ const t=M(); return Math.max(Math.abs(t.a)+Math.abs(t.c),Math.abs(t.b)+Math.abs(t.d)); };
+  const add=pad=>{ if(!(Pb.x1>=Pb.x0)) return;
+    let p=pad+2; if(g.shadowColor&&g.shadowBlur>0||g.shadowOffsetX||g.shadowOffsetY) p+=g.shadowBlur*2+Math.abs(g.shadowOffsetX)+Math.abs(g.shadowOffsetY);
+    if(g.filter&&g.filter!=='none') p+=1e5;
+    if(Pb.x0-p<B.x0) B.x0=Pb.x0-p; if(Pb.y0-p<B.y0) B.y0=Pb.y0-p; if(Pb.x1+p>B.x1) B.x1=Pb.x1+p; if(Pb.y1+p>B.y1) B.y1=Pb.y1+p; };
+  const reset=()=>{ Pb.x0=Pb.y0=Infinity; Pb.x1=Pb.y1=-Infinity; };
+  const strokePad=()=>{ const lw=(g.lineWidth||1)*sc(); return g.lineJoin==='miter'||g.lineJoin===undefined?lw*Math.max(1,g.miterLimit||10)/2:lw/2; };
+  const wrap=(name,fn)=>{ const o=g[name]; if(typeof o!=='function') return; const f=o.bind(g); g[name]=function(...a){ return fn(f,a); }; };
+  for(const n of ['save','restore','translate','scale','rotate','transform','setTransform','resetTransform']) wrap(n,(f,a)=>{ m=null; return f(...a); });
+  wrap('beginPath',(f,a)=>{ reset(); return f(...a); });
+  wrap('moveTo',(f,a)=>{ pt(a[0],a[1]); return f(...a); });
+  wrap('lineTo',(f,a)=>{ pt(a[0],a[1]); return f(...a); });
+  wrap('quadraticCurveTo',(f,a)=>{ pt(a[0],a[1]); pt(a[2],a[3]); return f(...a); });
+  wrap('bezierCurveTo',(f,a)=>{ pt(a[0],a[1]); pt(a[2],a[3]); pt(a[4],a[5]); return f(...a); });
+  wrap('arcTo',(f,a)=>{ pt(a[0],a[1]); pt(a[2],a[3]); return f(...a); });
+  wrap('arc',(f,a)=>{ const r=Math.abs(a[2]); box(a[0]-r,a[1]-r,2*r,2*r); return f(...a); });
+  wrap('ellipse',(f,a)=>{ const r=Math.max(Math.abs(a[2]),Math.abs(a[3])); box(a[0]-r,a[1]-r,2*r,2*r); return f(...a); });
+  wrap('rect',(f,a)=>{ box(a[0],a[1],a[2],a[3]); return f(...a); });
+  wrap('roundRect',(f,a)=>{ box(a[0],a[1],a[2],a[3]); return f(...a); });
+  wrap('fill',(f,a)=>{ if(a.length&&typeof a[0]==='object') B.x0=B.y0=-1e9,B.x1=B.y1=1e9; else add(0); return f(...a); });
+  wrap('stroke',(f,a)=>{ if(a.length) B.x0=B.y0=-1e9,B.x1=B.y1=1e9; else add(strokePad()); return f(...a); });
+  // the box helpers keep the current path aside (they don't touch it on the canvas either)
+  const solo=(fn)=>{ const k={...Pb}; reset(); fn(); Object.assign(Pb,k); };
+  wrap('fillRect',(f,a)=>{ solo(()=>{ box(a[0],a[1],a[2],a[3]); add(0); }); return f(...a); });
+  wrap('strokeRect',(f,a)=>{ solo(()=>{ box(a[0],a[1],a[2],a[3]); add(strokePad()); }); return f(...a); });
+  wrap('drawImage',(f,a)=>{ solo(()=>{ const im=a[0], n=a.length;
+    if(n>=9) box(a[5],a[6],a[7],a[8]); else if(n>=5) box(a[1],a[2],a[3],a[4]); else box(a[1],a[2],im.width||0,im.height||0); add(1); }); return f(...a); });
+  const text=(f,a,stroke)=>{ solo(()=>{ const px=+((/(\d+(?:\.\d+)?)px/.exec(g.font)||[])[1]||16), w=Math.max(px,(a[3]||1e9)<1e9?a[3]:g.measureText(String(a[0])).width);
+    box(a[1]-w-px,a[2]-px*1.6,2*w+2*px,px*3.2); add(stroke?strokePad():0); }); return f(...a); };
+  wrap('fillText',(f,a)=>text(f,a,false));
+  wrap('strokeText',(f,a)=>text(f,a,true));
+  wrap('putImageData',(f,a)=>{ B.x0=B.y0=-1e9; B.x1=B.y1=1e9; return f(...a); });
+  g.__bb={get(){ return B; },clear(){ B.x0=B.y0=Infinity; B.x1=B.y1=-Infinity; reset(); m=null; }};
+  return g;
+}
+
 const L={
   ready:false,
   load(){
@@ -477,20 +526,20 @@ const L={
     this.shadow=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sc,false),transparent:true,opacity:0.5,depthWrite:false}));
     this.shadow.rotation.x=-Math.PI/2; this.shadow.renderOrder=6; S.add(this.shadow);
     // Nine, drawn by the usual 2D code into a small canvas that stands at Nine's depth
-    this.cc=mkcv(4,4); this.cg=this.cc.getContext('2d'); this.ctex=this.tex(this.cc);
-    this.catM=new T3.Mesh(this.unitPlane,this.mat({map:this.ctex,transparent:true,depthWrite:false,alphaTest:0.01}));
-    this.catM.renderOrder=12; S.add(this.catM);
     // the stage's things, drawn by its own 2D code onto sheets: one in each lane (just behind the cat's
     // line, so the cat walks in front of what stands in its lane) and one on each lane's front edge for
     // the moving floors, so their drawing is the front of their block
     this.sheets={};
-    const sheet=(name,z,order)=>{ const c=mkcv(4,4), s={c,g:c.getContext('2d'),z,used:false};
-      s.t=this.tex(c); s.m=new T3.Mesh(this.unitPlane,this.mat({map:s.t,transparent:true,depthWrite:false,alphaTest:0.01})); s.m.renderOrder=order; s.m.visible=false; S.add(s.m); this.sheets[name]=s; };
+    // Each is drawn on a canvas the size of the view (c); only the part with something on it is copied
+    // to a smaller canvas (u), and that is what goes to the GPU.
+    const mk=(z,order,alpha)=>{ const c=mkcv(4,4), u=mkcv(4,4), s={c,g:bbTrack(c.getContext('2d')),u,ug:u.getContext('2d'),z,used:false,dirty:null,big:0};
+      s.t=this.tex(u); s.m=new T3.Mesh(this.unitPlane,this.mat({map:s.t,transparent:true,depthWrite:false,alphaTest:alpha})); s.m.renderOrder=order; s.m.visible=false; S.add(s.m); return s; };
+    const sheet=(name,z,order)=>{ this.sheets[name]=mk(z,order,0.01); };
     sheet('back',LZ[1]-6,9); sheet('front',LZ[0]-6,10); sheet('backEdge',ZM+0.8,11); sheet('frontEdge',ZF+0.8,13);
     // sparks, hints and the checkpoint lantern, on a sheet in the front lane
-    this.fc=mkcv(4,4); this.fg=this.fc.getContext('2d'); this.ftex=this.tex(this.fc);
-    this.fxM=new T3.Mesh(this.unitPlane,this.mat({map:this.ftex,transparent:true,depthWrite:false,alphaTest:0.004}));
-    this.fxM.renderOrder=14; S.add(this.fxM);
+    this.fx=mk(LZ[0]+2,14,0.004);
+    // Nine, at its lane's depth
+    this.catS=mk(0,12,0.01);
   },
   dispose(){
     if(this.disp) for(const d of this.disp){ try{ d.dispose&&d.dispose(); }catch(_){} }
@@ -502,18 +551,39 @@ const L={
   },
   // start a sheet for this frame: the visible stretch of the stage, k canvas pixels per game pixel
   sheetBegin(s,x0,y0,pw,ph,k){
-    if(this.canvasFor(s.c,null,null,Math.ceil(pw*k),Math.ceil(ph*k))){ s.t.dispose(); s.t=this.tex(s.c); s.m.material.map=s.t; s.m.material.needsUpdate=true; }
-    const g=s.g; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,s.c.width,s.c.height);
+    const g=s.g;
+    if(this.canvasFor(s.c,null,null,Math.ceil(pw*k),Math.ceil(ph*k))) s.dirty=null; // a new size starts empty
+    g.setTransform(1,0,0,1,0,0);
+    // only what was drawn last time needs clearing
+    if(s.dirty) g.clearRect(s.dirty[0],s.dirty[1],s.dirty[2],s.dirty[3]);
+    g.__bb.clear();
     g.setTransform(k,0,0,k,-x0*k,-y0*k); g.imageSmoothingEnabled=false;
     s.box=[x0,y0,pw,ph]; s.used=false;
     return g;
   },
   sheetEnd(s){
+    const W=s.c.width, H=s.c.height, b=s.g.__bb.get();
+    const rx0=Math.max(0,Math.floor(b.x0)), ry0=Math.max(0,Math.floor(b.y0)), rx1=Math.min(W,Math.ceil(b.x1)), ry1=Math.min(H,Math.ceil(b.y1));
+    if(!(rx1>rx0&&ry1>ry0)){ s.dirty=null; s.m.visible=false; return; }
+    s.dirty=[rx0,ry0,rx1-rx0,ry1-ry0];
     s.m.visible=s.used;
     if(!s.used) return;
-    const [x0,y0,pw,ph]=s.box;
+    // the canvas that goes to the GPU: in steps of 64 pixels, grown at once, shrunk after a while of
+    // being more than twice too big, so it isn't made anew every frame
+    const nw=Math.min(W,Math.ceil((rx1-rx0)/64)*64), nh=Math.min(H,Math.ceil((ry1-ry0)/64)*64), u=s.u;
+    s.big=u.width*u.height>2*nw*nh?s.big+1:0;
+    if(u.width<nw||u.height<nh||u.width>W||u.height>H||s.big>45){
+      const fresh=s.big>45||u.width>W||u.height>H;
+      u.width=fresh?nw:Math.max(nw,u.width); u.height=fresh?nh:Math.max(nh,u.height); s.big=0;
+      s.t.dispose(); s.t=this.tex(u); s.m.material.map=s.t; s.m.material.needsUpdate=true;
+    }
+    const uw=u.width, uh=u.height, ox=Math.max(0,Math.min(rx0,W-uw)), oy=Math.max(0,Math.min(ry0,H-uh));
+    const ug=s.ug; ug.globalCompositeOperation='copy'; ug.imageSmoothingEnabled=false;
+    ug.drawImage(s.c,ox,oy,uw,uh,0,0,uw,uh);
     s.t.needsUpdate=true;
-    s.m.scale.set(pw,ph,1); s.m.position.set(x0+pw/2,-(y0+ph/2),s.z);
+    // the same texels per game pixel as the whole sheet had (its size was rounded up to whole pixels)
+    const [x0,y0,pw,ph]=s.box, fx=pw/W, fy=ph/H;
+    s.m.scale.set(uw*fx,uh*fy,1); s.m.position.set(x0+(ox+uw/2)*fx,-(y0+(oy+uh/2)*fy),s.z);
   },
   frame3d(R,w,ui,dt){
     if(this.failed) return false;
@@ -572,12 +642,9 @@ const L={
     // Nine
     {
       const k=2, bw=170, bh=260, x0=Math.round(P.x-bw/2), y0=Math.round(Math.min(P.y,WH+20)+50-bh);
-      if(this.canvasFor(this.cc,null,null,bw*k,bh*k)){ this.ctex.dispose(); this.ctex=this.tex(this.cc); this.catM.material.map=this.ctex; this.catM.material.needsUpdate=true; }
-      const g=this.cg; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,this.cc.width,this.cc.height);
-      g.setTransform(k,0,0,k,-x0*k,-y0*k); g.imageSmoothingEnabled=false;
+      const s=this.catS, g=this.sheetBegin(s,x0,y0,bw,bh,k); s.used=true; s.z=laneZ(P.laneT);
       R.drawCat(g,w,ui);
-      this.ctex.needsUpdate=true;
-      this.catM.scale.set(bw,bh,1); this.catM.position.set(x0+bw/2,-(y0+bh/2),laneZ(P.laneT));
+      this.sheetEnd(s);
     }
     // its shadow on the floor under it
     {
@@ -616,18 +683,14 @@ const L={
     }
     // sparks, hints, the checkpoint, the weather
     {
-      const k=clamp(Math.ceil(v.scale*4)/4,1,2);
-      if(this.canvasFor(this.fc,null,null,Math.ceil(pw*k),Math.ceil(ph*k))){ this.ftex.dispose(); this.ftex=this.tex(this.fc); this.fxM.material.map=this.ftex; this.fxM.material.needsUpdate=true; }
-      const g=this.fg; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,this.fc.width,this.fc.height);
-      g.setTransform(k,0,0,k,-x0*k,-y0*k); g.imageSmoothingEnabled=false;
+      const k=clamp(Math.ceil(v.scale*4)/4,1,2), g=this.sheetBegin(this.fx,x0,y0,pw,ph,k); this.fx.used=true;
       if(ui.cp) R.drawCheckpoint(g,ui.cp,w.t,R.whiteOf(R.imgs.sit));
       this.hints(R,g,w,ui,null,false);
       R.drawGhosts(g,w,dt);
       if(R.ambient) R.ambient(g,w,T);
       R.drawParts(g,dt);
       if(T.rain&&R.drawRain) R.drawRain(g,w,v,cam,dt);
-      this.ftex.needsUpdate=true;
-      this.fxM.scale.set(pw,ph,1); this.fxM.position.set(x0+pw/2,-(y0+ph/2),LZ[0]+2);
+      this.sheetEnd(this.fx);
     }
     this.r.render(this.scene,C);
     const out=R.g;
