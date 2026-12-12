@@ -15,6 +15,7 @@ const ZW=-130, ZM=-45, ZF=40, LZ=[(ZM+ZF)/2,(ZW+ZM)/2];
 const PADW=260, FOV=30, TAN=Math.tan(FOV*Math.PI/360);
 // the camera: how much closer than the flat view, how far it looks down, at what height and depth
 const CAM={near:0.84,tilt:0.56,aim:80,z:-45};
+const WALL_DROP=44;
 // 2D: where each lane's floor is drawn (the cat's feet), and the top of the floor
 const Y2=[G-10,G-38], TOP2=G-50, MID2=G-24;
 const laneZ=t=>LZ[0]+(LZ[1]-LZ[0])*t;
@@ -494,7 +495,7 @@ const L={
   hallLamps(W){ const out=[]; for(let x=455;x<W+PADW;x+=640) out.push(x); return out; },
   // a card on the wall: drawn at twice the size, with its cut edge, its thickness and its shadow on the wall
   wallCard(draw,w,h,x,y,z,o={}){
-    const T3=this.T3, S=this.scene, k=2, src=mkcv(w*k,h*k), sg=src.getContext('2d'); sg.scale(k,k); draw(sg);
+    const T3=this.T3, S=this.scene, k=o.k||(w*h>12000?1:2), src=mkcv(w*k,h*k), sg=src.getContext('2d'); sg.scale(k,k); draw(sg);
     const c=mkcv(w*k+4,h*k+4), g=c.getContext('2d');
     for(const [dx,dy] of [[0,0],[2,0],[4,0],[0,2],[4,2],[0,4],[2,4],[4,4]]) g.drawImage(src,dx,dy);
     g.globalCompositeOperation='source-in'; g.fillStyle=o.edge||PAPER; g.fillRect(0,0,c.width,c.height); g.globalCompositeOperation='source-over'; g.drawImage(src,2,2);
@@ -523,6 +524,75 @@ const L={
     // the lamps
     for(const lx of this.hallLamps(W)) this.wallCard(g=>{ g.fillStyle='#3a2a1e'; g.fillRect(9,0,13,4); g.fillRect(13,3,5,20); g.fillStyle='#f0d68a'; g.beginPath(); g.moveTo(7,22); g.lineTo(24,22); g.lineTo(30,42); g.lineTo(1,42); g.closePath(); g.fill(); g.strokeStyle='#3a2a1e'; g.lineWidth=2; g.stroke(); },31,44,lx-15,168,ZW+2.5);
   },
+  // the window holes of 'ただいま': the night behind each and its moon a little in front of it
+  skyHole(cx,cy,mx,my,warm){
+    const S=this.scene, T3=this.T3, ZB=ZW-34;
+    const sky=mkcv(240,200), kg=sky.getContext('2d'), gr=kg.createLinearGradient(0,0,0,200); gr.addColorStop(0,'#141634'); gr.addColorStop(1,warm?'#3b3466':'#33305e'); kg.fillStyle=gr; kg.fillRect(0,0,240,200);
+    for(let i=0;i<70;i++){ const s=hsh(i*5.3+cx)<0.2?2:1; kg.fillStyle='rgba(255,248,220,'+(0.35+hsh(i+cx)*0.6)+')'; kg.fillRect(hsh(i*3.1+cx)*240|0,hsh(i*7.7+cx)*200|0,s,s); }
+    kg.fillStyle=kg.createPattern(this.grain,'repeat'); kg.fillRect(0,0,240,200);
+    const sm=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sky,false)})); sm.scale.set(240,200,1); sm.position.set(cx,-cy,ZB); S.add(sm);
+    this.wallCard(g=>{ g.fillStyle='#fff1c0'; g.beginPath(); g.arc(11,11,10,0,TAU); g.fill(); g.globalCompositeOperation='destination-out'; g.beginPath(); g.arc(16,7,9,0,TAU); g.fill(); },22,22,mx,my,ZB+12,{edge:'#e9dca6',shadow:false});
+  },
+  // what stands against the wall of each stage, cut from card: a few kinds per place, spaced along
+  // the stage and kept away from the door, so the back of every stage is a diorama like the hallway
+  themeCards(w,theme,W){
+    const out=[], gx=w.goal?w.goal.x:-1e9, Z=ZW+2.5;
+    const free=(x,wd)=>x+wd<gx-70||x>gx+70;
+    const put=(draw,wd,h,x,y,o)=>{ if(free(x,wd)) out.push(this.wallCard(draw,wd,h,x,y,(o&&o.z)||Z,o)); };
+    const rows=(g,x,y,cw,ch,n,m,lit,dark,seed)=>{ for(let i=0;i<n;i++) for(let j=0;j<m;j++){ g.fillStyle=hsh(seed+i*7+j*13)<0.3?lit:dark; g.fillRect(x+j*(cw+5),y+i*(ch+6),cw,ch); } };
+    const gear=(g,cx,cy,r,n,col,hole)=>{ g.fillStyle=col; g.beginPath();
+      for(let i=0;i<n*2;i++){ const a=i/(n*2)*TAU, rr=i%2?r:r*1.18, a2=(i+1)/(n*2)*TAU; g.lineTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr); g.lineTo(cx+Math.cos(a2)*rr,cy+Math.sin(a2)*rr); }
+      g.closePath(); g.fill(); g.globalCompositeOperation='destination-out'; g.beginPath(); g.arc(cx,cy,r*0.28,0,TAU); g.fill();
+      for(let i=0;i<5;i++){ const a=i/5*TAU; g.beginPath(); g.arc(cx+Math.cos(a)*r*0.6,cy+Math.sin(a)*r*0.6,r*0.16,0,TAU); g.fill(); }
+      g.globalCompositeOperation='source-over'; if(hole){ g.fillStyle=hole; g.beginPath(); g.arc(cx,cy,r*0.12,0,TAU); g.fill(); } };
+    const span=(x0,step,f)=>{ let i=0; for(let x=x0;x<W-60;x+=step+hsh(i*3.3+x0)*step*0.5,i++) f(x,i); };
+    if(theme==='home'){
+      for(let wx=230;wx<W-300;wx+=545) this.skyHole(wx+56,192+WALL_DROP-44,wx+66,152+WALL_DROP-44,true);
+      put(g=>{ g.fillStyle='#4a3a2a'; g.fillRect(0,0,58,44); g.fillStyle='#e9dcc0'; g.fillRect(5,5,48,34); g.fillStyle='#7a6850'; g.beginPath(); g.arc(22,16,5,0,TAU); g.fill(); g.fillRect(16,21,12,14); g.fillStyle='#222'; g.fillRect(35,28,12,7); g.beginPath(); g.arc(45,26,4,0,TAU); g.fill(); },58,44,W-300,225);
+      span(560,545,x=>put(g=>{ g.fillStyle='#2a2018'; g.fillRect(9,0,13,4); g.fillRect(13,3,5,20); g.fillStyle='#e9c97e'; g.beginPath(); g.moveTo(7,22); g.lineTo(24,22); g.lineTo(30,42); g.lineTo(1,42); g.closePath(); g.fill(); g.strokeStyle='#2a2018'; g.lineWidth=2; g.stroke(); },31,44,x,150));
+    }else if(theme==='alley'){
+      span(140,330,(x,i)=>{ const k=i%3;
+        if(k===0) put(g=>{ g.fillStyle='#5d6470'; g.fillRect(4,0,10,260); for(let y=30;y<260;y+=70){ g.fillStyle='#454b55'; g.fillRect(0,y,18,8); } },18,262,x,G-262);
+        else if(k===1) put(g=>{ g.fillStyle='#8a8f96'; g.fillRect(0,0,70,46); g.fillStyle='#5c6168'; g.beginPath(); g.arc(24,23,16,0,TAU); g.fill(); g.strokeStyle='#8a8f96'; g.lineWidth=3; for(let a=0;a<4;a++){ g.beginPath(); g.moveTo(24,23); g.lineTo(24+Math.cos(a*1.57+0.4)*15,23+Math.sin(a*1.57+0.4)*15); g.stroke(); } g.fillStyle='#6f747b'; for(let y=8;y<40;y+=7) g.fillRect(46,y,18,3); },70,46,x,G-230);
+        else put(g=>{ g.fillStyle='#d8c9a8'; g.fillRect(0,0,52,70); g.fillStyle='#b5463c'; g.fillRect(5,6,42,26); g.fillStyle='#2b2b33'; g.fillRect(8,38,36,4); g.fillRect(8,46,28,4); g.fillRect(8,54,32,4); },52,70,x,G-190);
+      });
+      span(380,520,x=>put(g=>{ g.fillStyle='#3d4450'; g.fillRect(0,8,40,50); g.fillStyle='#4f5764'; g.fillRect(-0,0,44,10); g.fillStyle='#2d333c'; for(let y=18;y<56;y+=10) g.fillRect(4,y,32,2); },44,58,x,G-58));
+    }else if(theme==='factory'){
+      span(120,300,(x,i)=>{ const k=i%3;
+        if(k===0){ const r=34+hsh(i)*22; put(g=>gear(g,r*1.2,r*1.2,r,10,'#7a5a3e','#3a2a1e'),r*2.4,r*2.4,x,G-200-r); }
+        else if(k===1) put(g=>{ g.fillStyle='#8b6a4a'; g.fillRect(0,20,120,16); g.fillRect(100,20,16,120); g.fillStyle='#6d5038'; g.fillRect(30,14,10,28); g.fillRect(96,60,24,10); g.fillStyle='#b04a32'; g.beginPath(); g.arc(35,10,9,0,TAU); g.fill(); },122,142,x,G-200);
+        else put(g=>{ g.fillStyle='#e0b23a'; g.beginPath(); g.moveTo(26,0); g.lineTo(52,46); g.lineTo(0,46); g.closePath(); g.fill(); g.fillStyle='#2a2018'; g.fillRect(24,14,5,18); g.fillRect(24,36,5,5); },52,46,x,G-150);
+      });
+      span(360,470,x=>put(g=>{ g.fillStyle='#9a7650'; g.fillRect(0,0,56,48); g.strokeStyle='#6b4f34'; g.lineWidth=3; g.strokeRect(2,2,52,44); g.beginPath(); g.moveTo(2,2); g.lineTo(54,46); g.moveTo(54,2); g.lineTo(2,46); g.stroke(); },56,48,x,G-48));
+    }else if(theme==='sewer'){
+      span(100,280,(x,i)=>{ const k=i%3;
+        if(k===0) put(g=>{ g.fillStyle='#4a4458'; g.fillRect(0,0,64,40); g.fillStyle='#1c1826'; g.beginPath(); g.arc(32,40,24,Math.PI,0); g.fill(); g.fillStyle='#5a6e72'; g.fillRect(26,40,12,30); },64,72,x,G-200);
+        else if(k===1) put(g=>{ g.fillStyle='#6a6070'; g.fillRect(0,0,6,150); g.fillRect(30,0,6,150); for(let y=10;y<150;y+=22) g.fillRect(0,y,36,5); },36,150,x,G-152);
+        else put(g=>{ g.fillStyle='#3e3a48'; g.fillRect(0,0,70,48); g.fillStyle='#25212e'; for(let xx=6;xx<66;xx+=9) g.fillRect(xx,6,4,36); },70,48,x,G-230);
+      });
+    }else if(theme==='lab'){
+      span(160,320,(x,i)=>{ const k=i%3;
+        if(k===0) put(g=>{ g.fillStyle='#c9ced3'; g.fillRect(0,0,80,130); g.fillStyle='#9aa3ab'; g.fillRect(0,40,80,4); g.fillRect(0,86,80,4); const c=['#5fb3a8','#e07a5f','#8fb36a']; for(let s=0;s<2;s++) for(let j=0;j<3;j++){ g.fillStyle=c[(j+s)%3]; g.fillRect(10+j*24,20+s*46,10,20); g.beginPath(); g.arc(15+j*24,40+s*46,8,0,Math.PI); g.fill(); } },80,130,x,G-130);
+        else if(k===1) put(g=>{ g.fillStyle='#3c4248'; g.fillRect(0,0,74,52); g.fillStyle='#7fe0c0'; g.fillRect(5,5,64,38); g.fillStyle='#3c4248'; g.beginPath(); g.moveTo(5,30); for(let xx=5;xx<70;xx+=8) g.lineTo(xx,24+Math.sin(xx*0.4)*8); g.lineTo(69,43); g.lineTo(5,43); g.fill(); g.fillRect(30,52,14,10); },74,62,x,G-260);
+        else put(g=>{ g.fillStyle='#f2d14a'; g.fillRect(0,0,40,40); g.fillStyle='#2a2e33'; g.beginPath(); g.arc(20,20,6,0,TAU); g.fill(); for(let a=0;a<3;a++){ g.beginPath(); g.moveTo(20,20); g.arc(20,20,15,a*2.09-0.5,a*2.09+0.5); g.fill(); } },40,40,x,G-220);
+      });
+    }else if(theme==='roof'){
+      span(-120,190,(x,i)=>{ const bw=90+hsh(i*1.9)*80, bh=120+hsh(i*2.7)*150;
+        put(g=>{ g.fillStyle='#141a2c'; g.fillRect(0,0,bw,bh); rows(g,10,14,8,10,Math.floor((bh-20)/16),Math.floor((bw-14)/13),'#ffd28a','#222a40',i*17); },bw,bh,x,G-bh,{z:ZW+2.5,dx:8}); });
+      span(300,600,x=>put(g=>{ g.fillStyle='#2a3046'; g.fillRect(6,0,44,38); g.fillRect(4,36,6,26); g.fillRect(46,36,6,26); g.fillStyle='#3a4260'; g.fillRect(6,8,44,4); },56,62,x,G-62,{z:ZW+8}));
+    }else if(theme==='station'){
+      span(200,420,(x,i)=>{ const k=i%3;
+        if(k===0) put(g=>{ g.fillStyle='#2d5a8a'; g.fillRect(0,0,110,40); g.fillStyle='#fff'; g.fillRect(8,10,94,4); g.fillRect(8,20,70,4); g.fillRect(8,30,82,4); },110,40,x,G-230);
+        else if(k===1) put(g=>{ g.fillStyle='#e9e4d6'; g.beginPath(); g.arc(24,24,22,0,TAU); g.fill(); g.strokeStyle='#2a2a2e'; g.lineWidth=3; g.stroke(); g.beginPath(); g.moveTo(24,24); g.lineTo(24,9); g.moveTo(24,24); g.lineTo(35,28); g.stroke(); },48,48,x,G-250);
+        else put(g=>{ g.fillStyle='#c84e3c'; g.fillRect(0,0,56,74); g.fillStyle='#f3ecdc'; g.fillRect(6,8,44,30); g.fillStyle='#2a2a2e'; g.fillRect(8,46,40,4); g.fillRect(8,56,30,4); },56,74,x,G-190);
+      });
+      span(320,560,x=>put(g=>{ g.fillStyle='#6b5a46'; g.fillRect(0,0,96,8); g.fillRect(6,8,6,22); g.fillRect(84,8,6,22); g.fillStyle='#8a7458'; g.fillRect(0,-0,96,4); },96,30,x,G-30,{z:ZW+8}));
+    }else if(theme==='clock'){
+      span(60,250,(x,i)=>{ const r=28+hsh(i*2.3)*46, col=i%2?'#8a6a3a':'#a07c44';
+        put(g=>gear(g,r*1.2,r*1.2,r,8+((r/8)|0),col,'#3e2a18'),r*2.4,r*2.4,x,40+hsh(i*5.1)*(G-150-r*2)); });
+    }
+    return out;
+  },
   // wooden floorboards printed on paper: each board outlined in ink, with a little grain drawn along it
   boardsPaper(g,x0,w,d,seed){
     g.fillStyle='#a8774c'; g.fillRect(0,0,w,d);
@@ -540,7 +610,7 @@ const L={
     if(key===this.key) return;
     this.dispose();
     this.key=key;
-    const T3=this.T3, R=this.R, theme=w.def.theme, T=R.TH[theme], W=w.W, hall=theme==='hall';
+    const T3=this.T3, R=this.R, theme=w.def.theme, T=R.TH[theme], W=w.W, hall=theme==='hall', home=theme==='home';
     const S=this.scene=new T3.Scene();
     this.laneTops=[[],[]]; this.laneLit=-1;
     this.r.setClearColor(new T3.Color('#050407'),1);
@@ -560,7 +630,11 @@ const L={
       g.fillStyle=T.edge||'#bfae8a'; g.fillRect(-PADW,y0,ww,-y0);
       if(hall){ g.fillStyle='#2a2638'; g.fillRect(-PADW,y0,ww,-y0); this.hallWall(g,W); }
       else{
+        // the view looks down onto the diorama, so the picture on the wall is let down a little to stay in
+        // sight; the skirting along the floor is kept where it was
         T.bg(g,W+PADW);
+        if(!T.dark){ g.save(); g.beginPath(); g.rect(-PADW,y0,ww,G-26-y0); g.clip(); g.translate(0,WALL_DROP); T.bg(g,W+PADW); g.restore(); }
+        if(home) for(let wx=230;wx<W-300;wx+=545) g.clearRect(wx+6,102+WALL_DROP,100,92);
         g.save(); g.setTransform(-1,0,0,1,PADW,0); g.drawImage(c,PADW,0,PADW,y1-y0,0,0,PADW,y1-y0); g.restore();
       }
       // paper: grain over the whole sheet, the room a little darker up by the ceiling, and a soft shadow
@@ -570,10 +644,10 @@ const L={
       g.fillStyle=g.createPattern(this.grain,'repeat'); g.fillRect(0,0,ww,y1-y0);
       const top=g.createLinearGradient(0,0,0,y1-y0); top.addColorStop(0,'rgba(10,8,30,.5)'); top.addColorStop(0.55,'rgba(10,8,30,.12)'); top.addColorStop(0.9,'rgba(10,8,30,0)'); top.addColorStop(1,'rgba(10,8,30,.45)');
       g.fillStyle=top; g.fillRect(0,0,ww,y1-y0); g.globalCompositeOperation='source-over'; g.restore();
-      const m=new T3.Mesh(this.keep(new T3.PlaneGeometry(ww,y1-y0)),this.mat({map:this.tex(c),transparent:hall,alphaTest:hall?0.5:0}));
+      const m=new T3.Mesh(this.keep(new T3.PlaneGeometry(ww,y1-y0)),this.mat({map:this.tex(c),transparent:hall||home,alphaTest:hall||home?0.5:0}));
       m.position.set(-PADW+ww/2,-(y0+y1)/2,ZW);
       S.add(m);
-      if(hall) this.hallCards(W);
+      if(hall) this.hallCards(W); else this.themeCards(w,theme,W);
       // a dark floor far below, so a gap reads as deep
       const pit=new T3.Mesh(this.unitPlane,this.col(T.pit||'#020103')); pit.rotation.x=-Math.PI/2; pit.scale.set(ww,ZF-ZW-2,1); pit.position.set(-PADW+ww/2,-(WH+60),(ZW+ZF)/2); S.add(pit);
     }
@@ -663,7 +737,8 @@ const L={
     const mk=(z,order,alpha)=>{ const c=mkcv(4,4), u=mkcv(4,4), s={c,g:bbTrack(c.getContext('2d')),u,ug:u.getContext('2d'),z,used:false,dirty:null,big:0};
       s.t=this.tex(u); s.m=new T3.Mesh(this.unitPlane,this.mat({map:s.t,transparent:true,depthWrite:false,alphaTest:alpha})); s.m.renderOrder=order; s.m.visible=false; S.add(s.m); return s; };
     const sheet=(name,z,order)=>{ this.sheets[name]=mk(z,order,0.01); };
-    sheet('back',LZ[1]-6,9); sheet('front',LZ[0]-6,10); sheet('backEdge',ZM+0.8,11); sheet('frontEdge',ZF+0.8,13);
+    sheet('back',LZ[1]-6,9); sheet('front',LZ[0]-6,10);
+    for(const n of ['back','front']){ const s=this.sheets[n]; s.edge=new T3.Mesh(this.unitPlane,this.mat({map:s.t,color:new T3.Color(CARD_EDGE),transparent:true,depthWrite:false,alphaTest:0.5})); s.edge.renderOrder=s.m.renderOrder-0.5; s.edge.visible=false; S.add(s.edge); } sheet('backEdge',ZM+0.8,11); sheet('frontEdge',ZF+0.8,13);
     // sparks, hints and the checkpoint lantern, on a sheet in the front lane
     this.fx=mk(LZ[0]+2,14,0.004);
     // Nine, at its lane's depth, a card like the rest: its edge a little behind and above
