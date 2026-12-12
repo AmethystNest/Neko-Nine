@@ -46,6 +46,8 @@ node tests/wingmode.test.js        # 羽の救済
 node tests/save.test.js            # セーブ（Playwright が入っていないと飛ばされる）
 ```
 
+GitHub に push するかプルリクエストを出すと、`.github/workflows/test.yml` が上のテスト（セーブ以外）を自動で回します。
+
 デバッグ用: `index.html?stage=7` で指定ステージから、`index.html?ending=30` でエンディングを表示。
 この2つで起動したときは、本物のセーブデータを書き換えません。
 `?debug`（または `#debug`）で当たり判定・足場・罠の範囲・トリガー位置と FPS を表示。

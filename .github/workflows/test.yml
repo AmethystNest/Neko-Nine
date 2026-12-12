@@ -1,0 +1,31 @@
+# Runs the headless checks in tests/ on every push and pull request.
+# Nothing to install: the tests use only Node and the game's own scripts.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Stages (lap 1)
+        run: node tests/stages.test.js
+      - name: Stages (lap 1) at 144 Hz steps
+        run: DT=144 node tests/stages.test.js
+      - name: Stages (lap 2)
+        run: node tests/loop2.test.js
+      - name: Frame pacing
+        run: node tests/loop.test.js
+      - name: Wing rescue
+        run: node tests/wingmode.test.js
+      # save.test.js needs a real browser (Playwright) and skips itself without one.
