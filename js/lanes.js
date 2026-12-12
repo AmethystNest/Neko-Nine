@@ -448,10 +448,6 @@ const L={
     if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; return true; }
     return false;
   },
-  canvasFor(cv,g,tx,w,h){
-    if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; return true; }
-    return false;
-  },
   // start a sheet for this frame: the visible stretch of the stage, k canvas pixels per game pixel
   sheetBegin(s,x0,y0,pw,ph,k){
     if(this.canvasFor(s.c,null,null,Math.ceil(pw*k),Math.ceil(ph*k))){ s.t.dispose(); s.t=this.tex(s.c); s.m.material.map=s.t; s.m.material.needsUpdate=true; }

@@ -532,7 +532,7 @@ const LANES3=Object.assign({},STAGES[2],{
     const A=F.Crusher({x:330,w:90,h:150,tx:285,delay:0.2,fallSpeed:920,hold:0.55,riseSpeed:430,lane:0});
     const B=F.Crusher({x:420,w:90,h:150,delay:0.05,fallSpeed:1100,hold:0.7,riseSpeed:430,lane:0,
       when:w=>w.P.x>=408 && A.st==='done'});
-    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; return true; };
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
     return [A,B,
       F.Shot({from:'left',y:G-22,w:54,h:8,speed:720,delay:0.1,style:'bolt',lane:0,when:yours(w=>B.st==='hold'&&w.P.x<540)}),
       F.DropFloor({x:600,w:140,delay:0.14,speed:520,lane:0}),
@@ -542,8 +542,35 @@ const LANES3=Object.assign({},STAGES[2],{
   }
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2,LANES3];
+// Stage 4 in two lanes: the first jet and the stone come up in the lane you are in. By the exit a
+// jet stands in each lane, too tall to jump, and they take turns: the one in your lane goes first.
+// Wait for yours to drop, or step across to the one that is down.
+const LANES4=Object.assign({},STAGES[3],{
+  lanes:true,
+  floors:[[0,432],[528,1000]],
+  floorsBack:[[0,432],[528,1000]],
+  checkpoint:{x:555},
+  goal:{x:905,lane:1},
+  ents:F=>{
+    const yours=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+    // the two jets by the exit: from the first step past x 735, a 2 s rhythm; your lane's jet first
+    const PER=2.0;
+    const jet=k=>F.Spikes({x:779,w:92,maxH:200,riseSpeed:900,hold:0.5,fallSpeed:900,repeat:true,offT:0.02,style:'jet',se:'waterjet',lane:k,
+      when:w=>{ const f=w.flags;
+        if(f.jetT===undefined){ if(w.P.x<735||w.P.dead) return false; f.jetT=w.t; f.jetL=w.P.lane; }
+        const ph=(w.t-f.jetT)%PER, first=k===f.jetL;
+        return first?ph<0.1:(ph>=PER/2&&ph<PER/2+0.1); }});
+    return [
+      F.Spikes({x:292,w:96,maxH:42,delay:0.12,riseSpeed:300,hold:0.48,fallSpeed:220,style:'jet',se:'waterjet',lane:0,when:yours(w=>w.P.x>=280)}),
+      F.DropFloor({x:432,w:96,delay:0.5,crack:true,gravity:1500,se:'floorbreak',style:'crumble',lane:0}),
+      F.FallBlock({x:649,w:82,h:86,y0:90-86,delay:0.16,speed:760,solid:true,style:'stone',shadow:true,lane:0,when:yours(w=>w.P.x>=565)}),
+      jet(0), jet(1)
+    ];
+  }
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES};
 })(typeof window!=='undefined'?window:globalThis);
