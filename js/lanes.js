@@ -164,6 +164,13 @@ const L={
   },
   // the stage's own drawing of a thing, moved down by dy (the back lane is drawn higher)
   drawEnt(g,e,w,T,dy){
+    // something as deep as the alley (in both lanes): its top runs back from the front lane to the back one
+    if(e.wide){
+      const top=dy2(1)-dy2(0);
+      g.save(); g.translate(0,dy);
+      for(const s of e.solids){ if(s.on===false) continue; g.fillStyle=e.roof||'#c4c8cf'; g.fillRect(s.x,s.y+top,s.w,-top); g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(s.x,s.y+top,s.w,2); }
+      g.restore();
+    }
     if(dy){ g.save(); g.translate(0,dy); e.draw(g,w,T); g.restore(); }
     else e.draw(g,w,T);
   },
@@ -378,6 +385,8 @@ const L={
       const topM=[0,1].map(l=>this.col(mixc(o.top?o.top[0]:o.body,o.body,l?0.5:0.25)));
       const frontM=this.col(o.body||'#333');
       this.movers=[];
+      this.wides=[];
+      this.wideMesh=c=>{ const top=this.col(c), side=this.col(mixc(c,'#000000',0.25)); const m=new T3.Mesh(this.unitBox,[side,side,top,this.darkMat,this.darkMat,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
       this.moverMesh=lane=>{ const m=new T3.Mesh(this.unitBox,[this.endMat,this.endMat,topM[lane],this.endMat,frontM,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
     }
     // sprites at their depth
@@ -470,6 +479,19 @@ const L={
         }
       }
       for(let i=n;i<this.movers.length;i++) if(this.movers[i]) this.movers[i].visible=false;
+      // things as deep as the place (in both lanes), like the alley's truck: a box from the wall to the front
+      let k=0;
+      for(const e of w.ents){
+        if(!e.wide) continue;
+        for(const s of e.solids){
+          if(s.on===false||s.w<0.5) continue;
+          const h=Math.min(s.h||12,WH+420-s.y);
+          let m=this.wides[k]; if(!m) m=this.wides[k]=this.wideMesh(e.roof||'#c4c8cf');
+          m.visible=true; m.scale.set(s.w,h,ZF-ZW-8); m.position.set(s.x+s.w/2,-(s.y+h/2),(ZW+ZF)/2+2);
+          k++;
+        }
+      }
+      for(let i=k;i<this.wides.length;i++) this.wides[i].visible=false;
     }
     // Nine
     {
@@ -502,7 +524,7 @@ const L={
       for(const pass of [0,1]) for(const e of w.ents){
         if(!e.draw||OWN(e)||!!e.front!==!!pass) continue;
         if(e.x!==undefined&&!vis(e)&&e.kind!=='wind'&&e.kind!=='lightning'&&e.kind!=='dark'&&e.kind!=='shadow') continue;
-        const lane=this.laneOf(e)>=0.5?1:0, edge=e.solids.some(s=>PLATFORM[s.kind]);
+        const lane=this.laneOf(e)>=0.5?1:0, edge=e.wide||e.solids.some(s=>PLATFORM[s.kind]);
         const n=(lane?'back':'front')+(edge?'Edge':'');
         e.draw(gs[n],w,T); SH[n].used=true;
       }

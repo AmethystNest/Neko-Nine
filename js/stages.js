@@ -501,8 +501,26 @@ const LANES1=Object.assign({},STAGES[0],{
   ]
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1];
+// Stage 2 in two lanes: the alley is narrow. The pot falls into whichever lane you are walking in,
+// and the truck is as wide as the alley, so stepping aside does not help: get on its roof. The
+// roadworks plate lies in the front lane; the back lane is an open hole.
+const LANES2=Object.assign({},STAGES[1],{
+  lanes:true,
+  floors:[[0,350],[500,680],[880,1000]],
+  floorsBack:[[0,350],[500,680],[880,1000]],
+  checkpoint:{x:590},
+  goal:{x:905,lane:1},
+  ents:F=>[
+    F.Deco({type:'window',x:304,y:150,lane:1}),
+    F.FallBlock({x:292,w:24,h:24,y0:130,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:1,
+      when:(w,e)=>{ if(w.P.x<205) return false; e.lane=w.P.lane; return true; }}),
+    F.Truck({startX:1010,minX:470,speed:520,wide:true,roof:'#d4d7dc',when:w=>w.P.x>=640&&w.P.x<760}),
+    F.TrapFloor({x:680,w:200,dir:'mid',delay:0.05,speed:900,style:'plate',lane:0,armed:w=>!!w.flags.wallDone})
+  ]
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES};
 })(typeof window!=='undefined'?window:globalThis);

@@ -36,4 +36,6 @@ jobs:
         run: node tests/lanes.test.js
       - name: Stage 1 in two lanes at 144 Hz steps
         run: DT=144 node tests/lanes.test.js
+      - name: Stage 2 in two lanes (preview)
+        run: node tests/lanes2.test.js && DT=144 node tests/lanes2.test.js
       # save.test.js needs a real browser (Playwright) and skips itself without one.
