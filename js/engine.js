@@ -1208,8 +1208,9 @@ class LanePit extends Ent{
   init(){
     this.kind='lanepit';
     this.gl=this.gap||0;                 // the lane with the gap
-    this.delay=this.delay||0.22;
-    this.reach=this.reach||560;
+    this.delay=this.delay||0.4;          // how long the plank shakes before it slides away
+    this.reach=this.reach||560;          // it starts following you this far before the gap
+    this.lock=this.lock||150;            // and stops following once you are this close
     this.pend=-1; this.pt=0;
     this.bFrom=1-this.gl; this.mv=1;     // the plank's last move, for drawing
     this.B=[0,1].map(l=>({x:this.x,y:G,w:this.w,h:WH+400-G,kind:'floor',style:'plank',lane:l,on:l!==this.gl}));
@@ -1218,16 +1219,18 @@ class LanePit extends Ent{
   }
   update(w,dt){
     const P=w.P;
-    this.mv=Math.min(1,this.mv+dt/this.delay);
-    const follow=!P.dead && P.ground && P.x<this.x-2 && P.x>this.x-this.reach;
-    if(follow && P.lane!==this.gl && this.pend<0){ this.pend=P.lane; this.pt=0; w.se('pitshift'); }
+    this.mv=Math.min(1,this.mv+dt/0.25);
+    const far=P.x>this.x-this.reach && P.x<this.x-this.lock;
+    if(!P.dead && P.ground && far && P.lane!==this.gl && this.pend<0){ this.pend=P.lane; this.pt=0; w.se('pitshift'); }
     if(this.pend>=0){
       this.pt+=dt;
-      if(this.pt>=this.delay){ this.bFrom=1-this.gl; this.gl=this.pend; this.pend=-1; this.mv=0; w.emit('lanepit',{x:this.x,w:this.w}); }
+      // a step into the plank's lane right at the edge (or in mid-air) is too quick for it
+      if(P.dead||P.x>=this.x-this.lock||P.lane!==this.pend) this.pend=-1;
+      else if(this.pt>=this.delay){ this.bFrom=1-this.gl; this.gl=this.pend; this.pend=-1; this.mv=0; w.emit('lanepit',{x:this.x,w:this.w}); }
     }
     for(const b of this.B) b.on=b.lane!==this.gl;
   }
-  // the plank's place for drawing: 0 front .. 1 back, and whether it is about to move
+  // the plank's place for drawing: 0 front .. 1 back, and how close it is to sliding away
   plank(){ const to=1-this.gl, e=1-Math.pow(1-this.mv,3); return {laneT:this.bFrom+(to-this.bFrom)*e, shake:this.pend>=0?this.pt/this.delay:0}; }
   hintRect(){ return {x:this.x,y:G-8,w:this.w,h:16}; }
 }
