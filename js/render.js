@@ -843,6 +843,7 @@ P.SpikeRow.prototype.draw=function(g,w,T){
   else spikesUp(g,this.x,this.y,this.w,this.h,'#b9bec8','#7e8490');
 };
 P.Shot.prototype.draw=function(g,w,T){
+  if(this.style==='wave'){ drawWave(g,w,this); return; }
   if(this.st!=='fly') return;
   const y=this.cy(), x=this.x, dir=this.from==='left'?1:-1;
   if(this.style==='bolt'){
@@ -886,6 +887,35 @@ P.Shot.prototype.draw=function(g,w,T){
     glow(g,front,y,22,'rgba(255,70,70,A)',0.3);
   }
 };
+// A car drives through the puddle off to the right: its headlights sweep in first,
+// then a wall of muddy water rolls down the alley at kitten height.
+function drawWave(g,w,o){
+  const dir=o.from==='left'?1:-1, y0=G;
+  if(o.st==='wait'){
+    const k=Math.min(1,o.tm/Math.max(0.01,o.delay)), hx=w.P.x-dir*520;
+    g.save(); g.globalAlpha=0.25+0.45*k; g.fillStyle='rgba(255,236,170,.22)';
+    g.beginPath(); g.moveTo(hx,y0-30); g.lineTo(hx+dir*360,y0-70); g.lineTo(hx+dir*360,y0+4); g.lineTo(hx,y0-14); g.fill(); g.restore();
+    return;
+  }
+  if(o.st!=='fly') return;
+  const x=o.x, t=o.ft, H=o.h+6, L=x-o.w/2-10, R=x+o.w/2+10, front=dir>0?R:L, back=dir>0?L:R;
+  // trailing headlight glow, so the player reads "car" and not "monster"
+  glow(g,back-dir*70,y0-22,60,'rgba(255,236,170,A)',0.35);
+  // spray thrown back off the crest
+  for(let i=0;i<9;i++){ const ph=(t*3+i*0.37)%1, sx=back-dir*(ph*60+i*3), sy=y0-H-8+ph*ph*40-Math.sin(i*2.1)*6;
+    circ(g,'rgba(210,228,240,'+(0.7*(1-ph)).toFixed(2)+')',sx,sy,2.2-ph); }
+  // the body of the wave: muddy at the foot, clearer near the curl
+  g.fillStyle='#4f6a78';
+  g.beginPath(); g.moveTo(back-dir*36,y0); g.quadraticCurveTo(back,y0-H*0.55,x,y0-H);
+  g.quadraticCurveTo(front+dir*4,y0-H-4,front+dir*10,y0-H*0.55); g.quadraticCurveTo(front-dir*2,y0-H*0.4,front+dir*6,y0); g.closePath(); g.fill();
+  g.fillStyle='rgba(150,190,210,.55)';
+  g.beginPath(); g.moveTo(back-dir*16,y0-4); g.quadraticCurveTo(back+dir*4,y0-H*0.5,x,y0-H+4); g.quadraticCurveTo(x+dir*6,y0-H*0.5,x-dir*2,y0-4); g.closePath(); g.fill();
+  // foam on the crest and where it hits the road
+  g.strokeStyle='#eef6fb'; g.lineWidth=3; g.lineCap='round';
+  g.beginPath(); g.moveTo(back+dir*2,y0-H*0.6); g.quadraticCurveTo(x,y0-H-6,front+dir*10,y0-H*0.55); g.stroke(); g.lineCap='butt';
+  for(let i=0;i<4;i++) circ(g,'#eef6fb',front+dir*(4+i*5),y0-2-((t*20+i*3)%4),2.4);
+  rect(g,'rgba(220,235,245,.35)',Math.min(back-dir*36,front),y0-2,Math.abs(front-(back-dir*36)),2);
+}
 P.Laser.prototype.draw=function(g,w,T){
   const x=this.x;
   rect(g,'#30353a',x-12,this.y0,24,12); rect(g,'#4a5157',x-12,this.y0,24,2); rect(g,'#1e2226',x-6,this.y0+10,12,4);
@@ -1082,6 +1112,19 @@ P.Bonk.prototype.draw=function(g,w,T){
   line(g,'rgba(0,0,0,.3)',2,[s.x,s.y+s.h/2,s.x+s.w,s.y+s.h/2]); g.fillStyle='#ffd'; g.font='bold 16px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('?',s.x+s.w/2,s.y+s.h/2);
 };
 P.Spring.prototype.draw=function(g,w,T){
+  if(this.style==='futon'){
+    const sq=this.squash, x=this.x, W_=this.w, top=G-16+sq*7, h=G-top;
+    // folded futon left out to air: two plump layers, a striped cover, a clothes peg
+    rect(g,'rgba(0,0,0,.25)',x+2,G-2,W_,3);
+    g.fillStyle='#b8c4d8'; g.beginPath(); g.ellipse(x+W_/2,G-h*0.28,W_/2+2,h*0.32,0,0,TAU); g.fill();
+    g.fillStyle='#e9eef6'; g.beginPath(); g.ellipse(x+W_/2,top+h*0.38,W_/2+1,h*0.42,0,0,TAU); g.fill();
+    g.save(); g.beginPath(); g.ellipse(x+W_/2,top+h*0.38,W_/2+1,h*0.42,0,0,TAU); g.clip();
+    for(let i=0;i<W_+8;i+=7) rect(g,'rgba(96,128,186,.55)',x-2+i,top-4,3,h);
+    g.restore();
+    rect(g,'rgba(255,255,255,.7)',x+6,top+1,W_-12,2);
+    rect(g,'#e0a040',x+W_-9,top-3,3,7);
+    return;
+  }
   const sq=this.squash, x=this.x, top=G-14+sq*6;
   // coil with a lit front edge, on a bolted base plate
   const coil=(c,lw,dx)=>{ g.strokeStyle=c; g.lineWidth=lw; g.beginPath();
@@ -1212,6 +1255,22 @@ P.DarkChase.prototype.drawOver=function(g,w,T){
   circ(g,'rgba(255,60,80,.85)',x-40,ey,3.2); circ(g,'rgba(255,60,80,.85)',x-22,ey,3.2);
 };
 P.Mover.prototype.draw=function(g,w,T){
+  if(this.style==='line'){
+    const s=this.s, ly=this.by-70, l0=this.bx-16, l1=this.bx+this.range+this.w+16;
+    const topAt=x=>{ let y=WH; for(const f of w.statics) if(x>=f.x&&x<=f.x+f.w) y=Math.min(y,f.y); return y; };
+    // poles on each roof and the line between them
+    for(const px of [l0,l1]){ line(g,'#5a4a3a',4,[px,topAt(px),px,ly-6]); rect(g,'#7a6650',px-7,ly-8,14,4); }
+    const sag=x=>ly+10*Math.sin(Math.PI*(x-l0)/(l1-l0));
+    g.strokeStyle='#cfc6b4'; g.lineWidth=1.5; g.beginPath(); for(let x=l0;x<=l1;x+=6) g.lineTo(x,sag(x)); g.stroke();
+    // a towel and a sock pegged out beside the board's run
+    const a=s.x+s.w/2, hx1=s.x+8, hx2=s.x+s.w-8;
+    line(g,'#9a8f7a',1.5,[hx1,sag(hx1),hx1,s.y]); line(g,'#9a8f7a',1.5,[hx2,sag(hx2),hx2,s.y]);
+    circ(g,'#e0a040',hx1,sag(hx1)+1,2.2); circ(g,'#e0a040',hx2,sag(hx2)+1,2.2);
+    rect(g,'#7a6044',s.x,s.y,s.w,s.h); rect(g,'#a98a62',s.x,s.y,s.w,3); rect(g,'rgba(0,0,0,.3)',s.x,s.y+s.h-2,s.w,2);
+    rect(g,'rgba(0,0,0,.3)',Math.round(a),s.y+1,1,s.h-2);
+    g.fillStyle='rgba(40,28,18,.35)'; g.fillRect(s.x+6,s.y+6,s.w*0.3,1); g.fillRect(a+5,s.y+8,s.w*0.25,1);
+    return;
+  }
   const s=this.s;
   line(g,'rgba(120,110,90,.4)',1,[s.x+10,s.y+s.h,s.x+10,WH]); line(g,'rgba(120,110,90,.4)',1,[s.x+s.w-10,s.y+s.h,s.x+s.w-10,WH]);
   rect(g,'#6b5a45',s.x,s.y,s.w,s.h); rect(g,'#9a8466',s.x,s.y,s.w,4);
@@ -1287,6 +1346,23 @@ P.Dizzy.prototype.draw=function(g,w,T){
   for(let i=0;i<3;i++){ g.beginPath(); g.arc(this.x0+14,G-70,8+i*7,w.t*2+i,w.t*2+i+4.2); g.stroke(); }
 };
 P.LightFloor.prototype.draw=function(g,w,T){
+  if(this.style==='street'){
+    const x=this.x, W_=this.w, px=x+8, hx=x+W_/2, hy=G-196, on=this.lit&&!this.flicker;
+    // the post stands in the water behind the stones; the arm reaches out over them
+    rect(g,'#23262c',px-3,hy-6,6,WH-hy+6); rect(g,'#3a3e46',px-3,hy-6,2,WH-hy+6);
+    line(g,'#23262c',4,[px,hy-4,hx,hy-4]); rect(g,'#30343c',hx-14,hy-6,28,7);
+    if(on){ glow(g,hx,hy+4,140,'rgba(255,214,140,A)',0.5);
+      g.fillStyle='rgba(255,220,150,.10)'; g.beginPath(); g.moveTo(hx-12,hy+2); g.lineTo(hx+12,hy+2); g.lineTo(x+W_+14,G); g.lineTo(x-14,G); g.fill(); }
+    rect(g,on?'#fff0c0':'#4a4d55',hx-10,hy+1,20,3);
+    if(this.lit){ g.save(); if(this.flicker) g.globalAlpha=0.55; T.floor(g,x,G,W_,WH+60-G); g.restore();
+      // wet stone: a pale rim of lamplight on the edge
+      rect(g,'rgba(255,230,170,.35)',x,G,W_,2); }
+    else { // in the dark the stones sink out of sight: just rain rings on black water
+      for(let i=0;i<3;i++){ const ph=(w.t*0.9+i*0.33)%1, rx=x+W_*(0.2+0.3*i);
+        g.strokeStyle='rgba(190,205,235,'+(0.3*(1-ph)).toFixed(2)+')'; g.lineWidth=1;
+        g.beginPath(); g.ellipse(rx,G+6,4+ph*12,1.5+ph*3,0,0,TAU); g.stroke(); } }
+    return;
+  }
   const x=this.x, lx=x+this.w/2;
   // lamp on its cord
   line(g,'#2a2a2a',2,[lx,0,lx,G-230]);
