@@ -84,12 +84,15 @@ function face(im,L,R,N,blink){
     [[0,I,I],[G,I,I],[I,I,I],[0,Pl,Pl]].forEach((row,ry)=>row.forEach((v,rx)=>{ if(v) dot(im,near[0]-1+rx,near[1]-2+ry,v); }));
     [[I,I],[G,I],[I,I],[Pl,0]].forEach((row,ry)=>row.forEach((v,rx)=>{ if(v) dot(im,far[0]-1+rx,far[1]-2+ry,v); }));
   }
-  const mx=Math.max(N[0]+2,far[0]+2), my=N[1], W=C.whisker;   // whiskers out from the far cheek, clear of the eye
+  // whiskers start at the cheek's edge on the nose's row and stick out past it, clear of the eye
+  const my=N[1]; let edge=N[0]; for(let x=im.w-1;x>=0;x--) if(im.px[(my*im.w+x)*4+3]){ edge=x; break; }
+  const mx=Math.max(edge-1,far[0]+2), W=C.whisker;
   for(const [x,y] of [[mx,my],[mx+1,my],[mx+2,my-1],[mx+3,my-1],[mx,my+1],[mx+1,my+2],[mx+2,my+2],[mx+3,my+3]]) dot(im,x,y,W);
 }
 function markerAt(im){ for(let y=0;y<im.h;y++) for(let x=0;x<im.w;x++){ const i=(y*im.w+x)*4; if(im.px[i+3]&&im.px[i]>200&&im.px[i+1]<80&&im.px[i+2]>200) return [x,y]; } return null; }
 function nineCats(out){
-  let shift=null; const YAW=0.35, TG=[-0.3,1.3,0];
+  // seen from further round the front, as the first 3D Nine was, so the body shows its depth
+  let shift=null; const YAW=0.7, TG=[-0.3,1.3,0];
   for(const [name,o] of Object.entries(NINE)){
     let im=shot(M.nine(o),44,30,TG,YAW);
     if(shift===null){ const b=bbox(im); shift=[Math.round(22-(b.x0+b.x1+1)/2),27-b.y1]; }

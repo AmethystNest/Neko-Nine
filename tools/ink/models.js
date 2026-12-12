@@ -74,14 +74,14 @@ module.exports=function(K,makeBuilder,makeSculpt){
     const knit={r:[48,49,50]}, knitL={r:[50,51]};
     const b=-(o.bob||0)*0.1, h=o.head||[0,0], sq=o.squash||0, fl=o.flutter||0;
     // the head turns toward the viewer, so both eyes sit on the face the way the 2D drawing shows them
-    const TURN=0.9, cT=Math.cos(TURN), sT=Math.sin(TURN);
+    const TURN=0.6, cT=Math.cos(TURN), sT=Math.sin(TURN);
     let hx,hy;
     if(o.sit){ hx=0.18; hy=1.78; } else { hx=0.86+h[0]*0.1; hy=1.62+b-h[1]*0.1; }
     // a point on the head, given in the head's own frame (x forward, z to its left), placed in the world
     const H=(x,y,z)=>[hx+x*cT-z*sT,hy+y,x*sT+z*cT];
     // the face points bake.js paints on: o.marker = 'eyeL' | 'eyeR' | 'nose'
-    const FACE={eyeL:H(0.5,0.06,0.27),eyeR:H(0.5,0.06,-0.27),nose:H(0.66,-0.13,0)};
-    if(o.marker){ S.ball(FACE[o.marker],0.04,{r:[52],em:true},{res:0.012}); S.bake(); return fin(B,0.35); }
+    const FACE={eyeL:H(0.52,0.06,0.22),eyeR:H(0.52,0.06,-0.22),nose:H(0.66,-0.13,0)};
+    if(o.marker){ S.ball(FACE[o.marker],0.04,{r:[52],em:true},{res:0.012}); S.bake(); return fin(B,0.7); }
     function scarf(nx,ny,tilt){
       // a thick knitted wrap round the neck in two blues, and its two ends hanging down the chest
       const ax=[Math.sin(tilt),Math.cos(tilt),0];
@@ -124,7 +124,7 @@ module.exports=function(K,makeBuilder,makeSculpt){
       headAndEars();
     }
     S.bake();
-    return fin(B,0.35);
+    return fin(B,0.7);
   }
   // a cardboard box, w x h sprite pixels, slightly soggy
   function box(w,h,seed){
