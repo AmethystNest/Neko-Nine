@@ -232,7 +232,7 @@ const L={
     if(R.dynBack) R.dynBack(g,w,T);
     const pit=th.pit, pk=pit?pit.plank():null, homeT=this.homeT(w);
     const ents=w.ents.filter(e=>e.draw&&!OWN(e)&&e.kind!=='fakedoor');
-    const inLane=(e,l)=>(e.both&&l===1&&!e.solids.some(s=>PLATFORM[s.kind]))||(this.laneOf(e)>=0.5?1:0)===l;
+    const inLane=(e,l)=>e.mid?l===1:(e.both&&l===1&&!e.solids.some(s=>PLATFORM[s.kind]))||(this.laneOf(e)>=0.5?1:0)===l;
     // the back half of the floor
     for(const s of this.floorSolids(w,1)){ g.save(); g.translate(s.x,TOP2+s.y-G); this.top2(g,s.x,s.w,MID2-TOP2,T,theme,true); g.restore(); }
     const plank=()=>{ const sh=pk.shake?Math.sin(w.t*60)*2:0, y=TOP2+(MID2-TOP2)*(1-pk.laneT);
@@ -245,14 +245,16 @@ const L={
     if(w.goal&&!hall&&(w.goal.lane||0)===1){ g.save(); g.translate(0,dy2(1)); this.drawGoal(R,g,w,T,homeT,dt); g.restore(); }
     for(const e of th.box){ if((e.lane||0)!==1) continue; const s=e.solids[0]; this.put(g,this.spr.box,s.x+s.w/2,s.y+s.h+dy2(1)); }
     // whatever stands in the back lane
-    for(const e of ents) if(inLane(e,1)&&!e.front) this.drawEnt(g,e,w,T,dy2(1));
+    for(const e of ents) if(inLane(e,1)&&!e.front&&!e.mid) this.drawEnt(g,e,w,T,dy2(1));
     const robo=th.robo, rt=robo?robo.laneT():0;
     const drawRobo=()=>{ if(robo) this.put(g,(w.t%0.8)<0.4?this.spr.roboLit:this.spr.robo,robo.x,G+dy2(rt),robo.dir<0); };
     const catLane=P.laneT;
     const drawCat=()=>{ g.save(); g.translate(0,dy2(catLane)); R.drawCat(g,w,ui); g.restore(); };
     if(robo&&rt>=0.5) drawRobo();
     if(catLane>=0.5) drawCat();
-    for(const e of ents) if(inLane(e,1)&&e.front) this.drawEnt(g,e,w,T,dy2(1));
+    for(const e of ents) if(inLane(e,1)&&e.front&&!e.mid) this.drawEnt(g,e,w,T,dy2(1));
+    // things that hang between the lanes (and reach both), drawn once between them
+    for(const e of ents) if(e.mid) this.drawEnt(g,e,w,T,dy2(0.5));
     // the front half of the floor, and its edge going down
     for(const s of this.floorSolids(w,0)){
       const oy=s.y-G;
@@ -569,7 +571,7 @@ const L={
         if(!e.draw||OWN(e)||!!e.front!==!!pass) continue;
         if(e.x!==undefined&&!vis(e)&&e.kind!=='wind'&&e.kind!=='lightning'&&e.kind!=='dark'&&e.kind!=='shadow') continue;
         const lane=this.laneOf(e)>=0.5?1:0, edge=e.wide||e.solids.some(s=>PLATFORM[s.kind]);
-        const n=(lane?'back':'front')+(edge?'Edge':'');
+        const n=e.mid?'backEdge':(lane?'back':'front')+(edge?'Edge':'');
         if(e.both&&!edge&&!lane){ e.draw(gs.back,w,T); SH.back.used=true; }
         if(e.kind==='wind'&&e.level>0.02) this.gust2(gs[n],e,w,0);
         if(e.kind==='lightning'&&e.st==='aim'&&e.target!==undefined){ for(const m of e.both?['back','front']:[n]){ this.aim3(gs[m],e,w); SH[m].used=true; } }

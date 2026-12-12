@@ -640,8 +640,33 @@ const LANES7=Object.assign({},STAGES[6],{
   }
 });
 
-// every main stage that has a two-lane version, by its index (preview, ?lanes)
-const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7];
+// Stage 8 in two lanes: the pendulums hang between the lanes and reach both; the ledge and the bell
+// span both lanes. There is a spring
+// in each lane: the front one still throws you into the spikes, the one in the back is gentler and
+// lifts you onto the ledge. The door at the bottom is in the back lane.
+const LANES8=Object.assign({},STAGES[7],{
+  lanes:true,
+  floors:[[0,760],[1040,1400]],
+  floorsBack:[[0,760],[1040,1400]],
+  checkpoint:{x:648},
+  goal:{x:1300,lane:1},
+  ents:F=>[
+    F.Pendulum({px:245,py:90,len:290,amp:0.72,period:2.2,phase:0,r:20,mid:true}),
+    F.Pendulum({px:480,py:90,len:290,amp:0.72,period:2.2,phase:1.1,r:20,mid:true}),
+    F.Spring({x:690,w:40,power:1150,lane:0}),
+    F.Spikes({x:630,w:160,y:90,maxH:34,dirn:'down',delay:0,riseSpeed:900,permanent:true,both:true,when:w=>w.P.vy<-900}),
+    F.DropFloor({x:790,w:135,y:250,thick:20,delay:0.02,speed:1100,style:'ledge',se:'trapdoor',both:true,
+      when:(w,e)=>w.P.ground&&w.P.ref===e.s&&w.P.x>=896}),
+    F.FakeDoor({x:905,y:250,lane:0}),
+    F.SpikeRow({x:760,w:280,y:G+120,h:26,both:true}),
+    F.Crusher({x:1240,w:84,h:78,delay:0.12,fallSpeed:1100,lockGoal:true,hold:0.7,riseSpeed:380,style:'bell',se:'bellslam',both:true,
+      when:w=>w.P.ground&&w.P.x>=1160&&w.P.y>=G-1}),
+    F.Spring({x:690,w:40,power:820,lane:1})
+  ]
+});
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES};
+// every main stage that has a two-lane version, by its index (preview, ?lanes)
+const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES};
 })(typeof window!=='undefined'?window:globalThis);
