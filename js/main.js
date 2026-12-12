@@ -11,11 +11,13 @@ const RESTART_FROM_STAGE1=false;
 const LIVES=9;
 // Test mode (index.html?test): everything is unlocked and progress goes to a save of its own,
 // so the real save is never read or written. Add &god to make traps harmless (falls still count).
-const QS=new URLSearchParams(location.search);
-const TEST=QS.has('test'), GOD=TEST&&QS.has('god');
+// Settings then also offer an invincible switch, a progress preset and the update notice.
 // Preview build (the site's /preview/ folder, built from main before it is published): every key
-// it stores gets its own name, so trying a new version never touches the real save or settings.
+// it stores gets its own name, so trying a new version never touches the real save or settings,
+// and it is always in test mode, so no URL has to be typed on a phone.
+const QS=new URLSearchParams(location.search);
 const PREVIEW=/\/preview\/(index\.html)?$/.test(location.pathname);
+const TEST=PREVIEW||QS.has('test'), GOD_URL=TEST&&QS.has('god');
 const KEY=k=>PREVIEW?k.replace(/^nekonine\./,'nekonine.preview.'):k;
 const SAVE_KEY=KEY(TEST?'nekonine.save.test':'nekonine.save.v2');
 
@@ -290,7 +292,7 @@ function spawnOpts(){
   const o={};
   if(M.cpReached&&cp) o.spawn={x:cp.x,y:cp.y===undefined?E.G:cp.y};
   if(M.wingMode) o.wingMode=true;
-  if(GOD) o.god=true;
+  if(isGod()) o.god=true;
   return Object.keys(o).length?o:undefined;
 }
 function syncMercyUI(){
@@ -569,23 +571,21 @@ document.addEventListener('pointerdown',()=>{ if(S.mode==='ending' && END.phase=
 // What's new: shown once on the title after the game was updated. A first-time
 // player (nothing saved yet) never sees it; the version is just noted.
 // ---------------------------------------------------------------------------
-const GAME_VERSION='1.3';
+const GAME_VERSION='1.4';
+// Written for players: what they can now play or notice, never the tweaks behind it, and no
+// spoilers (the story's later nights are hinted at, not named).
 const WHATS_NEW=[
-  '夜明けを見たあとに　前日譚「なまえのない夜」が遊べるようになりました',
-  'ナインにまだ名前がなかったころの　雨の夜の3ステージです',
-  '罠やギミックの効果音を　それぞれに合った音にしました',
-  '文章の句読点を減らしました',
-  '効果音を録音された音に入れ替えました',
-  '◀▶は指をすべらせて切り替えられます　ミスのあとはタップですぐ復活　ボタンの大きさと左右も設定で変えられます',
-  '羽の助けはステージごとに1回呼べるようになりました',
-  'ステージセレクトにステージごとの記録が出ます',
-  '穴の奥行き・機械・電車・時計塔の歯車など　景色とギミックを描き込みました',
-  '遊んでいる間は画面が暗くならなくなりました',
+  'タイトル画面で　次に遊べる夜がわかるようになりました',
+  '物語を最後まで見たあとに　もうひとつの夜が待っています',
+  '音と景色を作り直しました　罠ごとに鳴る音がちがいます',
+  '指をすべらせて◀▶を切り替え　ミスしてもタップですぐ再開できます',
+  '羽の助けはステージごとに1回呼べます',
+  'ステージ選択で　ステージごとの記録が見られます',
 ];
 const NEWS_KEY=KEY('nekonine.seenVersion');
 let newsChecked=false;
 function maybeShowNews(){
-  if(newsChecked||S.noSave||TEST) return; newsChecked=true;
+  if(newsChecked||S.noSave||(TEST&&!PREVIEW)) return; newsChecked=true;
   let seen=null, played=false;
   try{ seen=localStorage.getItem(NEWS_KEY); played=!!(localStorage.getItem(SAVE_KEY)||localStorage.getItem(SETTINGS_KEY)); }catch(_){ return; }
   if(seen===GAME_VERSION) return;
@@ -620,7 +620,16 @@ function toTitle(){
   window.NEKO_TITLE.cleared=!!sv.cleared;
   window.NEKO_TITLE.dawn=dawnOf(sv);
   window.NEKO_TITLE.clears=clearsOf(sv);
-  t.querySelector('.titleClear').textContent=dawnOf(sv)?'♡ ALL CLEAR ×'+clearsOf(sv):'♡ ALL CLEAR';
+  // what the clear line says depends on how far the story has been seen, so a first clear never
+  // reads as the end: the next night gets a hint and a glowing dot on the button that leads there
+  const dawn=dawnOf(sv), all=dawn&&!!sv.preDone;
+  t.querySelector('.titleClear').textContent=all?'♡ ALL CLEAR ×'+clearsOf(sv):dawn?'♡ 夜明け CLEAR':'♡ はじまりの夜 CLEAR';
+  const hint=t.querySelector('.titleHint');
+  hint.hidden=!sv.cleared||all||has;
+  hint.textContent=dawn?'まだ見ていない夜が　ステージ選択にあります':'物語には　まだつづきがあります';
+  $('btnStart').textContent=sv.cleared&&!dawn?'つづきの夜へ':'はじめる';
+  $('btnStart').classList.toggle('next',!!sv.cleared&&!dawn&&!has);
+  $('btnSelect').classList.toggle('next',dawn&&!all);
   t.style.display='';
   t.classList.remove('play'); void t.offsetWidth;
   requestAnimationFrame(()=>{ t.classList.remove('hide'); t.classList.add('play'); });
@@ -758,6 +767,26 @@ $('splash').addEventListener('pointerup',e=>{
 });
 
 // ---------------------------------------------------------------------------
+// Test mode helpers (never used in the published game without ?test)
+// ---------------------------------------------------------------------------
+const TEST_PRESETS={
+  all:{clears:2,cleared:true,dawnDone:true,preDone:true,seen1:10,seen2:10,seen3:PREQUEL.length,loop:2},
+  dawn:{clears:2,cleared:true,dawnDone:true,seen1:10,seen2:10,loop:2},
+  lap1:{clears:1,cleared:true,seen1:10,loop:1},
+  new:{},
+};
+function setTestPreset(name){
+  if(!TEST) return;
+  const o=Object.assign({testPreset:name,stage:0,deaths:0},TEST_PRESETS[name]||TEST_PRESETS.all);
+  try{ localStorage.setItem(SAVE_KEY,JSON.stringify(o)); }catch(_){}
+}
+function isGod(){ return TEST&&(GOD_URL||!!SET.god); }
+function updateTestBadge(){
+  const b=$('testBadge'); if(!b) return;
+  b.textContent=[PREVIEW?'確認用':'TEST',isGod()&&'無敵'].filter(Boolean).join(' ・ ');
+}
+
+// ---------------------------------------------------------------------------
 // Pause and settings
 // ---------------------------------------------------------------------------
 const SETTINGS_KEY=KEY('nekonine.settings');
@@ -779,6 +808,12 @@ function applySettings(o){
   document.documentElement.style.setProperty('--bs',String(bs/100));
   $('swapControls').checked=!!o.swapControls; $('swapControlsV').textContent=o.swapControls?'オン':'オフ';
   document.body.classList.toggle('swapControls',!!o.swapControls);
+  if(TEST){
+    const g=isGod(); $('godMode').checked=g; $('godMode').disabled=GOD_URL; $('godModeV').textContent=g?'オン':'オフ';
+    const sv=loadSave(); $('testProgress').value=sv.testPreset&&TEST_PRESETS[sv.testPreset]?sv.testPreset:'all';
+    if(S.world&&S.world.opts) S.world.opts.god=g;
+    updateTestBadge();
+  }
 }
 function sheet(id,on){
   const el=$(id); const was=el.classList.contains('show');
@@ -828,6 +863,10 @@ for(const id of ['volMusic','volSe']){
 $('quickRespawn').addEventListener('change',()=>setSetting({quickRespawn:$('quickRespawn').checked}));
 $('btnSize').addEventListener('input',()=>setSetting({btnSize:+$('btnSize').value}));
 $('swapControls').addEventListener('change',()=>setSetting({swapControls:$('swapControls').checked}));
+$('godMode').addEventListener('change',()=>setSetting({god:$('godMode').checked}));
+// a progress preset replaces the test save; it shows on the title right away
+$('testProgress').addEventListener('change',()=>{ setTestPreset($('testProgress').value); if(S.mode==='title') toTitle(); });
+$('btnShowNews').addEventListener('click',()=>{ sheet('settings',false); newsChecked=false; try{ localStorage.removeItem(NEWS_KEY); }catch(_){} maybeShowNews(); });
 // Leaving the app or tab pauses the game.
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pauseGame(); });
 addEventListener('blur',()=>pauseGame());
@@ -1041,15 +1080,12 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   window.NEKO_TITLE.init($('titleCv'),imgs);
   S.mode='splash';
   if(TEST){
-    // every night open in the test save; whatever was played there stays
-    const t=loadSave();
-    try{ localStorage.setItem(SAVE_KEY,JSON.stringify(Object.assign(t,{clears:Math.max(2,t.clears||0),cleared:true,dawnDone:true,
-      seen1:10,seen2:10,seen3:PREQUEL.length}))); }catch(_){}
-  }
-  if(TEST||PREVIEW){
-    const b=document.createElement('div'); b.id='testBadge';
-    b.textContent=[PREVIEW&&'確認用',TEST&&'TEST',GOD&&'無敵'].filter(Boolean).join(' ・ ');
-    document.body.appendChild(b);
+    // the first time, every night is open in the test save; after that it stays as played
+    // or as last set with the progress preset in Settings
+    if(!loadSave().testPreset) setTestPreset('all');
+    const b=document.createElement('div'); b.id='testBadge'; document.body.appendChild(b);
+    $('testRows').hidden=false;
+    updateTestBadge();
   }
   if(clearsOf(loadSave())>=1) wantTheme();
   // Debug / test hook: ?stage=N starts directly at stage N.
