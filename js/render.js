@@ -59,6 +59,16 @@ function floorPainter(o){
 
 // Pits: the room's wall carries on down into the dark, so a hole reads as deep, not as a black box.
 // Everything here is drawn once into the static cache, so it costs nothing per frame.
+function drawGear(g,cx,cy,r,n,c,a){
+  g.fillStyle=c; g.beginPath();
+  for(let i=0;i<n*2;i++){ const t=a+i/(n*2)*TAU, rr=i%2?r:r*0.84; g.lineTo(cx+Math.cos(t)*rr,cy+Math.sin(t)*rr); }
+  g.fill(); circ(g,'#2d2016',cx,cy,r*0.3);
+  g.strokeStyle='rgba(0,0,0,.25)'; g.lineWidth=3;
+  for(let k=0;k<4;k++){ const t=a+k*TAU/4; line(g,'rgba(0,0,0,.22)',4,[cx+Math.cos(t)*r*0.32,cy+Math.sin(t)*r*0.32,cx+Math.cos(t)*r*0.72,cy+Math.sin(t)*r*0.72]); }
+  circ(g,'#5a4029',cx,cy,r*0.12);
+}
+// A cheap hash for drawing particles straight from time, with no state to keep.
+function hsh(i){ const x=Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); }
 function gapsOf(w){
   const iv=w.statics.map(f=>[f.x,f.x+f.w,f.y]).sort((a,b)=>a[0]-b[0]);
   const out=[]; let x=0, topL=null;
@@ -395,7 +405,7 @@ TH.clock={
     for(let i=0;i<12;i++){ const a=i/12*TAU-Math.PI/2; g.fillText(nums[i],520+Math.cos(a)*102,250+Math.sin(a)*102); }
     // big gears
     const gear=(cx,cy,r,n,c)=>{ g.fillStyle=c; g.beginPath(); for(let i=0;i<n*2;i++){ const a=i/(n*2)*TAU; const rr=i%2?r:r*0.84; g.lineTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr);} g.fill(); circ(g,'#2d2016',cx,cy,r*0.3); };
-    gear(120,190,70,14,'#4a3421'); gear(1180,210,90,16,'#4a3421'); gear(960,340,50,12,'#3f2c1c');
+    // (the big gears turn: they are drawn every frame in dynBack)
     rect(g,'#23180f',0,0,W,90); rect(g,'#5a3e22',0,82,W,8);
     for(let x=0;x<W;x+=120) rect(g,'#3a2816',x,0,20,90);
   }
@@ -1291,6 +1301,44 @@ const R={
     g.fillStyle=vg; g.fillRect(0,0,this.W,this.H);
     if(ui.lastLife){ const a=0.12+0.1*Math.sin(performance.now()/260); g.fillStyle=`rgba(160,0,20,${a})`; g.fillRect(0,0,this.W,6); g.fillRect(0,this.H-6,this.W,6); g.fillRect(0,0,6,this.H); g.fillRect(this.W-6,0,6,this.H); }
   },
+  ambient(g,w,T){
+    // small signs of life in each place, computed from time alone (a few rects per frame)
+    const t=w.t, W=w.W;
+    if(T===TH.hall||T===TH.station||T===TH.clock||T===TH.factory){
+      // dust drifting through the light
+      const n=T===TH.factory?14:10, col=T===TH.station?'235,245,240':'255,235,190';
+      for(let i=0;i<n;i++){
+        const x=(hsh(i)*W+Math.sin(t*0.3+i)*20)%W, y=G-30-((t*(6+hsh(i+9)*8)+hsh(i+3)*300)%300);
+        g.fillStyle=`rgba(${col},${0.18+0.18*Math.sin(t*1.3+i*2)})`; g.fillRect(x,y,2,2);
+      }
+    }
+    if(T===TH.factory){
+      // now and then a few sparks fall from a weld up on the girder
+      for(let k=0;k<2;k++){
+        const per=3.4+k*1.7, ph=(t+k*1.3)%per; if(ph>0.7) continue;
+        const sx=260+k*430;
+        for(let i=0;i<6;i++){ const vx=(hsh(i+k*7)-0.5)*90, tt=ph; g.fillStyle=`rgba(255,${190+i*8},120,${1-tt/0.7})`; g.fillRect(sx+vx*tt,92+60*tt+420*tt*tt*hsh(i+20),2,2); }
+      }
+    }
+    if(T===TH.sewer){
+      // drips from the ceiling, each with its own rhythm, and a splash on the floor
+      for(let i=0;i<5;i++){
+        const x=80+i*197+hsh(i)*60, per=1.6+hsh(i+4)*1.8, ph=(t+hsh(i+8)*per)%per, fall=0.62;
+        const floorY=w.statics.some(f=>x>=f.x&&x<=f.x+f.w)?G:WH+40;
+        if(ph<fall){ const y=92+(floorY-92)*(ph/fall)*(ph/fall); g.fillStyle='rgba(170,210,215,.6)'; g.fillRect(x,y,2,5); }
+        else if(ph<fall+0.18&&floorY===G){ const k=(ph-fall)/0.18; g.fillStyle=`rgba(170,210,215,${0.6*(1-k)})`; g.fillRect(x-4-k*5,G-2-k*4,2,2); g.fillRect(x+4+k*5,G-2-k*4,2,2); }
+      }
+    }
+    if(T.rain){
+      // rain landing on the floors
+      g.fillStyle='rgba(190,205,235,.45)';
+      for(let i=0;i<22;i++){
+        const seed=Math.floor(t*7+i*0.37)*31+i, x=hsh(seed)*W; const f=w.statics.find(f=>x>=f.x&&x<=f.x+f.w); if(!f) continue;
+        const k=(t*7+i*0.37)%1; g.globalAlpha=1-k; g.fillRect(x-2-k*4,f.y-1-k*3,2,1); g.fillRect(x+2+k*4,f.y-1-k*3,2,1);
+      }
+      g.globalAlpha=1;
+    }
+  },
   dynBack(g,w,T){
     if(T===TH.home){
       const f=this.flashA;
@@ -1312,7 +1360,12 @@ const R={
       g.rotate(t*0.05); rect(g,'#2d2016',-3,-80,6,88); g.rotate(-t*0.05);
       g.rotate(t*0.6); rect(g,'#2d2016',-2,-108,4,116); g.restore();
       circ(g,'#2d2016',520,250,7);
+      // the gears turn with the clock, and stand still when it does
+      drawGear(g,120,190,70,14,'#4a3421',t*0.35);
+      drawGear(g,1180,210,90,16,'#4a3421',-t*0.35*14/16);
+      drawGear(g,960,340,50,12,'#3f2c1c',t*0.35*16/12);
     }
+    this.ambient(g,w,T);
     if(T===TH.dark){
       // fireflies
       const r=rng(3);
