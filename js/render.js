@@ -1021,8 +1021,10 @@ P.Shadow.prototype.draw=function(g,w,T){
   const sp=gr?(fr?im.walk[fr]:im.idle):im.jump.apex;
   const dk=R.darkOf(sp), SC=window.NEKO_SPRITES.SCALE, dw=sp.width*SC, dh=sp.height*SC;
   g.save(); g.translate(Math.round(x),Math.round(y)); if(f<0) g.scale(-1,1);
-  g.globalAlpha=0.8; g.shadowColor='rgba(150,60,200,.8)'; g.shadowBlur=10;
-  g.drawImage(dk,-dw/2,-dh,dw,dh); g.restore();
+  // the purple aura is blurred once per sprite frame and reused: live shadowBlur is slow on older phones
+  const PAD=12, halo=R.haloOf(dk,dw,dh,PAD);
+  g.globalAlpha=0.8; g.imageSmoothingEnabled=true; g.drawImage(halo,-dw/2-PAD,-dh-PAD,dw+PAD*2,dh+PAD*2);
+  g.imageSmoothingEnabled=false; g.drawImage(dk,-dw/2,-dh,dw,dh); g.restore();
 };
 P.Shadow.prototype.drawOver=P.Shadow.prototype.draw;
 
@@ -1075,7 +1077,7 @@ const R={
   init(canvas,imgs){
     this.cv=canvas; this.g=canvas.getContext('2d',{alpha:false});
     this.imgs=imgs;
-    this.parts=[]; this.shakeA=0; this.flashA=0; this.cam=0; this.ghosts=[]; this.cacheKey='';
+    this.parts=[]; this.rings=[]; this.shakeA=0; this.flashA=0; this.cam=0; this.ghosts=[]; this.cacheKey='';
     this.white=new Map();
     this.darkCv=document.createElement('canvas');
     this.rain=[]; for(let i=0;i<220;i++) this.rain.push({x:Math.random()*2600,y:Math.random()*WH,s:0.7+Math.random()*0.6});
@@ -1094,6 +1096,13 @@ const R={
     c=document.createElement('canvas'); c.width=im.width; c.height=im.height;
     const x=c.getContext('2d'); x.drawImage(im,0,0); x.globalCompositeOperation='source-in'; x.fillStyle='#120818'; x.fillRect(0,0,c.width,c.height);
     this.dark.set(im,c); return c;
+  },
+  haloOf(dk,dw,dh,pad){
+    this.halo=this.halo||new Map();
+    let c=this.halo.get(dk); if(c) return c;
+    c=document.createElement('canvas'); c.width=Math.ceil(dw+pad*2); c.height=Math.ceil(dh+pad*2);
+    const x=c.getContext('2d'); x.shadowColor='rgba(150,60,200,.8)'; x.shadowBlur=10; x.drawImage(dk,pad,pad,dw,dh);
+    this.halo.set(dk,c); return c;
   },
   whiteOf(im){
     let c=this.white.get(im); if(c) return c;
@@ -1139,6 +1148,8 @@ const R={
       case 'impact': {
         const col=ev.style==='pot'?'#b5582e':ev.style==='spark'?'#cfe4ff':'rgba(190,180,160,.8)';
         for(let i=0;i<(ev.style==='pot'?16:10);i++) this.part(ev.x+(Math.random()-0.5)*(ev.w||30),ev.y-2,(Math.random()-0.5)*220,-Math.random()*200,col,2+Math.random()*3,0.9);
+        // a heavy landing pushes a low ring of dust out along the floor
+        if((ev.w||0)>=60){ this.rings.push({x:ev.x,y:ev.y,w:ev.w,t:0}); for(let i=0;i<8;i++){ const d=i%2?1:-1; this.part(ev.x+d*ev.w*0.5,ev.y-3,d*(80+Math.random()*120),-Math.random()*30,'rgba(170,160,145,.55)',3+Math.random()*3,0.6,-60); } }
         break; }
       case 'checkpoint': for(let i=0;i<24;i++) this.part(ev.x+(Math.random()-0.5)*30,ev.y-40,(Math.random()-0.5)*120,-Math.random()*160,'rgba(255,220,160,.9)',2,1.0,120); break;
       case 'shield': for(let i=0;i<20;i++) this.part(ev.x,ev.y-30,(Math.random()-0.5)*260,-Math.random()*260,'rgba(255,245,210,.95)',2+Math.random()*2,0.8,60); this.shakeA=Math.max(this.shakeA,6); break;
@@ -1298,6 +1309,12 @@ const R={
       g.globalAlpha=1-p.t/p.life; g.fillStyle=p.c; g.fillRect(p.x-p.s/2,p.y-p.s/2,p.s,p.s);
     }
     g.globalAlpha=1;
+    for(let i=this.rings.length-1;i>=0;i--){
+      const r=this.rings[i]; r.t+=dt; if(r.t>=0.35){ this.rings.splice(i,1); continue; }
+      const k=r.t/0.35;
+      g.strokeStyle=`rgba(230,220,200,${0.5*(1-k)})`; g.lineWidth=2;
+      g.beginPath(); g.ellipse(r.x,r.y-1,r.w*0.5+k*70,3+k*4,0,0,TAU); g.stroke();
+    }
   },
   drawGhosts(g,w,dt){
     // Faint cats marking where earlier lives were lost in this stage.
