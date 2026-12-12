@@ -483,5 +483,23 @@ Object.assign({
 },KITTEN)
 ];
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE};
+// ---------------------------------------------------------------- stage 1, two lanes (preview, ?lanes)
+// The same hallway with a front lane and a back lane along the wall. The old trapdoor is still in the
+// front lane (a box in the back lane is the other way past it), a gap follows you from lane to lane
+// until you change lanes in the air, a robot vacuum follows you too, and the door is on the wall side.
+const LANES1=Object.assign({},STAGES[0],{
+  lanes:true, width:1500,
+  floors:[[0,300],[450,700],[1020,1500]],
+  floorsBack:[[0,700],[1020,1500]],
+  checkpoint:{x:560},
+  goal:{x:1430,lane:1},
+  ents:F=>[
+    F.TrapFloor({x:300,w:150,dir:'lr',delay:0.10,speed:720,lane:0}),
+    F.Block({x:346,y:G-34,w:48,h:34,style:'box',lane:1}),
+    F.LanePit({x:700,w:320,gap:0}),
+    F.LaneRobo({x0:1330,a:1070,b:1350,wake:930,lane0:0})
+  ]
+});
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1};
 })(typeof window!=='undefined'?window:globalThis);

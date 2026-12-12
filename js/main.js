@@ -70,11 +70,14 @@ const TRAP_QUOTES={
   // the extra stages
   'spike:pour':   ["雨どい　仕事しすぎ","滝に打たれるにはまだ早い"],
   'dropfloor:box':["段ボールは濡れると弱い","箱入り猫になりそこねた"],
-  'dropfloor:tile':["瓦も滑る","屋根の上は猫の領分のはずなのに"]
+  'dropfloor:tile':["瓦も滑る","屋根の上は猫の領分のはずなのに"],
+  // stage 1 in two lanes (preview)
+  'robo':         ["ゴミじゃないです　猫です","お掃除ロボに吸われかけた"],
+  'lanepit':      ["穴がついてきた","逃げた先に穴が先回りしてた"]
 };
 // Falling into any pit, trapdoor or moving floor runs this gag in order (once per playthrough).
 const FALL_GAG=["次回作　鳥で","まだ猫です","鳥の企画通った？","羽だけでも先に実装して","もう飛べる気がしてきた","飛べませんでした"];
-const FALL_KEYS=new Set(['trapdoor','pit','dropfloor','dropfloor:crumble','dropfloor:glass','dropfloor:ledge','dropfloor:box','dropfloor:tile','fall']);
+const FALL_KEYS=new Set(['trapdoor','pit','dropfloor','dropfloor:crumble','dropfloor:glass','dropfloor:ledge','dropfloor:box','dropfloor:tile','lanepit','fall']);
 // How often a trap line wins over the random pool.
 const TRAP_QUOTE_RATE=0.5;
 // How often the "lives left" line is used when there is one for this count.
@@ -161,6 +164,7 @@ function lapStages(lap){ return lap===3?PREQUEL:STAGES; }
 function stageNo(i,lap){ return ((lap||S.loop)===3?'EXTRA ':'STAGE ')+(i+1); }
 function stageDef(i){
   if(S.loop===3) return PREQUEL[i];
+  if(LANES_ON&&S.loop===1&&i===0&&window.NEKO_STORY.LANES1) return window.NEKO_STORY.LANES1;
   const d=STAGES[i];
   if(!(S.loop===2&&d.loop2)) return d;
   return _stageDefCache[i]||(_stageDefCache[i]=Object.assign({},d,d.loop2));
@@ -181,7 +185,7 @@ const S={
   ui:{deathQuote:'',snapCam:true,lastLife:false,thunder:()=>AU.thunder()},
   respawnAt:0, diedAt:0, clearAt:0, playTime:0, clock:0, paused:false, fallGag:0, loop:1
 };
-const input={left:false,right:false,jump:false,press:false};
+const input={left:false,right:false,jump:false,press:false,lane:0};
 let imgs=null, ICON='', kittenImgs=null;
 // in the extra stages Nine is a kitten with nothing around its neck yet
 function useLook(lap){
@@ -269,7 +273,12 @@ const R3_ON=!QS.has('2d') && (PREVIEW||QS.has('3d'));
 // Ink Studio art (prototype): with ?ink on the preview build, the prequel's kitten, the alley's props
 // and its floor are pixel sprites baked from Ink Studio models (tools/ink). Physics stays as it is.
 const INK_ON=PREVIEW && QS.has('ink');
+const LANES_ON=PREVIEW && QS.has('lanes');
 const INK={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
+// Two lanes (prototype): with ?lanes on the preview build, stage 1 has a front lane and a back lane
+// along the wall (swipe up or down, or the S / down key). Drawn by js/lanes.js; the physics is the
+// usual engine. The first lap's stage 1 is the only one that changes.
+const LANES={state:0,r3:0}; // state as INK; r3: 0 none, 2 three.js ready, -1 flat only
 const R3={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
 function loadScript(src){ return new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=src; s.async=true; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
 function want3D(def){ return R3_ON && R3.state>=0 && def && def.theme==='alleyEve' && INK.state!==1; }
@@ -287,6 +296,29 @@ function load3D(){
   loadScript('js/vendor/three.min.js').then(()=>loadScript('js/render3d.js'))
     .then(()=>{ const r=window.NEKO_R3; R3.state=(r&&r.init(R))?2:-1; })
     .catch(()=>{ R3.state=-1; });
+}
+function loadLanes(){
+  if(!LANES_ON||LANES.state) return;
+  LANES.state=1;
+  loadScript('js/ink-hall.js').then(()=>loadScript('js/lanes.js')).then(()=>window.NEKO_LANES.load())
+    .then(()=>{
+      LANES.state=2;
+      if(!R3_ON){ LANES.r3=-1; return; }
+      const t=window.THREE?Promise.resolve():loadScript('js/vendor/three.min.js');
+      return t.then(()=>{ LANES.r3=window.NEKO_LANES.init3d(R)?2:-1; }).catch(()=>{ LANES.r3=-1; });
+    })
+    .catch(()=>{ LANES.state=-1; });
+}
+// the two-lane stage needs its renderer; until it has loaded the usual view draws it (flat, one lane)
+function frameLanes(w,ui,dt){
+  if(!w.def.lanes||LANES.state!==2) return false;
+  const L=window.NEKO_LANES, keep=R.imgs;
+  R.imgs=L.cat;
+  try{
+    if(LANES.r3===2&&L.frame3d(R,w,ui,dt)) return true;
+    if(LANES.r3===2) LANES.r3=-1;
+    return L.frame2d(R,w,ui,dt);
+  }finally{ R.imgs=keep; }
 }
 function frame3D(w,ui,dt){
   if(R3.state!==2||!want3D(w.def)) return false;
@@ -306,6 +338,7 @@ function enterStage(i,withStory){
   AU.setRain(0);
   const def=stageDef(i);
   if(want3D(def)) load3D();
+  if(def.lanes) loadLanes();
   // a retry keeps this stage's mercy (checkpoint, trap hints); a new stage starts fresh
   const go=()=>startStage(i,withStory==='retry'?false:!!withStory);
   const card={no:stageNo(i)+(S.loop===2?'　·　夜明け':''),name:def.name};
@@ -344,6 +377,7 @@ function startStage(i,fresh){
   S.stage=i;
   useLook(S.loop);
   if(want3D(stageDef(i))) load3D();
+  if(stageDef(i).lanes) loadLanes();
   S.world=new E.World(stageDef(i),spawnOpts());
   rollFlap(S.world);
   R.ghosts=[]; R.parts=[];
@@ -944,6 +978,21 @@ syncTapWords();
 // Each finger on the pad steers by which half of the pad it is over (it keeps steering if it
 // slides a little past the pad's edge); the last finger to move wins if two are down.
 const padTouch=new Map();
+// In the two-lane stage a finger that slides up or down (on the arrows or on the stage itself)
+// steps into the back or the front lane: one step per slide, then lift or slide back to go again.
+const swipes=new Map(), SWIPE=26;
+function swipeDown(e){ swipes.set(e.pointerId,{y:e.clientY,done:0}); }
+function swipeMove(e){
+  const s=swipes.get(e.pointerId); if(!s) return;
+  const w=S.world; if(S.mode!=='play'||!w||!w.def.lanes) return;
+  const dy=e.clientY-s.y;
+  if(Math.abs(dy)<SWIPE){ if(Math.abs(dy)<SWIPE*0.4) s.done=0; return; }
+  const d=dy<0?1:-1;
+  if(s.done!==d){ input.lane=d; s.done=d; }
+  s.y=e.clientY;
+}
+addEventListener('pointerup',e=>swipes.delete(e.pointerId),{capture:true,passive:true});
+addEventListener('pointercancel',e=>swipes.delete(e.pointerId),{capture:true,passive:true});
 function syncPad(){
   let dir=0; for(const d of padTouch.values()) dir=d;
   input.left=dir<0; input.right=dir>0;
@@ -955,11 +1004,13 @@ function resetPad(){ padTouch.clear(); syncPad(); }
   const dirAt=x=>{ const r=pad.getBoundingClientRect(); return x<r.left+r.width/2?-1:1; };
   pad.addEventListener('pointerdown',e=>{
     e.preventDefault(); AU.unlock();
+    swipeDown(e);
     padTouch.delete(e.pointerId); padTouch.set(e.pointerId,dirAt(e.clientX)); syncPad();
     try{ pad.setPointerCapture(e.pointerId); }catch(_){}
   });
   pad.addEventListener('pointermove',e=>{
     if(!padTouch.has(e.pointerId)) return;
+    swipeMove(e);
     const d=dirAt(e.clientX);
     if(padTouch.get(e.pointerId)!==d){ padTouch.delete(e.pointerId); padTouch.set(e.pointerId,d); syncPad(); }
   });
@@ -973,11 +1024,13 @@ const keyIs=(e,codes,keys)=>codes.includes(e.code)||keys.includes(String(e.key||
 const isLeft=e=>keyIs(e,['ArrowLeft','KeyA'],['arrowleft','a']);
 const isRight=e=>keyIs(e,['ArrowRight','KeyD'],['arrowright','d']);
 const isJump=e=>keyIs(e,['Space','ArrowUp','KeyW','KeyZ'],['arrowup','w','z']);
+const isLane=e=>keyIs(e,['ArrowDown','KeyS'],['arrowdown','s']);
 addEventListener('keydown',e=>{
   if(e.repeat && (e.code==='Space'||e.key==='ArrowUp')) { e.preventDefault(); return; }
   if(isLeft(e)) input.left=true;
   if(isRight(e)) input.right=true;
   if(isJump(e)){ if(!input.jump){ input.press=true; skipRespawnWait(); } input.jump=true; e.preventDefault(); }
+  if(isLane(e)&&!e.repeat&&S.mode==='play'&&S.world&&S.world.def.lanes){ input.lane=2; e.preventDefault(); }
   // a help/settings sheet opened from the title: Esc closes it, other keys are ignored
   const sub=['news','archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
   if(sub && !S.paused){ if(e.key==='Escape'){ if(sub==='news') closeNews(); else sheet(sub,false); } return; }
@@ -990,7 +1043,8 @@ addEventListener('keydown',e=>{
     else if(S.mode==='credits'){ $('credits').classList.remove('show'); toTitle(); }
   }
 });
-$('game').addEventListener('pointerdown',()=>skipRespawnWait());
+$('game').addEventListener('pointerdown',e=>{ skipRespawnWait(); swipeDown(e); });
+$('game').addEventListener('pointermove',e=>swipeMove(e));
 addEventListener('keyup',e=>{
   if(isLeft(e)) input.left=false;
   if(isRight(e)) input.right=false;
@@ -1067,7 +1121,7 @@ function loop(now){
   S.ui.sleep=!!S.paused;
   try{
     if(w && (S.mode==='play'||S.mode==='dying'||S.mode==='story'||S.mode==='gameover')){
-      if(!frame3D(w,S.ui,rdt)) R.frame(w,S.ui,rdt);
+      if(!frameLanes(w,S.ui,rdt) && !frame3D(w,S.ui,rdt)) R.frame(w,S.ui,rdt);
       R.overlay(w,S.ui,now);
       if(R.debug) R.drawDebug(w,S.ui,steps);
     }
@@ -1137,7 +1191,7 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   if(q.has('loop')) S.loop=+q.get('loop')||1;
   if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(lapStages(S.loop).length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
   if(q.has('ending')){ $('splash').classList.add('hide'); $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; S.deaths=+q.get('ending')||37; S.lives=3; startEnding(); }
-  window.__neko={S,input,R,R3,INK,useLook,END,startStage,startEnding};
+  window.__neko={S,input,R,R3,INK,LANES,useLook,END,startStage,startEnding};
   requestAnimationFrame(loop);
 })();
 })();

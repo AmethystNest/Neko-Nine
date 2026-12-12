@@ -60,22 +60,47 @@ class World{
     this.P={x:sp.x,y:sp.y,vx:0,vy:0,facing:1,ground:true,ref:null,
       dead:false,deadT:0,cause:'',frame:0,anim:0,land:0,
       jumpT:0,jumpX:sp.x,coyote:0,jbuf:0,air:0,squash:0,
-      doubleJumpUsed:false,invuln:0};
+      doubleJumpUsed:false,invuln:0,lane:sp.lane||0,laneT:sp.lane||0};
     // 救済措置: 各ステージで2回目のゲームオーバー後のリトライから、そのステージをクリアするまで羽の力を借りる。
     this.wingMode=!!this.opts.wingMode;
     this.shieldUsed=false;
     this.statics=[];
-    for(const f of d.floors||[]){
-      const top=f[2]===undefined?G:f[2];
-      this.statics.push({x:f[0],y:top,w:f[1]-f[0],h:WH+400-top,kind:'floor',style:f[3]||'floor'});
+    // two-lane stages (preview): floors is the front lane, floorsBack the back lane
+    const lanes=!!d.lanes;
+    for(const [list,lane] of [[d.floors,lanes?0:undefined],[lanes?d.floorsBack:null,1]]){
+      for(const f of list||[]){
+        const top=f[2]===undefined?G:f[2];
+        const s={x:f[0],y:top,w:f[1]-f[0],h:WH+400-top,kind:'floor',style:f[3]||'floor'};
+        if(lane!==undefined) s.lane=lane;
+        this.statics.push(s);
+      }
     }
     this.ents=d.ents?d.ents(F,this):[];
-    this.ents.forEach((e,i)=>{ e.idx=i; e.init && e.init(this); for(const s of e.solids) s.owner=e; });
+    this.ents.forEach((e,i)=>{ e.idx=i; e.init && e.init(this); for(const s of e.solids){ s.owner=e; if(lanes&&e.lane!==undefined&&s.lane===undefined) s.lane=e.lane; } });
     this.S=this.collect();
+    this.SP=this.laneSet();
     for(const s of this.S){ s.px=s.x; s.py=s.y; s.dx=0; s.dy=0; }
     this.goal=d.goal?Object.assign({w:42,h:82},d.goal):null;
     // Settle the spawn onto the ground.
     this.probe();
+  }
+  // the solids the cat can touch: in a two-lane stage, only those in its lane (or in both)
+  laneSet(){
+    if(!this.def.lanes) return this.S;
+    const L=this.P.lane;
+    return this.S.filter(s=>s.lane===undefined||s.lane===L);
+  }
+  // step to the other lane (d: +1 back, -1 front, 2 the other one); refused if something is in the way there
+  switchLane(d){
+    const P=this.P;
+    const to=d===2?1-P.lane:clamp(P.lane+(d>0?1:-1),0,1);
+    if(to===P.lane||P.dead) return false;
+    const from=P.lane;
+    P.lane=to; this.SP=this.laneSet();
+    if(this.anyOverlap(null,0.5)){ P.lane=from; this.SP=this.laneSet(); this.se('bonk'); this.emit('laneBlock',{x:P.x,y:P.y,to}); return false; }
+    this.se('swoosh'); this.emit('lane',{x:P.x,y:P.y,from,to});
+    if(P.ground && !this.probe()){ P.ground=false; P.ref=null; P.coyote=CFG.coyote; }
+    return true;
   }
   emit(type,data){ this.events.push(Object.assign({type},data||{})); }
   se(name){ this.emit('se',{name}); }
@@ -111,7 +136,7 @@ class World{
   probe(){
     const P=this.P;
     let best=null;
-    for(const s of this.S){
+    for(const s of this.SP||this.S){
       if(s.hidden) continue;
       if(Math.abs(s.y-P.y)<=2 && P.x+HW>s.x && P.x-HW<s.x+s.w){
         if(!best || s.kin) best=s;
@@ -123,7 +148,7 @@ class World{
   anyOverlap(except,shrink){
     const P=this.P;
     const r={x:P.x-HW+shrink,y:P.y-BH+shrink,w:HW*2-shrink*2,h:BH-shrink*2};
-    for(const s of this.S){
+    for(const s of this.SP||this.S){
       if(s===except||s.hidden) continue;
       if(r.x<s.x+s.w && r.x+r.w>s.x && r.y<s.y+s.h && r.y+r.h>s.y) return s;
     }
@@ -154,6 +179,7 @@ class World{
       if(s.px===undefined){ s.px=s.x; s.py=s.y; }
       s.dx=s.x-s.px; s.dy=s.y-s.py;
     }
+    this.SP=this.laneSet();
 
     if(P.dead){
       P.deadT+=dt;
@@ -161,12 +187,12 @@ class World{
     }
 
     // --- carry: standing on a moving (kinematic) solid ---
-    if(P.ground && P.ref && P.ref.kin && P.ref.on!==false && this.S.includes(P.ref)){
+    if(P.ground && P.ref && P.ref.kin && P.ref.on!==false && this.SP.includes(P.ref)){
       P.x+=P.ref.dx; P.y+=P.ref.dy;
     }
 
     // --- push: moving solids shove the cat; being squeezed is death ---
-    for(const s of this.S){
+    for(const s of this.SP){
       if(!s.kin || s.hidden || (!s.dx && !s.dy)) continue;
       if(!ovPlayer(P,s)) continue;
       let vert=false;
@@ -200,6 +226,7 @@ class World{
     if(this.flags.dizzy) dir=-dir;
     if(inp.press){ P.jbuf=CFG.jumpBuffer; }
     inp.press=false;
+    if(inp.lane){ if(this.def.lanes) this.switchLane(inp.lane); inp.lane=0; }
 
     const turned=dir!==0 && dir!==P.facing;
     if(dir!==0){
@@ -240,7 +267,7 @@ class World{
     // --- move X ---
     const ox=P.x;
     P.x+=(P.vx+drift)*dt;
-    for(const s of this.S){
+    for(const s of this.SP){
       if(s.hidden || !ovPlayer(P,s)) continue;
       // Step up onto low ledges (springs, kerbs) instead of being stopped by them.
       if(P.ground && s.y>=P.y-16 && s.y<P.y){
@@ -258,7 +285,7 @@ class World{
     const wasGround=P.ground;
     P.y+=P.vy*dt;
     let landedOn=null;
-    for(const s of this.S){
+    for(const s of this.SP){
       if(s.hidden){
         if(P.vy<0 && oy-BH>=s.y+s.h-0.5 && ovPlayer(P,s)){
           s.hidden=false; s.revealed=true;
@@ -292,6 +319,8 @@ class World{
       const hs=e.hazards(this);
       if(!hs) continue;
       for(const h of hs){
+        const hl=h.lane!==undefined?h.lane:e.lane;
+        if(this.def.lanes && hl!==undefined && hl!==P.lane) continue;
         if(hurtHit(P,h)){ this.kill(e.cause||e.kind||'trap',e); if(e.onKill) e.onKill(this); return; }
       }
     }
@@ -300,7 +329,7 @@ class World{
     if(P.y>WH+30){ this.kill('fall'); return; }
 
     // --- goal ---
-    if(this.goal && P.ground && !this.goal.locked && Math.abs(P.x-this.goal.x)<=12){
+    if(this.goal && P.ground && !this.goal.locked && Math.abs(P.x-this.goal.x)<=12 && (this.goal.lane===undefined||this.goal.lane===P.lane)){
       P.x=this.goal.x; P.vx=0; P.frame=0; P.anim=0;
       this.cleared=true; this.clearT=0;
       this.se('goal');
@@ -319,6 +348,7 @@ class World{
   animate(dt,dir){
     const P=this.P;
     P.land=Math.max(0,P.land-dt);
+    P.laneT=approach(P.laneT,P.lane,dt/0.16);
     const turned=false;
     if(P.ground&&(dir!==0||Math.abs(P.vx)>8)&&P.land<=0){
       P.anim+=dt;
@@ -1168,9 +1198,71 @@ class Collapse extends Ent{
   }
 }
 
+// ---------------------------------------------------------------------------
+// Two-lane stage (preview): things that only make sense with a front and a back lane.
+// ---------------------------------------------------------------------------
+// A gap too wide to jump, in whichever lane you are walking. While you are on the ground before it,
+// the one plank across it slides into the other lane a moment after you change lanes (so the gap
+// stays in yours). Once you are in the air it can't follow: change lanes mid-jump to land on it.
+class LanePit extends Ent{
+  init(){
+    this.kind='lanepit';
+    this.gl=this.gap||0;                 // the lane with the gap
+    this.delay=this.delay||0.22;
+    this.reach=this.reach||560;
+    this.pend=-1; this.pt=0;
+    this.bFrom=1-this.gl; this.mv=1;     // the plank's last move, for drawing
+    this.B=[0,1].map(l=>({x:this.x,y:G,w:this.w,h:WH+400-G,kind:'floor',style:'plank',lane:l,on:l!==this.gl}));
+    this.solids=this.B;
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    this.mv=Math.min(1,this.mv+dt/this.delay);
+    const follow=!P.dead && P.ground && P.x<this.x-2 && P.x>this.x-this.reach;
+    if(follow && P.lane!==this.gl && this.pend<0){ this.pend=P.lane; this.pt=0; w.se('pitshift'); }
+    if(this.pend>=0){
+      this.pt+=dt;
+      if(this.pt>=this.delay){ this.bFrom=1-this.gl; this.gl=this.pend; this.pend=-1; this.mv=0; w.emit('lanepit',{x:this.x,w:this.w}); }
+    }
+    for(const b of this.B) b.on=b.lane!==this.gl;
+  }
+  // the plank's place for drawing: 0 front .. 1 back, and whether it is about to move
+  plank(){ const to=1-this.gl, e=1-Math.pow(1-this.mv,3); return {laneT:this.bFrom+(to-this.bFrom)*e, shake:this.pend>=0?this.pt/this.delay:0}; }
+  hintRect(){ return {x:this.x,y:G-8,w:this.w,h:16}; }
+}
+
+// A robot vacuum: it rolls toward you along its lane, and a moment after you change lanes it
+// changes too. It is low enough to jump over.
+class LaneRobo extends Ent{
+  init(){
+    this.kind='robo';
+    this.rl=this.lane0||0; this.from=this.rl; this.slide=1;
+    this.x=this.x0; this.dir=-1; this.away=0;
+    this.speed=this.speed||105; this.lag=this.lag||0.6;
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    if(!this.on){ if(!P.dead && P.x>=this.wake){ this.on=true; w.se('warn'); } else return; }
+    this.slide=Math.min(1,this.slide+dt/0.32);
+    if(P.dead) return;
+    const dx=P.x-this.x;
+    if(Math.abs(dx)>6) this.dir=dx>0?1:-1;
+    if(this.slide>=1) this.x=clamp(this.x+this.dir*this.speed*dt,this.a,this.b);
+    if(P.lane!==this.rl && this.slide>=1){
+      this.away+=dt;
+      if(this.away>=this.lag){ this.from=this.rl; this.rl=P.lane; this.slide=0; this.away=0; w.se('slide'); }
+    }else this.away=0;
+  }
+  laneT(){ const e=this.slide*this.slide*(3-2*this.slide); return this.from+(this.rl-this.from)*e; }
+  hazards(){ return this.on&&this.slide>=1?[{x:this.x-15,y:G-12,w:30,h:12,lane:this.rl}]:null; }
+  hintRect(){ return {x:this.x-18,y:G-16,w:36,h:16}; }
+}
+
 const K={Block,TrapFloor,ShiftPit,DropFloor,Crusher,FallBlock,Spikes,Shot,Laser,Lift,Arc,Shutter,ChaseWall,
   Lightning,Wind,Conveyor,Bonk,Spring,Pendulum,Crossing,DarkChase,Mover,SpikeRow,Deco,FakeDoor,Light,
-  AlarmClock,Banners,Dizzy,LightFloor,Umbrella,Crowd,Shadow,Scanner,Truck,Collapse};
+  AlarmClock,Banners,Dizzy,LightFloor,Umbrella,Crowd,Shadow,Scanner,Truck,Collapse,LanePit,LaneRobo};
 // Factory helpers: K.trapdoor({...}) etc.
 const F={};
 for(const k in K){ F[k]=o=>new K[k](o); }
