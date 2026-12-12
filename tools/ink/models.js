@@ -18,7 +18,8 @@ module.exports=function(K,makeBuilder,makeSculpt){
     0x3a2a1c,0x5a4330,0x7a5d40,0x9a7a56,0xbfa07a,   // 38-42 the hallway's door and boards
     0x1a1c22,0x3a3e48,0x8a909c,0xd6dae2,0x58f08a,   // 43-47 the robot vacuum, its light
     0x24508f,0x3d86f0,0x6aa6f5,0xa8ceff,            // 48-51 Nine's knitted scarf, the colours of the 2D one
-    0xff00ff                                        // 52 a marker for the face (never in a sprite)
+    0xff00ff,                                       // 52 a marker for the face (never in a sprite)
+    0x060509,0x100e17,0x1b1826,0x2a2539,0x3e3855,0x5a527c // 53-58 Nine's fur, a wider ramp so the light shows its shape
   ]);
   const fin=(B,yaw)=>B.finish({cam:{target:[0,1,0],dist:10,pitch:0.22,yaw},detail:14});
   const start=(seed,pal)=>{ const B=makeBuilder(seed,pal||PAL); return [B,K.sculpt(makeSculpt(B))]; };
@@ -66,7 +67,10 @@ module.exports=function(K,makeBuilder,makeSculpt){
   // o: {legs:[[dx,dlen]x4], bob, head:[dx,dy], tail:[[x,y],[x,y]], squash, sit, flutter}
   function nine(o={}){
     const [B,S]=start(4,PAL2);
-    const fur={r:[1,2,3,4]}, res={res:0.03};
+    const fur={r:[53,54,55,56,57,58]}, res={res:0.03};
+    // a key light from above, in front and on our side, so the head, back and haunch catch light and the
+    // belly, chin and far legs fall into shade: that light and shade is what reads as volume at this size
+    { const d=[0.45,0.78,0.48], l=Math.hypot(...d); S.sun=d.map(x=>x/l); S.sunK=0.95; S.amb=0.1; }
     const knit={r:[48,49,50]}, knitL={r:[50,51]};
     const b=-(o.bob||0)*0.1, h=o.head||[0,0], sq=o.squash||0, fl=o.flutter||0;
     // the head turns toward the viewer, so both eyes sit on the face the way the 2D drawing shows them
