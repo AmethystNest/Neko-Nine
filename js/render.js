@@ -669,7 +669,10 @@ function drawOwner(g,x,y,t,k){
 }
 P.Block.prototype.draw=function(g,w,T){
   const s=this.solids[0];
-  if(this.style==='vending'){
+  if(this.style==='vending'&&w.def.lanes&&window.NEKO_INK_THINGS){
+    const v=window.NEKO_INK_THINGS.spr.vending; g.save(); g.imageSmoothingEnabled=false; g.drawImage(v.cv,Math.round(s.x),Math.round(s.y),s.w,s.h); g.restore();
+    glow(g,s.x+s.w/2,s.y+25,40,'rgba(255,255,255,A)',0.15);
+  }else if(this.style==='vending'){
     rect(g,'#b83a3a',s.x,s.y,s.w,s.h); rect(g,'#e9eef0',s.x+5,s.y+8,s.w-10,34);
     for(let i=0;i<3;i++) for(let j=0;j<2;j++) rect(g,['#d8583a','#3a8ad8','#e8c23a'][(i+j)%3],s.x+8+j*16,s.y+12+i*10,10,7);
     rect(g,'#2b2b2b',s.x+8,s.y+56,s.w-16,10); glow(g,s.x+s.w/2,s.y+25,40,'rgba(255,255,255,A)',0.15);
@@ -832,8 +835,10 @@ P.FallBlock.prototype.draw=function(g,w,T){
   // Objects waiting inside the ceiling stay hidden behind it.
   g.save();
   if(T.ceil){ g.beginPath(); g.rect(x-10,T.ceil,W_+20,WH); g.clip(); }
-  const ik=this.style==='pot'&&inkFor(w);
-  if(ik) ik.draw(g,'pot',x+W_/2,y+h); else this.drawBody(g,x,y,W_,h);
+  const ik=this.style==='pot'&&inkFor(w), it=this.style==='pot'&&w.def.lanes&&window.NEKO_INK_THINGS;
+  if(ik) ik.draw(g,'pot',x+W_/2,y+h);
+  else if(it){ const p=it.spr.pot; g.imageSmoothingEnabled=false; g.drawImage(p.cv,Math.round(x+W_/2-p.cx),Math.round(y+h-p.foot)); }
+  else this.drawBody(g,x,y,W_,h);
   g.restore();
 };
 P.FallBlock.prototype.drawBody=function(g,x,y,W_,h){
@@ -884,6 +889,12 @@ P.Shot.prototype.draw=function(g,w,T){
     g.fillStyle='#14151b'; g.beginPath(); g.ellipse(x-2*dir,wy-30,8,15,-0.2*dir,0,TAU); g.fill();
     circ(g,'#14151b',x+3*dir,wy-48,6);
     circ(g,'rgba(220,40,40,.8)',x-dir*22,wy-6,1.8);
+    return;
+  }
+  if(this.style==='bolt'&&w.def.lanes&&window.NEKO_INK_THINGS){
+    const b=window.NEKO_INK_THINGS.spr.bolt, tail=x-dir*this.w/2;
+    g.save(); g.imageSmoothingEnabled=false; g.translate(Math.round(x),Math.round(y)); if(dir<0) g.scale(-1,1); g.drawImage(b.cv,-b.cx,-b.cy); g.restore();
+    for(let i=0;i<3;i++) circ(g,'rgba(255,200,120,.7)',tail-dir*(6+i*8),y+(i-1)*3,1.6);
     return;
   }
   if(this.style==='bolt'){
@@ -1170,9 +1181,16 @@ P.Bonk.prototype.draw=function(g,w,T){
   const s=this.s;
   if(this.style==='ad'){
     // a hanging advertisement you didn't see until your head found it
+    const ap=w.def.lanes&&window.NEKO_INK_THINGS&&window.NEKO_INK_THINGS.spr[s.w>90?'ad110':'ad80'];
+    if(ap&&ap.w===s.w){
+      const x0=Math.round(s.x), y0=Math.round(s.y);
+      rect(g,'#2a2d32',x0+8,0,1,y0-2); rect(g,'#2a2d32',x0+s.w-9,0,1,y0-2);
+      g.drawImage(ap.cv,x0,y0-4);
+    } else {
     line(g,'#555',1.5,[s.x+8,0,s.x+8,s.y]); line(g,'#555',1.5,[s.x+s.w-8,0,s.x+s.w-8,s.y]);
     rect(g,'#f2efe6',s.x,s.y,s.w,s.h); rect(g,'#3a8ad8',s.x,s.y,s.w,7);
-    g.save(); g.fillStyle='#222'; g.font='900 15px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+    }
+    g.save(); g.fillStyle='#222'; g.font=(ap&&ap.w===s.w?'900 13px':'900 15px')+' system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle';
     g.fillText(s.w>90?'がんばる君へ':'終電へ急げ',s.x+s.w/2,s.y+s.h/2+4); g.restore();
     return;
   }
@@ -1206,8 +1224,9 @@ P.Pendulum.prototype.draw=function(g,w,T){
   if(this.style==='lamp'){
     line(g,'#2a2a2a',2,[this.px,this.py,bx,by]);
     rect(g,'#3a3a40',this.px-10,this.py-4,20,5);
-    const ik=inkFor(w);
+    const ik=inkFor(w), it=w.def.lanes&&window.NEKO_INK_THINGS;
     if(ik) ik.draw(g,'lantern',bx,by,{rot:-this.ang,center:true});
+    else if(it){ const l=it.spr.lamp, k=this.r/18; g.save(); g.imageSmoothingEnabled=false; g.translate(bx,by); g.rotate(-this.ang); g.scale(k,k); g.drawImage(l.cv,-l.cx,-l.cy); g.restore(); }
     else {
       g.save(); g.translate(bx,by); g.rotate(-this.ang);
       g.fillStyle='#c9a36a'; g.beginPath(); g.moveTo(-6,-this.r); g.lineTo(6,-this.r); g.lineTo(this.r+2,this.r*0.6); g.lineTo(-this.r-2,this.r*0.6); g.fill();

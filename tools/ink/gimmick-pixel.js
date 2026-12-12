@@ -88,11 +88,115 @@ function crow(frame){
   s.put(35,11,7); s.put(36,11,7);
   return {w:s.w,h:s.h,pal:CROW_PAL,px:s.px,mask:s.mask,cx:23,cy:21};
 }
-module.exports={clock,crow};
+
+// shade a column of a round upright form (a pot, a lampshade): index into a ramp by how the
+// column faces the light
+const rowShade=(ny,ramp,b)=>{ const nz=Math.sqrt(Math.max(0,1-ny*ny)), d=lit(-0.15,ny*0.9,nz,b), n=ramp.length; return ramp[Math.max(0,Math.min(n-1,Math.floor((d+0.05)/1.0*n)))]; };
+const colShade=(nx,ramp,b)=>{ const nz=Math.sqrt(Math.max(0,1-nx*nx)), d=lit(nx*0.9,-0.25,nz,b), n=ramp.length; return ramp[Math.max(0,Math.min(n-1,Math.floor((d+0.05)/1.0*n)))]; };
+
+// the flowerpot that falls from the balcony: terracotta, a rolled rim, soil, a pink flower.
+// 30 x 40, its base on row 39, centred on column 15.
+const POT_PAL=['#1e1410','#4e2012','#743016','#9a4420','#be5c2c','#da7a44','#f09a66',
+  '#2a1a12','#3e2a1e',                         // 7-8 soil
+  '#1e4a22','#2e6a2e','#46883a','#6aa84a',     // 9-12 leaves
+  '#a8305a','#e25a8a','#ff9ac0','#ffe08a'];    // 13-15 petals 16 centre
+function pot(){
+  const s=sheet(30,40), R=[1,2,3,4,5,6], cx=15;
+  // body, narrowing to the foot
+  for(let y=19;y<=38;y++){ const t=(y-19)/19, hw=10.5-3*t; for(let x=Math.floor(cx-hw);x<Math.ceil(cx+hw);x++){ const nx=(x+0.5-cx)/hw; s.put(x,y,y>=37?R[0]+1:colShade(nx,R,-0.05)); } }
+  // the rim, a little wider, and its shadow on the body
+  for(let y=14;y<=18;y++){ const hw=12.5; for(let x=Math.floor(cx-hw);x<Math.ceil(cx+hw);x++){ const nx=(x+0.5-cx)/hw; s.put(x,y,y===18?R[1]:colShade(nx,R,y===14?0.2:0.05)); } }
+  for(let x=4;x<26;x++) s.put(x,19,2);
+  // soil in the mouth
+  for(let x=5;x<25;x++){ s.put(x,14,x<12?8:7); }
+  // stem, leaves, the flower
+  s.line(15,14,14,9,10); s.line(14,9,13,5,10);
+  s.ball(10,10,3.6,2.2,[9,10,11,12],0.1); s.ball(19,11,3.8,2.2,[9,10,11,12],0.1); s.ball(17,7,2.6,1.8,[9,10,11,12],0.1);
+  for(const [dx,dy] of [[-2.6,0],[2.6,0],[0,-2.4],[0,2.4],[-1.8,-1.8],[1.8,-1.8],[-1.8,1.8],[1.8,1.8]]) s.ball(13+dx,5+dy,1.9,1.9,[13,14,15],0);
+  s.put(13,5,16); s.put(12,5,16);
+  s.outline(0);
+  return {w:s.w,h:s.h,pal:POT_PAL,px:s.px,mask:s.mask,cx:15,foot:39};
+}
+
+// the vending machine: a red cabinet lit from inside, rows of cans behind the glass, the coin
+// panel and the slot at the bottom. 46 x 84, the block's own size.
+const VEND_PAL=['#1a0e10','#5a1418','#8a2024','#b8302e','#d84a40','#f07a64',   // 0 line 1-5 red
+  '#dfe8ee','#f6fbff','#b8c6d0',                                               // 6-8 the lit window
+  '#c84a2e','#e8743c','#2e6ab8','#4a8ae0','#d8a82a','#f2d04a','#3a9a5a','#5ac07a', // 9-16 cans
+  '#1c1c22','#34343e','#5a5a66','#9a9aa8','#7ad0ff'];                           // 17-20 panel 21 lamp
+function vending(){
+  const s=sheet(46,84), W=46, H=84;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let c=3; if(x<3) c=5; else if(x<5) c=4; else if(x>W-4) c=1; else if(x>W-7) c=2; if(y<3) c=x<5?5:4; if(y>H-4) c=1; s.put(x,y,c); }
+  // the window and the cans: three rows, each can a little cylinder with a lit side
+  for(let y=7;y<41;y++) for(let x=6;x<W-7;x++) s.put(x,y,y<9?8:(x<9?7:6));
+  const cans=[[9,10],[11,12],[13,14],[15,16]];
+  for(let r=0;r<3;r++) for(let k=0;k<4;k++){ const [a,b]=cans[(r+k)%4], x0=8+k*8, y0=11+r*10;
+    for(let y=y0;y<y0+7;y++) for(let x=x0;x<x0+6;x++) s.put(x,y,(x===x0+1||x===x0+2)?b:a);
+    s.put(x0+1,y0,20); s.put(x0+2,y0,20); for(let x=x0;x<x0+6;x++) s.put(x,y0+7,18); }
+  // price lamps under each row
+  for(let k=0;k<4;k++) s.put(10+k*8,41,21);
+  // coin panel, buttons, the slot and the drawer
+  for(let y=45;y<56;y++) for(let x=W-16;x<W-8;x++) s.put(x,y,y===45?20:18);
+  s.put(W-13,48,21); s.put(W-12,48,21); s.put(W-13,52,19); s.put(W-12,52,19);
+  for(let y=60;y<70;y++) for(let x=8;x<W-9;x++) s.put(x,y,y===60?2:17);
+  for(let x=9;x<W-10;x++) s.put(x,64,19);
+  s.put(4,6,5); s.put(4,7,5);
+  return {w:W,h:H,pal:VEND_PAL,px:s.px,mask:s.mask};
+}
+
+// the swinging lamp: a brass shade and a warm bulb. 44 x 34, hung from its middle top (22,0);
+// drawn about its centre (22,17).
+const LAMP_PAL=['#1e140c','#4a3418','#6e5024','#946e36','#bc9450','#dcb874','#f4dca0',
+  '#fff1c0','#fffbe8','#e8c070'];
+function lamp(){
+  const s=sheet(44,34), R=[1,2,3,4,5,6], cx=22;
+  // the cap and the cone, widening down
+  for(let y=1;y<=4;y++) for(let x=cx-4;x<cx+4;x++) s.put(x,y,colShade((x+0.5-cx)/4,R,0.1));
+  for(let y=5;y<=27;y++){ const t=(y-5)/22, hw=5+t*15; for(let x=Math.floor(cx-hw);x<Math.ceil(cx+hw);x++){ const nx=(x+0.5-cx)/hw; s.put(x,y,y>=26?R[1]:colShade(nx,R,0.05-t*0.15)); } }
+  // the bulb under the rim
+  s.ball(cx,28,4.6,3.8,[9,7,8,8],0.3);
+  s.outline(0);
+  return {w:s.w,h:s.h,pal:LAMP_PAL,px:s.px,mask:s.mask,cx:22,cy:17};
+}
+
+// the bolt fired along the floor: a steel shaft with its thread, a hex head at the front.
+// 62 x 16 facing right, centred on (31,8).
+const BOLT_PAL=['#14161a','#3a3e46','#5a606a','#8a909a','#b4bac4','#dce0e8','#f6f8fc'];
+function bolt(){
+  const s=sheet(62,16), R=[1,2,3,4,5,6];
+  for(let y=5;y<=11;y++) for(let x=3;x<50;x++){ const ny=(y+0.5-8.5)/3.5; let c=rowShade(ny,R,0.05); if(((x+y)%5)===0) c=Math.max(1,c-2); s.put(x,y,c); }
+  for(let y=1;y<=15;y++) for(let x=50;x<59;x++){ const ny=(y+0.5-8)/7.5; s.put(x,y,x>=57?R[1]:rowShade(ny,R,0.1)); }
+  for(let y=1;y<=15;y++) s.put(53,y,2);
+  s.outline(0);
+  return {w:s.w,h:s.h,pal:BOLT_PAL,px:s.px,mask:s.mask,cx:31,cy:8};
+}
+
+// the hanging advertisement: a paper poster in a thin metal frame, a blue band across the top,
+// two rings for the wires. The words are written on it by the game, so the paper stays plain.
+const AD_PAL=['#16181c','#3a3e44','#6a7078','#9aa0a8','#cfd3d8',   // 0 line 1-4 frame
+  '#c9c2b0','#ddd6c4','#ebe5d6','#f5f1e6','#fffdf6',              // 5-9 paper, shadow to lit
+  '#14406e','#1e5c9a','#2e78c0','#4a96dc','#7ab6ee'];             // 10-14 blue band
+function ad(W,H){
+  const s=sheet(W,H+4), P=[5,6,7,8,9], B=[10,11,12,13,14];
+  for(let y=4;y<H+4;y++) for(let x=0;x<W;x++){
+    const fx=x===0||x===W-1, fy=y===4||y===H+3;
+    if(fx||fy){ s.put(x,y,(x===0||y===4)?3:1); continue; }
+    if(x===1||y===5){ s.put(x,y,4); continue; }
+    if(x===W-2||y===H+2){ s.put(x,y,2); continue; }
+    const u=(x-1)/(W-3), v=(y-5)/(H-3);
+    if(y<12){ const ny=(y+0.5-8.5)/3.6; s.put(x,y,rowShade(ny,B,0.08)); continue; }
+    // the paper bows a little: lit at the top left, a soft shadow at the bottom right
+    let d=0.95-0.55*u*0.6-0.75*v*0.7; if(((x*7+y*3)%11)===0) d-=0.12;
+    s.put(x,y,P[Math.max(0,Math.min(4,Math.floor(d*5)))]);
+  }
+  for(const rx of [8,W-9]){ s.put(rx,1,2); s.put(rx-1,2,2); s.put(rx+1,2,2); s.put(rx,3,1); s.put(rx,2,0); s.put(rx-1,1,3); }
+  return {w:W,h:H+4,pal:AD_PAL,px:s.px,mask:s.mask};
+}
+module.exports={clock,crow,pot,vending,lamp,bolt,ad};
 // node tools/ink/gimmick-pixel.js            writes js/ink-things.js (what the game loads)
 // node tools/ink/gimmick-pixel.js out.json   writes the frames as JSON, for looking at them
 if(require.main===module){
-  const fs=require('fs'), path=require('path'), all={clock0:clock(0),clock1:clock(1),crow0:crow(0),crow1:crow(1),crow2:crow(2)}, arg=process.argv[2];
+  const fs=require('fs'), path=require('path'), all={clock0:clock(0),clock1:clock(1),crow0:crow(0),crow1:crow(1),crow2:crow(2),pot:pot(),vending:vending(),lamp:lamp(),bolt:bolt(),ad80:ad(80,36),ad110:ad(110,34)}, arg=process.argv[2];
   if(arg&&arg.endsWith('.json')){ fs.writeFileSync(arg,JSON.stringify(all,(k,v)=>v instanceof Uint8Array?Array.from(v):v)); }
   else{
     // one character a pixel: '.' clear, then the palette index in base 36
