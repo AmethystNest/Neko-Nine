@@ -1314,9 +1314,108 @@ class LaneRobo extends Ent{
   hintRect(){ return {x:this.x-18,y:G-16,w:36,h:16}; }
 }
 
+// ---------------------------------------------------------------- Another Side: paper things
+// A pop-up card lying flat on the floor of a lane. When the cat comes within reach in that lane, it
+// stands up like a page of a pop-up book: a wall as tall as h. With yours, a card lies in each lane and
+// only the one in the cat's lane stands up. It stays up.
+class PopUp extends Ent{
+  init(){
+    this.kind='popup'; this.paper=true;
+    this.reach=this.reach||150; this.delay=this.delay===undefined?0.12:this.delay; this.time=this.time||0.18;
+    this.a=0; this.up=-1;
+    const ls=this.yours?[0,1]:[this.lane||0];
+    this.C=ls.map(l=>({x:this.x,y:G,w:this.w,h:0,kin:true,kind:'popup',lane:l,on:false}));
+    this.solids=this.C;
+    if(this.yours) this.split=true;
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    if(this.st==='idle'){
+      const L=this.yours?P.lane:(this.lane||0);
+      if(!P.dead && P.lane===L && P.x>this.x-this.reach && P.x<this.x-4){ this.st='wait'; this.tm=0; this.up=L; w.se('pitshift'); }
+    }else if(this.st==='wait'){
+      this.tm+=dt; if(this.tm>=this.delay){ this.st='rise'; w.se('trapdoor'); }
+    }else if(this.st==='rise'){
+      this.a=Math.min(1,this.a+dt/this.time); if(this.a>=1){ this.st='up'; w.shake(2); }
+    }
+    for(const c of this.C){
+      const r=c.lane===this.up?this.h*Math.sin(this.a*Math.PI/2):0;
+      c.on=r>1; c.y=G-r; c.h=r;
+    }
+  }
+  // 0 flat .. 1 standing, and how close it is to standing up (for the shake)
+  pose(l){ return {a:l===this.up?this.a:0, shake:l===this.up&&this.st==='wait'?1:0}; }
+  hintRect(){ return {x:this.x,y:G-6,w:this.w,h:12}; }
+}
+
+// A page lying over a gap. It turns over every period: its floor goes from one lane to the other over
+// the top, carrying the cat with it if it is standing on it.
+class FlipPage extends Ent{
+  init(){
+    this.kind='flippage'; this.paper=true;
+    this.side=this.side||0; this.period=this.period||1.6; this.flip=this.flip||0.4;
+    this.tm=this.phase||0; this.a=0; this.from=this.side;
+    this.s={x:this.x,y:G,w:this.w,h:16,kind:'floor',style:'page',lane:this.side};
+    this.solids=[this.s];
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    this.tm+=dt;
+    if(this.st==='idle'){
+      if(this.tm>=this.period-this.flip){ this.st='turn'; this.tm=0; this.a=0; this.from=this.side; w.se('slide'); }
+    }else{
+      const was=this.a; this.a=Math.min(1,this.tm/this.flip);
+      if(was<0.5&&this.a>=0.5){
+        const to=1-this.side, on=!P.dead&&P.ground&&P.ref===this.s&&P.lane===this.side;
+        this.side=to; this.s.lane=to;
+        if(on){ P.lane=to; w.emit('lane',{x:P.x,y:P.y,from:1-to,to}); }
+      }
+      if(this.a>=1){ this.st='idle'; this.tm=0; }
+    }
+  }
+  // its turn for drawing: 0 lying in the lane it started in .. 1 lying in the other
+  turn(){ const e=this.st==='idle'?0:this.a; return {from:this.st==='idle'?this.side:this.from, a:e*e*(3-2*e)}; }
+  hintRect(){ return {x:this.x,y:G-8,w:this.w,h:16}; }
+}
+
+// Scissors that come from behind along the cat's lane, cutting away the paper floor they pass. A
+// moment after the cat changes lanes they change too. They stop at x1, where the paper ends.
+class Scissors extends Ent{
+  init(){
+    this.kind='scissors'; this.cause='scissors';
+    this.x=this.x0; this.rl=this.lane0||0; this.from=this.rl; this.slide=1; this.away=0;
+    this.speed=this.speed||200; this.lag=this.lag||0.45; this.snip=0;
+    this.cut=[this.x0,this.x0];
+    this.F=[];
+    for(const [a,b] of this.paper) for(const l of [0,1]) this.F.push({x:a,y:G,w:b-a,h:WH+400-G,kind:'floor',style:'paper',lane:l,a,b});
+    this.solids=this.F; this.split=true;
+    this.alwaysUpdate=true;
+  }
+  update(w,dt){
+    const P=w.P;
+    if(this.st==='idle'){ if(!P.dead&&P.x>=this.wake){ this.st='go'; this.rl=P.lane; this.from=this.rl; w.se('warn'); } }
+    else if(this.st==='go'&&!P.dead){
+      this.slide=Math.min(1,this.slide+dt/0.25);
+      this.x=Math.min(this.x1,this.x+this.speed*dt);
+      this.snip+=dt;
+      if(this.x>=this.x1){ this.st='done'; w.se('crusher'); w.shake(3); }
+      if(P.lane!==this.rl&&this.slide>=1){ this.away+=dt; if(this.away>=this.lag){ this.from=this.rl; this.rl=P.lane; this.slide=0; this.away=0; w.se('slide'); } }
+      else this.away=0;
+      this.cut[this.rl]=Math.max(this.cut[this.rl],this.x-10);
+    }
+    for(const f of this.F){ const x=Math.max(f.a,this.cut[f.lane]); f.x=x; f.w=f.b-x; f.on=f.w>0.5; }
+  }
+  laneT(){ const e=this.slide*this.slide*(3-2*this.slide); return this.from+(this.rl-this.from)*e; }
+  open(){ return 0.5+0.5*Math.sin(this.snip*18); }
+  hazards(){ return this.st==='go'&&this.slide>=1?[{x:this.x-34,y:G-34,w:40,h:34,lane:this.rl}]:null; }
+  hintRect(){ return {x:this.x-40,y:G-40,w:46,h:40}; }
+}
+
 const K={Block,TrapFloor,ShiftPit,DropFloor,Crusher,FallBlock,Spikes,Shot,Laser,Lift,Arc,Shutter,ChaseWall,
   Lightning,Wind,Conveyor,Bonk,Spring,Pendulum,Crossing,DarkChase,Mover,SpikeRow,Deco,FakeDoor,Light,
-  AlarmClock,Banners,Dizzy,LightFloor,Umbrella,Crowd,Shadow,Scanner,Truck,Collapse,LanePit,LaneRobo};
+  AlarmClock,Banners,Dizzy,LightFloor,Umbrella,Crowd,Shadow,Scanner,Truck,Collapse,LanePit,LaneRobo,PopUp,FlipPage,Scissors};
 // Factory helpers: K.trapdoor({...}) etc.
 const F={};
 for(const k in K){ F[k]=o=>new K[k](o); }

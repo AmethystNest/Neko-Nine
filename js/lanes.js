@@ -187,7 +187,7 @@ const L={
   // the solids drawn as plain floor: the stage's floors, and the trapdoor's stretch until it opens
   floorSolids(w,lane){
     const pit=this.things(w).pit;
-    return w.S.filter(s=>s.kind==='floor'&&(s.lane||0)===lane&&s.on!==false&&s.w>0.5&&!(pit&&s.owner===pit)&&(!s.owner||s.owner.kind==='trapdoor'||s.owner.kind==='pit'));
+    return w.S.filter(s=>s.kind==='floor'&&(s.lane||0)===lane&&s.on!==false&&s.w>0.5&&!(pit&&s.owner===pit)&&(!s.owner||s.owner.kind==='trapdoor'||s.owner.kind==='pit'||s.owner.kind==='scissors'));
   },
   camera(R,w,ui,dt){
     const v=R.view(w), P=w.P;
@@ -320,6 +320,7 @@ const L={
     const inLane=(e,l)=>e.split?true:e.mid?l===1:(e.both&&l===1&&!e.solids.some(s=>PLATFORM[s.kind]))||(this.laneOf(e)>=0.5?1:0)===l;
     // the back half of the floor
     for(const s of this.floorSolids(w,1)){ g.save(); g.translate(s.x,TOP2+s.y-G); this.top2(g,s.x,s.w,MID2-TOP2,T,theme,true); g.restore(); }
+    this.flatPaper(g,w,1);
     const plank=()=>{ const sh=pk.shake?Math.sin(w.t*60)*2:0, y=TOP2+(MID2-TOP2)*(1-pk.laneT);
       g.save(); g.translate(pit.x+sh,y); g.fillStyle='#a07a52'; g.fillRect(0,0,pit.w,MID2-TOP2); g.fillStyle='rgba(60,40,24,.5)'; for(let x=40;x<pit.w;x+=80) g.fillRect(x,0,1,MID2-TOP2);
       g.fillStyle='#5a4028'; g.fillRect(0,MID2-TOP2,pit.w,4); g.restore(); };
@@ -348,6 +349,7 @@ const L={
       T.floor(g,s.x,s.y,s.w,WH+60-s.y);
     }
     if(pk&&pk.laneT<0.5) plank();
+    this.flatPaper(g,w,0);
     if(w.goal&&!hall&&(w.goal.lane||0)===0){ g.save(); g.translate(0,dy2(0)); this.drawGoal(R,g,w,T,homeT,dt); g.restore(); }
     for(const e of th.box){ if((e.lane||0)!==0) continue; const s=e.solids[0]; this.put(g,this.spr.box,s.x+s.w/2,s.y+s.h+dy2(0)); }
     for(const e of ents) if(inLane(e,0)&&!e.front) this.drawEnt(g,e,w,T,dy2(0));
@@ -593,6 +595,104 @@ const L={
     }
     return out;
   },
+  // ---- Another Side's paper things in 3D: pop-up cards that come up through a slit in the floor, pages
+  // that turn over between the lanes, and the scissors with the paper floor they cut
+  paperBuild(w,theme,T){
+    const T3=this.T3, S=this.scene;
+    // the pop-up card: a striped barrier printed on card, with a white cut edge all round
+    if(!this.popCv){
+      const k=2, cw=64, ch=180, src=mkcv(cw*k,ch*k), g=src.getContext('2d'); g.scale(k,k);
+      g.fillStyle='#f3ecdc'; g.fillRect(0,0,cw,ch);
+      g.save(); g.beginPath(); g.rect(4,4,cw-8,ch-8); g.clip();
+      for(let i=-ch;i<ch*2;i+=22){ g.fillStyle='#c8403a'; g.beginPath(); g.moveTo(0,i); g.lineTo(cw,i-cw*0.7); g.lineTo(cw,i-cw*0.7+11); g.lineTo(0,i+11); g.fill(); }
+      g.restore();
+      g.strokeStyle='#2a1c14'; g.lineWidth=2.5; g.strokeRect(4,4,cw-8,ch-8);
+      g.fillStyle='rgba(0,0,0,.06)'; g.fillRect(4,ch*0.5,cw-8,ch*0.5-4);
+      this.popCv=stick(src);
+    }
+    // the slit a card comes up through, printed on the floor with two little arrows
+    if(!this.slitCv){
+      const c=mkcv(128,64), g=c.getContext('2d');
+      g.strokeStyle='rgba(42,28,20,.85)'; g.lineWidth=4; g.setLineDash([10,6]); g.beginPath(); g.moveTo(8,32); g.lineTo(120,32); g.stroke(); g.setLineDash([]);
+      g.fillStyle='rgba(200,64,58,.85)'; for(const x of [34,94]){ g.beginPath(); g.moveTo(x,6); g.lineTo(x+10,20); g.lineTo(x-10,20); g.closePath(); g.fill(); }
+      this.slitCv=c;
+    }
+    const popMat=this.mat({map:this.tex(this.popCv,false),transparent:true,alphaTest:0.5});
+    const popEdge=this.mat({map:popMat.map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5});
+    const slitMat=this.mat({map:this.tex(this.slitCv,false),transparent:true,depthWrite:false});
+    // a page: ruled paper on both faces, white along its cut sides
+    if(!this.pageCv){
+      const c=mkcv(256,128), g=c.getContext('2d');
+      g.fillStyle='#f6f1e4'; g.fillRect(0,0,256,128);
+      g.strokeStyle='rgba(90,120,170,.45)'; g.lineWidth=2; for(let y=18;y<128;y+=16){ g.beginPath(); g.moveTo(0,y); g.lineTo(256,y); g.stroke(); }
+      g.strokeStyle='rgba(200,80,80,.55)'; g.beginPath(); g.moveTo(26,0); g.lineTo(26,128); g.stroke();
+      g.fillStyle=g.createPattern(this.grain,'repeat'); g.fillRect(0,0,256,128);
+      g.strokeStyle='rgba(60,40,24,.6)'; g.lineWidth=3; g.strokeRect(1.5,1.5,253,125);
+      this.pageCv=c;
+    }
+    const pageTop=this.mat({map:this.tex(this.pageCv,false)}), pageSide=this.col('#e9e1cc');
+    // the scissors, open, half open and shut
+    if(!this.cutCv){
+      this.cutCv=[0,0.5,1].map(o=>{
+        const k=2, cw=96, ch=56, src=mkcv(cw*k,ch*k), g=src.getContext('2d'); g.scale(k,k);
+        const a=0.38*(1-o)+0.02, px=40, py=28;
+        const blade=s=>{ g.save(); g.translate(px,py); g.rotate(s*a);
+          g.fillStyle='#d9dde3'; g.beginPath(); g.moveTo(0,-3); g.lineTo(54,-1*s-1); g.lineTo(54,1*s-1+2); g.lineTo(0,4); g.closePath(); g.fill();
+          g.strokeStyle='#2a2a30'; g.lineWidth=2; g.stroke();
+          g.fillStyle='#c8403a'; g.beginPath(); g.ellipse(-20,s*5,13,8,0,0,TAU); g.fill(); g.stroke();
+          g.fillStyle='#f3ecdc'; g.beginPath(); g.ellipse(-20,s*5,7,3.5,0,0,TAU); g.fill();
+          g.restore(); };
+        blade(-1); blade(1);
+        g.fillStyle='#2a2a30'; g.beginPath(); g.arc(px,py,3,0,TAU); g.fill();
+        return stick(src);
+      });
+    }
+    for(const e of w.ents){
+      const i=w.ents.indexOf(e);
+      if(e.kind==='popup'){
+        for(const c of e.C){
+          const l=c.lane, z=laneZ(l), d=l?ZM-ZW:ZF-ZM;
+          const sl=new T3.Mesh(this.unitPlane,slitMat); sl.rotation.x=-Math.PI/2; sl.scale.set(e.w+16,d*0.55,1); sl.position.set(e.x+e.w/2,-G+0.8,z); sl.renderOrder=5; S.add(sl);
+          const m=new T3.Mesh(this.unitPlane,popMat), ed=new T3.Mesh(this.unitPlane,popEdge);
+          m.scale.set(e.w+2,e.h,1); ed.scale.copy(m.scale); m.renderOrder=8; ed.renderOrder=7; S.add(m); S.add(ed);
+          this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const p=e.pose(l), r=e.h*Math.sin(p.a*Math.PI/2), sh=p.shake?Math.sin(w.t*70)*2:0;
+            sl.position.x=e.x+e.w/2+sh; m.visible=ed.visible=r>0.5; if(!m.visible) return;
+            const y=-G+r-e.h/2; m.position.set(e.x+e.w/2,y,z); ed.position.set(e.x+e.w/2,y+1.6,z-2.4); });
+        }
+      }else if(e.kind==='flippage'){
+        const pv=new T3.Mesh(); S.add(pv);
+        const d=ZF-ZM, m=new T3.Mesh(this.unitBox,[pageSide,pageSide,pageTop,pageTop,pageSide,pageSide]);
+        m.scale.set(e.w,14,d-2); m.renderOrder=3; pv.add(m);
+        this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const t=e.turn(), th=t.from===0?-Math.PI*t.a:-Math.PI*(1-t.a);
+          pv.position.set(e.x+e.w/2,-G,ZM); pv.rotation.x=th; m.position.set(0,-7,d/2); });
+      }else if(e.kind==='scissors'){
+        const blocks=e.F.map(f=>{ const m=this.block(f.a,f.b-f.a,f.lane,T,0,undefined,theme); S.add(m); return m; });
+        e.F.forEach((f,k)=>{ const m=blocks[k], z=m.position.z, base=m.position.y, full=f.b-f.a;
+          this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const s=e.F[k]; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/full; m.position.set(s.x+s.w/2,base,z); }); });
+        const fr=this.cutCv.map(cv=>{ const m=this.bill(cv); m.scale.set(cv.width*0.66,cv.height*0.66,1); m.children[0].position.y=1.6/(cv.height*0.66); return m; });
+        this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const k=e.st==='go'?Math.round(e.open()*2):0, z=laneZ(e.laneT());
+          fr.forEach((m,j)=>{ m.visible=e.st!=='idle'&&(j===k&&e.st!=='done'||(e.st==='done'&&j===2)); this.at(m,e.x+6-Math.abs(m.scale.x)*0.46,G+4,z); }); });
+      }
+    }
+  },
+  // where Nine is while riding a turning page: lifted and between the lanes, as the page's face is
+  ride(w){
+    const P=w.P; if(P.dead||!P.ground) return null;
+    for(const e of w.ents){
+      if(e.kind!=='flippage'||e.st!=='turn'||P.ref!==e.s) continue;
+      const t=e.turn(), th=Math.PI*(t.from===0?t.a:1-t.a), r=(ZF-ZM)/2;
+      return {lift:r*Math.sin(th), z:ZM+r*Math.cos(th)};
+    }
+    return null;
+  },
+  // the same things, flat, for when there is no 3D
+  flatPaper(g,w,lane){
+    for(const e of w.ents){
+      if(e.kind==='popup') for(const c of e.C){ if(c.lane!==lane) continue; const y=dy2(lane); g.fillStyle='#2a1c14'; g.fillRect(e.x-4,G+y-2,e.w+8,3); if(c.on){ g.fillStyle='#f3ecdc'; g.fillRect(c.x,c.y+y,c.w,c.h); g.fillStyle='#c8403a'; for(let yy=c.y+6;yy<G-4;yy+=22) g.fillRect(c.x+4,yy+y,c.w-8,10); } }
+      else if(e.kind==='flippage'){ const t=e.turn(), lt=t.from+(1-2*t.from)*t.a; if((lt>=0.5?1:0)!==lane) continue; g.fillStyle='#f6f1e4'; g.fillRect(e.x,G+dy2(lt)-6,e.w,10); g.fillStyle='#5a78aa'; g.fillRect(e.x,G+dy2(lt)+4,e.w,2); }
+      else if(e.kind==='scissors'&&e.st!=='idle'&&(e.laneT()>=0.5?1:0)===lane&&this.cutCv){ const cv=this.cutCv[e.st==='go'?Math.round(e.open()*2):2]; g.drawImage(cv,e.x+6-cv.width*0.66*0.96,G+dy2(e.laneT())-cv.height*0.66+4,cv.width*0.66,cv.height*0.66); }
+    }
+  },
   // wooden floorboards printed on paper: each board outlined in ink, with a little grain drawn along it
   boardsPaper(g,x0,w,d,seed){
     g.fillStyle='#a8774c'; g.fillRect(0,0,w,d);
@@ -723,6 +823,7 @@ const L={
       const e=th.robo, a=this.bill(this.spr.robo), b=this.bill(this.spr.roboLit);
       this.dyn.push((w,th)=>{ const e=th.robo; if(!e) return; const lit=(w.t%0.8)<0.4; a.visible=!lit; b.visible=lit; const z=laneZ(e.laneT()); this.at(a,e.x,G+1,z,e.dir<0); this.at(b,e.x,G+1,z,e.dir<0); });
     }
+    this.paperBuild(w,theme,T);
     // a soft shadow under Nine
     const sc=mkcv(64,64), sg=sc.getContext('2d'), rg=sg.createRadialGradient(32,32,0,32,32,32); rg.addColorStop(0,'rgba(0,0,0,1)'); rg.addColorStop(0.5,'rgba(0,0,0,.45)'); rg.addColorStop(1,'rgba(0,0,0,0)'); sg.fillStyle=rg; sg.fillRect(0,0,64,64);
     this.shadow=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sc,false),transparent:true,opacity:0.5,depthWrite:false}));
@@ -833,7 +934,7 @@ const L={
       // order) is reused instead of a new one piling up hidden in the scene
       const n=[0,0];
       for(const e of w.ents){
-        if(OWN(e)) continue;
+        if(OWN(e)||e.paper||e.kind==='scissors') continue;
         const el=this.laneOf(e)>=0.5?1:0;
         for(const s of e.solids){
           if(!PLATFORM[s.kind]||s.on===false||s.w<0.5) continue;
@@ -870,13 +971,17 @@ const L={
       const s=this.catS, g=this.sheetBegin(s,x0,y0,bw,bh,k); s.used=true; s.z=laneZ(P.laneT);
       R.drawCat(g,w,ui);
       this.sheetEnd(s);
+      // riding a page as it turns over: up over the top with it
+      const rd=this.ride(w);
+      if(rd){ s.m.position.y+=rd.lift; s.m.position.z=rd.z; if(s.edge){ s.edge.position.y+=rd.lift; s.edge.position.z=rd.z-2.4; } }
+      this.riding=!!rd;
     }
     // its shadow on the floor under it
     {
       let fy=null;
       if(P.ground) fy=P.y;
       else for(const s of w.SP) if(PLATFORM[s.kind]&&s.on!==false&&P.x>=s.x&&P.x<=s.x+s.w&&s.y>=P.y-2) fy=fy===null?s.y:Math.min(fy,s.y);
-      const show=!P.dead&&fy!==null&&fy-P.y<220;
+      const show=!P.dead&&fy!==null&&fy-P.y<220&&!this.riding;
       this.shadow.visible=show;
       if(show){ const a=1-clamp((fy-P.y)/220,0,1); this.shadow.scale.set(34*(0.6+0.4*a),22*(0.6+0.4*a),1); this.shadow.position.set(P.x,-fy+0.8,laneZ(P.laneT)); this.shadow.material.opacity=0.45*a; }
     }
