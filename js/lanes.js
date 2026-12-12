@@ -19,6 +19,9 @@ const laneZ=t=>LZ[0]+(LZ[1]-LZ[0])*t;
 const dy2=t=>Y2[0]-G+(Y2[1]-Y2[0])*t;
 // solids that are something to stand on: they get a block of floor in the 3D view
 const PLATFORM={floor:1,lift:1,mover:1,lightfloor:1,banner:1};
+// the floor of the lane Nine is in is lit a little (lit), the other lane's floor and things sit in a
+// little shade (1 = as drawn)
+const LANE_SHADE={lit:1.2,floor:0.62,back:0.55,front:0.7};
 // things this file draws itself (sprites, or as plain floor)
 const OWN=e=>e.kind==='robo'||e.kind==='lanepit'||e.kind==='trapdoor'||(e.kind==='block'&&e.style==='box');
 
@@ -405,6 +408,9 @@ const L={
       tg.fillStyle='rgba(255,255,255,.06)'; tg.fillRect(0,0,w,1);
     }
     const sh=tg.createLinearGradient(0,0,0,22); sh.addColorStop(0,'rgba(0,0,0,'+(lane?0.4:0.18)+')'); sh.addColorStop(1,'rgba(0,0,0,0)'); tg.fillStyle=sh; tg.fillRect(0,0,w,22);
+    // the line where the two lanes meet: a groove along the front lane's back edge, lit on its near side
+    if(!lane){ tg.fillStyle='rgba(0,0,0,.6)'; tg.fillRect(0,0,w,4); tg.fillStyle='rgba(255,255,255,.2)'; tg.fillRect(0,4,w,1); }
+    else { tg.fillStyle='rgba(0,0,0,.3)'; tg.fillRect(0,d-2,w,2); }
     return top;
   },
   // a block of floor: its top, and the place's floor painter on the front
@@ -416,7 +422,8 @@ const L={
     else { fg.translate(-x,-top0); T.floor(fg,x,top0,w,h); }
     if(lane){ fg.setTransform(1,0,0,1,0,0); fg.fillStyle='rgba(0,0,0,.25)'; fg.fillRect(0,0,w,h); }
     const side=this.endMat;
-    const m=new T3.Mesh(this.keep(new T3.BoxGeometry(w,h,d)),[side,side,this.mat({map:this.tex(top)}),side,this.mat({map:this.tex(fr)}),this.darkMat]);
+    const tm=this.mat({map:this.tex(top)}); if(this.laneTops) this.laneTops[lane?1:0].push(tm);
+    const m=new T3.Mesh(this.keep(new T3.BoxGeometry(w,h,d)),[side,side,tm,side,this.mat({map:this.tex(fr)}),this.darkMat]);
     m.position.set(x+w/2,-(top0+h/2),lane?(ZW+ZM)/2:(ZM+ZF)/2);
     return m;
   },
@@ -437,6 +444,7 @@ const L={
     this.key=key;
     const T3=this.T3, R=this.R, theme=w.def.theme, T=R.TH[theme], W=w.W, hall=theme==='hall';
     const S=this.scene=new T3.Scene();
+    this.laneTops=[[],[]]; this.laneLit=-1;
     this.r.setClearColor(new T3.Color('#050407'),1);
     this.unitPlane=this.keep(new T3.PlaneGeometry(1,1));
     this.unitBox=this.keep(new T3.BoxGeometry(1,1,1));
@@ -491,6 +499,10 @@ const L={
     {
       const o=(T.floor&&T.floor.o)||{body:'#555'};
       const topM=[0,1].map(l=>this.col(mixc(o.top?o.top[0]:o.body,o.body,l?0.5:0.25)));
+      // their tops keep their own colour, so lighting them multiplies it
+      topM.forEach((m,l)=>{ m.userData.base=m.color.clone(); this.laneTops[l].push(m); });
+      // a floor across both lanes is in the lane you are in, whichever that is
+      this.topBoth=this.col(mixc(o.top?o.top[0]:o.body,o.body,0.25)); this.topLane=topM;
       const frontM=this.col(o.body||'#333');
       this.movers=[[],[]];
       this.wides=[];
@@ -507,7 +519,8 @@ const L={
       for(let y=6;y<32;y+=10){ g.beginPath(); g.moveTo(40,y-4); g.lineTo(28,y); g.lineTo(40,y+4); g.lineTo(44,y+4); g.lineTo(32,y); g.lineTo(44,y-4); g.fill(); }
       if(!stream){ g.fillStyle='#8a9098'; g.fillRect(0,0,64,2); g.fillRect(0,30,64,2); }
       const t=this.tex(c); t.wrapS=this.T3.RepeatWrapping; t.repeat.set(e.w/64,1);
-      const m=new T3.Mesh(this.unitPlane,this.mat({map:t,transparent:stream}));
+      const bm=this.mat({map:t,transparent:stream}); this.laneTops[lane?1:0].push(bm);
+      const m=new T3.Mesh(this.unitPlane,bm);
       m.rotation.x=-Math.PI/2; m.scale.set(e.w,d-6,1); m.position.set(e.x+e.w/2,-(e.y===undefined?G:e.y)+0.6,lane?(ZW+ZM)/2:(ZM+ZF)/2); S.add(m);
       const i=w.ents.indexOf(e);
       // the chevrons point left; mirrored while the belt runs right
@@ -540,6 +553,21 @@ const L={
     this.fx=mk(LZ[0]+2,14,0.004);
     // Nine, at its lane's depth
     this.catS=mk(0,12,0.01);
+  },
+  // the lane Nine is in stays as drawn; the other one is a little in shade, its floor and its things,
+  // so what you can run into reads first. Only changes the colour the textures are multiplied by.
+  lightLanes(t){
+    const q=Math.round(clamp(t,0,1)*20)/20;
+    if(q===this.laneLit) return;
+    this.laneLit=q;
+    const L=LANE_SHADE, mix=(a,b,k)=>a+(b-a)*k;
+    const shade=[mix(L.lit,L.floor,q),mix(L.floor,L.lit,q)], thing=[mix(1,L.front,q),mix(L.back,1,q)];
+    for(let l=0;l<2;l++) for(const m of this.laneTops[l]){ if(m.userData.base) m.color.copy(m.userData.base).multiplyScalar(shade[l]); else m.color.setScalar(shade[l]); }
+    const SH=this.sheets; if(!SH) return;
+    // the moving floors' own drawing (on the edge sheets) is shaded like the floor
+    const edge=[mix(1,L.floor,q),mix(L.floor,1,q)];
+    SH.front.m.material.color.setScalar(thing[0]); SH.frontEdge.m.material.color.setScalar(edge[0]);
+    SH.back.m.material.color.setScalar(thing[1]); SH.backEdge.m.material.color.setScalar(edge[1]);
   },
   dispose(){
     if(this.disp) for(const d of this.disp){ try{ d.dispose&&d.dispose(); }catch(_){} }
@@ -619,7 +647,9 @@ const L={
           const lane=e.split&&s.lane!==undefined?s.lane:el;
           const pool=this.movers[lane]; let m=pool[n[lane]]; if(!m) m=pool[n[lane]]=this.moverMesh(lane);
           m.visible=true;
-          if(e.both||(e.split&&s.lane===undefined)){ m.scale.set(s.w,Math.max(2,h),ZF-ZW-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),(ZW+ZF)/2); }
+          const across=e.both||(e.split&&s.lane===undefined);
+          m.material[2]=across?this.topBoth:this.topLane[lane];
+          if(across){ m.scale.set(s.w,Math.max(2,h),ZF-ZW-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),(ZW+ZF)/2); }
           else { m.scale.set(s.w,Math.max(2,h),ZF-ZM-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),lane?(ZW+ZM)/2:(ZM+ZF)/2); }
           n[lane]++;
         }
@@ -639,6 +669,7 @@ const L={
       }
       for(let i=k;i<this.wides.length;i++) this.wides[i].visible=false;
     }
+    this.lightLanes(P.laneT);
     // Nine
     {
       const k=2, bw=170, bh=260, x0=Math.round(P.x-bw/2), y0=Math.round(Math.min(P.y,WH+20)+50-bh);

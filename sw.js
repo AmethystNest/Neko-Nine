@@ -10,7 +10,7 @@
 const BASE=new URL('./',location).pathname;
 const PREVIEW=/\/preview\/$/.test(BASE);
 const PREFIX=PREVIEW?'neko-nine-preview-':'neko-nine-v';
-const CACHE=PREFIX+'30';
+const CACHE=PREFIX+'31';
 const CORE=['./','./index.html','./manifest.webmanifest','./js/loop.js','./js/sprites.js','./js/audio.js','./js/title.js','./js/engine.js','./js/stages.js','./js/render.js','./js/main.js','./icons/favicon-32.png','./icons/icon-192.png'];
 const THEME='./audio/theme.mp3';
 const NET_WAIT=3000;
