@@ -899,6 +899,12 @@ P.Shot.prototype.draw=function(g,w,T){
     line(g,'#d8c9a0',3,[tail,y,head,y]);
     g.fillStyle='#e8e8ec'; g.beginPath(); g.moveTo(head+dir*8,y); g.lineTo(head-dir*4,y-6); g.lineTo(head-dir*4,y+6); g.fill();
     g.fillStyle='#c0504a'; g.beginPath(); g.moveTo(tail,y); g.lineTo(tail-dir*10,y-6); g.lineTo(tail+dir*4,y); g.lineTo(tail-dir*10,y+6); g.fill();
+  }else if(this.style==='crow'&&w.def.lanes&&window.NEKO_INK_THINGS){
+    // the two-lane stages: pixel art like Nine (js/ink-things.js), the wing up, level or down
+    const f=Math.sin(this.ft*28), spr=window.NEKO_INK_THINGS.spr['crow'+(f>0.35?0:f<-0.35?2:1)];
+    g.save(); g.imageSmoothingEnabled=false; g.translate(Math.round(x),Math.round(y)); if(dir<0) g.scale(-1,1);
+    g.drawImage(spr.cv,-spr.cx,-spr.cy); g.restore();
+    glow(g,x+dir*16,y-6,8,'rgba(255,80,80,A)',0.5);
   }else if(this.style==='crow'){
     const f=Math.sin(this.ft*28);
     // moonlit rim so the black bird reads against the night sky
@@ -1399,6 +1405,10 @@ P.AlarmClock.prototype.draw=function(g,w,T){
   // shadow on the floor, smaller the higher it hops
   const k=Math.max(0,1-(G-this.y)/200);
   g.fillStyle=`rgba(0,0,0,${0.12+0.2*k})`; g.beginPath(); g.ellipse(x,G-1,10+6*k,3,0,0,TAU); g.fill();
+  // in the two-lane stages it is pixel art like Nine (js/ink-things.js); it rocks as it rings
+  const ink=w.def.lanes&&window.NEKO_INK_THINGS, spr=ink&&ink.spr[(this.st==='run'&&this.ring)?'clock1':'clock0'];
+  if(spr){ const im=spr.cv; g.save(); g.imageSmoothingEnabled=false; g.drawImage(im,Math.round(x+sh-spr.w/2),Math.round(this.y+1-spr.foot)); g.restore(); }
+  else{
   g.save(); g.translate(x+sh,y);
   // bells and hammer
   circ(g,'#c8ccd4',-9,-12,6); circ(g,'#c8ccd4',9,-12,6); rect(g,'#8a8f99',-1,-19,2,6);
@@ -1406,6 +1416,7 @@ P.AlarmClock.prototype.draw=function(g,w,T){
   circ(g,'#d8483a',0,0,14); circ(g,'#f4efe4',0,0,10.5);
   const a=w.t*6; line(g,'#222',2,[0,0,Math.sin(a)*6,-Math.cos(a)*6]); line(g,'#222',2,[0,0,4,1]);
   g.restore();
+  }
   if(this.st==='run'&&this.ring){ g.strokeStyle='rgba(255,230,160,.8)'; g.lineWidth=1.5;
     for(const d of [-1,1]){ g.beginPath(); g.arc(x,y-10,20,d<0?Math.PI*1.05:-Math.PI*0.25,d<0?Math.PI*1.25:-Math.PI*0.05); g.stroke(); } }
 };
