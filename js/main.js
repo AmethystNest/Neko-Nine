@@ -825,6 +825,32 @@ addEventListener('keyup',e=>{
 addEventListener('blur',()=>{ resetPad(); input.jump=false; });
 
 // ---------------------------------------------------------------------------
+// Keep the screen on while a night is being played (Screen Wake Lock: Android Chrome 84+,
+// iPhone Safari 16.4+; elsewhere nothing happens). Off on the title and while paused, and the
+// browser drops it by itself when the app is hidden; it is asked for again on return.
+// ---------------------------------------------------------------------------
+const WAKE_MODES=['story','play','dying','gameover','ending','credits'];
+const wake={lock:null,asking:false,refused:false};
+function wantWake(){ return WAKE_MODES.includes(S.mode) && !S.paused && !document.hidden; }
+function syncWake(){
+  if(!('wakeLock' in navigator)) return;
+  if(wantWake()){
+    if(wake.lock||wake.asking) return;
+    wake.asking=true;
+    navigator.wakeLock.request('screen').then(l=>{
+      wake.asking=false;
+      if(!wantWake()){ l.release().catch(()=>{}); return; }
+      wake.lock=l; l.addEventListener('release',()=>{ if(wake.lock===l) wake.lock=null; });
+    },()=>{ wake.asking=false; wake.refused=true; });   // refused: wait for the next tap or key
+  }else if(wake.lock){
+    const l=wake.lock; wake.lock=null; l.release().catch(()=>{});
+  }
+}
+// some browsers only grant it from a tap or a key, so ask again then
+for(const t of ['pointerdown','keydown']) addEventListener(t,()=>{ wake.refused=false; syncWake(); },{capture:true,passive:true});
+document.addEventListener('visibilitychange',syncWake);
+
+// ---------------------------------------------------------------------------
 // Main loop (fixed 120 Hz simulation)
 // ---------------------------------------------------------------------------
 // Frame pacing: one smooth update per displayed frame at any refresh rate (js/loop.js).
@@ -844,6 +870,7 @@ function stepWorld(w,h){
 }
 function loop(now){
   const steps=pacer.frame(now);
+  if(!wake.refused && wantWake()!==!!(wake.lock||wake.asking)) syncWake();
   const dt=Math.min(0.05,(now-last)/1000); last=now;
   const w=S.world;
   const portrait=IS_TOUCH() && window.innerHeight>window.innerWidth;
