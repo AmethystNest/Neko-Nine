@@ -649,7 +649,8 @@ $('splash').addEventListener('pointerup',e=>{
 // ---------------------------------------------------------------------------
 const SETTINGS_KEY='nekonine.settings';
 // quickRespawn: after a miss, a jump or a tap on the screen skips the rest of the wait.
-const SETTINGS_DEFAULT={music:80,se:90,quickRespawn:true,vibrate:true};
+// btnSize: touch button size in percent. swapControls: JUMP on the left, the arrows on the right.
+const SETTINGS_DEFAULT={music:80,se:90,quickRespawn:true,vibrate:true,btnSize:100,swapControls:false};
 // Vibration: Android Chrome supports it; iPhone Safari has no navigator.vibrate, so the row is hidden there.
 const CAN_VIBRATE=typeof navigator!=='undefined' && typeof navigator.vibrate==='function';
 let buzzUntil=0;
@@ -671,6 +672,11 @@ function applySettings(o){
   $('quickRespawn').checked=!!o.quickRespawn; $('quickRespawnV').textContent=o.quickRespawn?'オン':'オフ';
   $('vibrate').checked=!!o.vibrate; $('vibrateV').textContent=o.vibrate?'オン':'オフ';
   $('vibrateRow').hidden=!CAN_VIBRATE;
+  const bs=Math.min(130,Math.max(80,+o.btnSize||100));
+  $('btnSize').value=bs; $('btnSizeV').textContent=bs+'%';
+  document.documentElement.style.setProperty('--bs',String(bs/100));
+  $('swapControls').checked=!!o.swapControls; $('swapControlsV').textContent=o.swapControls?'オン':'オフ';
+  document.body.classList.toggle('swapControls',!!o.swapControls);
 }
 function sheet(id,on){
   const el=$(id); const was=el.classList.contains('show');
@@ -717,6 +723,8 @@ for(const id of ['volMusic','volSe']){
   $(id).addEventListener('input',()=>setSetting({music:+$('volMusic').value,se:+$('volSe').value}));
 }
 $('quickRespawn').addEventListener('change',()=>setSetting({quickRespawn:$('quickRespawn').checked}));
+$('btnSize').addEventListener('input',()=>setSetting({btnSize:+$('btnSize').value}));
+$('swapControls').addEventListener('change',()=>setSetting({swapControls:$('swapControls').checked}));
 $('vibrate').addEventListener('change',()=>{ setSetting({vibrate:$('vibrate').checked}); if(SET.vibrate) buzz(30); });
 // Leaving the app or tab pauses the game.
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pauseGame(); });
