@@ -150,7 +150,11 @@ const R3={
     this.props=[];
     const unit=keep(new T3.BoxGeometry(1,1,1));
     const boxOf=(top,side)=>new T3.Mesh(unit,faces(keep(col(side)),keep(col(top)),null,null));
+    // with the Ink Studio art (?ink) the box on the road and the pot are sprites with their own depth;
+    // the box and the crate down in the ditches keep their 3D bodies, since the ditch's near edge hides a sprite
+    const ink=window.NEKO_INK&&window.NEKO_INK.ready;
     for(const e of w.ents){
+      if(ink&&e.kind==='block'&&e.style==='box') continue;
       if(e.kind==='block'&&e.style==='box'){
         const s=e.solids[0], m=boxOf('#c99c68','#946e44');
         m.scale.set(s.w-1,s.h,40); m.position.set(s.x+s.w/2,-(s.y+s.h/2),-20.5); S.add(m);
@@ -170,9 +174,11 @@ const R3={
           const br=boxOf('#2c2630','#221d26'); br.scale.set(4,10,-46-ZW); br.position.set(bx+8,-(by+11),(ZW-46)/2); S.add(br);
           const b2=br.clone(); b2.position.x=bx+bw-8; S.add(b2);
         }
-        const pot=new T3.Mesh(keep(new T3.CylinderGeometry(12,8,e.h-6,12)),[keep(col('#a44e28')),keep(col('#3a2418')),keep(col('#8a3e20'))]);
-        S.add(pot);
-        this.props.push(()=>{ pot.visible=e.st!=='broken'; pot.position.set(e.x+e.w/2,-(e.y+6+(e.h-6)/2),-13); });
+        if(!ink){
+          const pot=new T3.Mesh(keep(new T3.CylinderGeometry(12,8,e.h-6,12)),[keep(col('#a44e28')),keep(col('#3a2418')),keep(col('#8a3e20'))]);
+          S.add(pot);
+          this.props.push(()=>{ pot.visible=e.st!=='broken'; pot.position.set(e.x+e.w/2,-(e.y+6+(e.h-6)/2),-13); });
+        }
       }else if(e.kind==='spike'&&e.style==='pour'){
         // the gutter runs along the eave from the wall
         const m=boxOf('#525866','#3a3f48');
@@ -231,9 +237,10 @@ const R3={
   },
   // The crate in the flooded ditch, without the water the 2D view paints around it (here the ditch has its own).
   drawFloat(g,e,w){
-    const s=e.s, d=20;
+    const s=e.s, d=20, ink=window.NEKO_INK;
+    if(ink&&ink.ready) ink.draw(g,'crate',s.x,s.y+s.h+d,{left:true}); else {
     g.fillStyle='#7a5a36'; g.fillRect(s.x,s.y,s.w,s.h+d); g.fillStyle='#a07a4a'; g.fillRect(s.x,s.y,s.w,3);
-    g.fillStyle='rgba(0,0,0,.3)'; for(let k=1;k<3;k++) g.fillRect(s.x,s.y+k*(s.h+d)/3,s.w,1);
+    g.fillStyle='rgba(0,0,0,.3)'; for(let k=1;k<3;k++) g.fillRect(s.x,s.y+k*(s.h+d)/3,s.w,1); }
     const wl=s.y+s.h+4, r=Math.sin(w.t*3)*3;
     g.strokeStyle='rgba(210,225,240,.6)'; g.lineWidth=1.2; g.beginPath();
     g.moveTo(s.x-10+r,wl); g.lineTo(s.x+4+r,wl); g.moveTo(s.x+s.w-4-r,wl); g.lineTo(s.x+s.w+10-r,wl); g.stroke();

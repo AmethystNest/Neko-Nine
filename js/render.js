@@ -33,6 +33,9 @@ function spikesDown(g,x,y,w,h,c1,c2){
 }
 
 // Floor painter factory: world-aligned patterns so trap floors are seamless.
+// Ink Studio art (prototype, preview ?ink): the prequel alley's sprites baked from 3D models.
+// Returns the loaded art only while the alley is on screen; everything else keeps its own drawing.
+function inkFor(w){ const k=window.NEKO_INK; return k&&k.ready&&w&&w.def&&w.def.theme==='alleyEve'?k:null; }
 function floorPainter(o){
   return function(g,x,y,w,h){
     if(w<=0) return;
@@ -388,8 +391,8 @@ TH.alleyEve={
     for(let i=0;i<(x1-x0)/10;i++) rect(g,'rgba(255,190,150,.28)',x0+r()*(x1-x0-8),G+47+r()*10,3+r()*9,1);
   },
   door:TH.alley.door,
-  floor:floorPainter({body:'#3a3038',top:['#6a5560',4],seam:'rgba(0,0,0,.22)',step:120,rowH:46,
-    extra(g,x,y,w,h){ g.fillStyle='rgba(255,170,130,.12)'; for(const px of [160,700,1100]) if(px>x-60&&px<x+w+60){ g.beginPath(); g.ellipse(px,y+10,46,4,0,0,TAU); g.fill(); } }}),
+  floor:(paint=>function(g,x,y,w,h){ const k=window.NEKO_INK; if(k&&k.ready) k.floor(g,x,y,w,h); else paint(g,x,y,w,h); })(floorPainter({body:'#3a3038',top:['#6a5560',4],seam:'rgba(0,0,0,.22)',step:120,rowH:46,
+    extra(g,x,y,w,h){ g.fillStyle='rgba(255,170,130,.12)'; for(const px of [160,700,1100]) if(px>x-60&&px<x+w+60){ g.beginPath(); g.ellipse(px,y+10,46,4,0,0,TAU); g.fill(); } }})),
   bg(g,W){
     // the strip of sky between the roofs, going from evening to night
     duskSky(g,W,G,[[0,'#2a2140'],[0.18,'#7a3e5c'],[0.3,'#d0704a'],[0.4,'#f0a060'],[1,'#f0a060']]);
@@ -668,7 +671,7 @@ P.Block.prototype.draw=function(g,w,T){
     for(let i=0;i<3;i++) for(let j=0;j<2;j++) rect(g,['#d8583a','#3a8ad8','#e8c23a'][(i+j)%3],s.x+8+j*16,s.y+12+i*10,10,7);
     rect(g,'#2b2b2b',s.x+8,s.y+56,s.w-16,10); glow(g,s.x+s.w/2,s.y+25,40,'rgba(255,255,255,A)',0.15);
   }else if(this.style==='bench'){ rect(g,'#7a5a3a',s.x,s.y,s.w,6); rect(g,'#3a3a3a',s.x+6,s.y+6,4,s.h-6); rect(g,'#3a3a3a',s.x+s.w-10,s.y+6,4,s.h-6); }
-  else if(this.style==='box'){ drawCardboard(g,s.x,s.y,s.w,s.h,0.35,w.t); }
+  else if(this.style==='box'){ const k=inkFor(w); if(k) k.draw(g,'box_block',s.x,s.y+s.h,{left:true}); else drawCardboard(g,s.x,s.y,s.w,s.h,0.35,w.t); }
   else { rect(g,'#555',s.x,s.y,s.w,s.h); }
 };
 P.TrapFloor.prototype.draw=function(g,w,T){
@@ -732,7 +735,8 @@ P.DropFloor.prototype.draw=function(g,w,T){
     const k=this.st==='wait'?Math.min(1,this.tm/this.delay):this.st==='fall'?1:0;
     const sag=k*5;
     g.save(); if(this.st==='wait'){ g.translate(s.x+s.w/2,s.y); g.rotate(Math.sin(w.t*40)*0.012*k); g.translate(-(s.x+s.w/2),-s.y); }
-    drawCardboard(g,s.x,s.y+sag,s.w,this.thick,0.55+k*0.4,w.t,true);
+    const ik=inkFor(w);
+    if(ik) ik.draw(g,'box_drop',s.x,s.y+sag+this.thick,{left:true}); else drawCardboard(g,s.x,s.y+sag,s.w,this.thick,0.55+k*0.4,w.t,true);
     g.restore();
     return;
   }
@@ -825,7 +829,8 @@ P.FallBlock.prototype.draw=function(g,w,T){
   // Objects waiting inside the ceiling stay hidden behind it.
   g.save();
   if(T.ceil){ g.beginPath(); g.rect(x-10,T.ceil,W_+20,WH); g.clip(); }
-  this.drawBody(g,x,y,W_,h);
+  const ik=this.style==='pot'&&inkFor(w);
+  if(ik) ik.draw(g,'pot',x+W_/2,y+h); else this.drawBody(g,x,y,W_,h);
   g.restore();
 };
 P.FallBlock.prototype.drawBody=function(g,x,y,W_,h){
@@ -1192,10 +1197,14 @@ P.Pendulum.prototype.draw=function(g,w,T){
   if(this.style==='lamp'){
     line(g,'#2a2a2a',2,[this.px,this.py,bx,by]);
     rect(g,'#3a3a40',this.px-10,this.py-4,20,5);
-    g.save(); g.translate(bx,by); g.rotate(-this.ang);
-    g.fillStyle='#c9a36a'; g.beginPath(); g.moveTo(-6,-this.r); g.lineTo(6,-this.r); g.lineTo(this.r+2,this.r*0.6); g.lineTo(-this.r-2,this.r*0.6); g.fill();
-    circ(g,'#fff1c0',0,this.r*0.6,5);
-    g.restore();
+    const ik=inkFor(w);
+    if(ik) ik.draw(g,'lantern',bx,by,{rot:-this.ang,center:true});
+    else {
+      g.save(); g.translate(bx,by); g.rotate(-this.ang);
+      g.fillStyle='#c9a36a'; g.beginPath(); g.moveTo(-6,-this.r); g.lineTo(6,-this.r); g.lineTo(this.r+2,this.r*0.6); g.lineTo(-this.r-2,this.r*0.6); g.fill();
+      circ(g,'#fff1c0',0,this.r*0.6,5);
+      g.restore();
+    }
     glow(g,bx,by+this.r*0.6,70,'rgba(255,220,150,A)',0.35);
     return;
   }
@@ -1333,9 +1342,13 @@ P.Mover.prototype.draw=function(g,w,T){
     const by=this.by+s.h+4+3;
     if(L>-1e9&&R<1e9){ rect(g,'rgba(52,62,72,.92)',L,by,R-L,WH+60-by); rect(g,'rgba(150,170,190,.35)',L,by,R-L,1.5);
       for(let k=0;k<4;k++){ const xx=L+((w.t*18+k*(R-L)/4)%(R-L)); line(g,'rgba(190,205,220,.3)',1,[xx,by+6+k*5,xx+14,by+6+k*5]); } }
-    rect(g,'#7a5a36',s.x,s.y,s.w,s.h+d); rect(g,'#a07a4a',s.x,s.y,s.w,3);
-    for(let k=1;k<3;k++) rect(g,'rgba(0,0,0,.3)',s.x,s.y+k*(s.h+d)/3,s.w,1);
-    line(g,'rgba(0,0,0,.35)',1,[s.x+3,s.y+3,s.x+s.w-3,s.y+s.h+d-2]);
+    const ik=inkFor(w);
+    if(ik) ik.draw(g,'crate',s.x,s.y+s.h+d,{left:true});
+    else {
+      rect(g,'#7a5a36',s.x,s.y,s.w,s.h+d); rect(g,'#a07a4a',s.x,s.y,s.w,3);
+      for(let k=1;k<3;k++) rect(g,'rgba(0,0,0,.3)',s.x,s.y+k*(s.h+d)/3,s.w,1);
+      line(g,'rgba(0,0,0,.35)',1,[s.x+3,s.y+3,s.x+s.w-3,s.y+s.h+d-2]);
+    }
     const wl=s.y+s.h+4;
     rect(g,'rgba(70,90,110,.55)',s.x-2,wl,s.w+4,d);
     const r=Math.sin(w.t*3)*3;
