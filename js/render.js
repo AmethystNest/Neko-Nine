@@ -1590,7 +1590,8 @@ const R={
     this.resize();
   },
   resize(){
-    this.dpr=Math.min(window.devicePixelRatio||1,2);
+    // dprCap drops on phones that can't keep up (see the frame governor in main.js)
+    this.dpr=Math.min(window.devicePixelRatio||1,this.dprCap||2);
     this.W=window.innerWidth; this.H=window.innerHeight;
     this.cv.width=Math.round(this.W*this.dpr); this.cv.height=Math.round(this.H*this.dpr);
     this.cv.style.width=this.W+'px'; this.cv.style.height=this.H+'px';
@@ -1755,9 +1756,11 @@ const R={
     if(T.lightning){ this.bolt=(this.bolt||0)-dt; if(this.bolt<0){ this.bolt=3+Math.random()*4; this.flashA=Math.max(this.flashA,0.35); ui.thunder&&ui.thunder(); } }
     if(this.flashA>0){ g.fillStyle=`rgba(220,230,255,${this.flashA*0.55})`; g.fillRect(0,0,this.W,this.H); }
     // vignette
-    const vg=g.createRadialGradient(this.W/2,this.H/2,this.H*0.35,this.W/2,this.H/2,this.H*0.95);
-    vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.35)');
-    g.fillStyle=vg; g.fillRect(0,0,this.W,this.H);
+    // (the gradient is made once per screen size, not every frame)
+    if(this.vgKey!==this.W+'x'+this.H){ this.vgKey=this.W+'x'+this.H;
+      this.vg=g.createRadialGradient(this.W/2,this.H/2,this.H*0.35,this.W/2,this.H/2,this.H*0.95);
+      this.vg.addColorStop(0,'rgba(0,0,0,0)'); this.vg.addColorStop(1,'rgba(0,0,0,.35)'); }
+    g.fillStyle=this.vg; g.fillRect(0,0,this.W,this.H);
     if(ui.lastLife){ const a=0.12+0.1*Math.sin(performance.now()/260); g.fillStyle=`rgba(160,0,20,${a})`; g.fillRect(0,0,this.W,6); g.fillRect(0,this.H-6,this.W,6); g.fillRect(0,0,6,this.H); g.fillRect(this.W-6,0,6,this.H); }
     },
   ambient(g,w,T){
@@ -2031,15 +2034,20 @@ const R={
   },
   drawDark(w,v,cam,sx,sy,o){
     o=o||{};
-    const c=this.darkCv;
-    if(c.width!==this.cv.width||c.height!==this.cv.height){ c.width=this.cv.width; c.height=this.cv.height; }
+    // The darkness is all soft edges, so it is painted at half the screen's CSS size (an eighth of the
+    // pixels of a 2x phone screen, a sixteenth at 3x) and stretched over the screen: the same picture,
+    // a fraction of the fill work, which is what weaker phones run out of.
+    const c=this.darkCv, DS=0.5;
+    const cw=Math.max(2,Math.ceil(this.W*DS)), ch=Math.max(2,Math.ceil(this.H*DS));
+    if(c.width!==cw||c.height!==ch){ c.width=cw; c.height=ch; }
+    const k=cw/this.W;
     const d=c.getContext('2d');
     d.setTransform(1,0,0,1,0,0);
     d.globalCompositeOperation='source-over';
     const A=o.alpha===undefined?0.965:o.alpha;
     if(o.clearTo===undefined){ d.fillStyle=`rgba(2,2,6,${A})`; d.fillRect(0,0,c.width,c.height); }
     else d.clearRect(0,0,c.width,c.height);
-    d.setTransform(this.dpr,0,0,this.dpr,0,0);
+    d.setTransform(k,0,0,k,0,0);
     d.translate(sx,v.oy+sy); d.scale(v.scale,v.scale); d.translate(-cam,0);
     if(o.clearTo!==undefined){
       // clear behind (the way already walked), dark ahead, with a soft edge
@@ -2048,7 +2056,9 @@ const R={
       d.fillStyle=gr; d.fillRect(cam-200,-400,v.viewW+400,WH+800);
     }
     d.globalCompositeOperation='destination-out';
-    const hole=(x,y,r,a)=>{ const gr=d.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`rgba(0,0,0,${a})`); gr.addColorStop(0.6,`rgba(0,0,0,${a*0.7})`); gr.addColorStop(1,'rgba(0,0,0,0)'); d.fillStyle=gr; d.fillRect(x-r,y-r,r*2,r*2); };
+    // holes off the screen are skipped (the motes are spread over the whole stage)
+    const L=cam-sx/v.scale, Rr=L+this.W/v.scale;
+    const hole=(x,y,r,a)=>{ if(x+r<L||x-r>Rr) return; const gr=d.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`rgba(0,0,0,${a})`); gr.addColorStop(0.6,`rgba(0,0,0,${a*0.7})`); gr.addColorStop(1,'rgba(0,0,0,0)'); d.fillStyle=gr; d.fillRect(x-r,y-r,r*2,r*2); };
     const P=w.P;
     hole(P.x,P.y-24+(o.catDy||0),P.dead?90:170,1);
     for(const e of w.ents) if(e.kind==='light') hole(e.x,e.y,e.r,0.9);
@@ -2058,7 +2068,7 @@ const R={
     if(o.motes!==false) for(let i=0;i<26;i++){ const x=r()*w.W, y=120+r()*260; hole(x+Math.sin(w.t+i)*12,y+Math.cos(w.t*0.7+i)*8,26,0.5); }
     for(const e of w.ents) if(e.kind==='fallblock' && (e.st==='wait'||e.st==='fall')) hole(e.x+e.w/2,G,60,0.6);
     if(o.holes) for(const h of o.holes) hole(h[0],h[1],h[2],h[3]);
-    const g=this.g; g.save(); g.setTransform(1,0,0,1,0,0); g.drawImage(c,0,0); g.restore();
+    const g=this.g; g.save(); g.setTransform(1,0,0,1,0,0); g.imageSmoothingEnabled=true; g.drawImage(c,0,0,cw,ch,0,0,cw/k*this.dpr,ch/k*this.dpr); g.restore();
   },
   // ?debug: solids, hazards, hurtbox and trigger lines, plus a small status readout.
   drawDebug(w,ui,steps){

@@ -425,7 +425,7 @@ const L={
       const o=(T.floor&&T.floor.o)||{body:'#555'};
       const topM=[0,1].map(l=>this.col(mixc(o.top?o.top[0]:o.body,o.body,l?0.5:0.25)));
       const frontM=this.col(o.body||'#333');
-      this.movers=[];
+      this.movers=[[],[]];
       this.wides=[];
       this.wideMesh=c=>{ const top=this.col(c), side=this.col(mixc(c,'#000000',0.25)); const m=new T3.Mesh(this.unitBox,[side,side,top,this.darkMat,this.darkMat,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
       this.moverMesh=lane=>{ const m=new T3.Mesh(this.unitBox,[this.endMat,this.endMat,topM[lane],this.endMat,frontM,this.darkMat]); m.renderOrder=2; S.add(m); return m; };
@@ -519,21 +519,23 @@ const L={
     for(const f of this.dyn) f(w,th);
     // blocks under the floors that move
     {
-      let n=0;
+      // one pool of boxes per lane, so a box whose lane changes (a floor that opened shifts the
+      // order) is reused instead of a new one piling up hidden in the scene
+      const n=[0,0];
       for(const e of w.ents){
         if(OWN(e)) continue;
         const lane=this.laneOf(e)>=0.5?1:0;
         for(const s of e.solids){
           if(!PLATFORM[s.kind]||s.on===false||s.w<0.5) continue;
           const h=Math.min(s.h||12,WH+420-s.y);
-          let m=this.movers[n]; if(!m||m.lane!==lane){ if(m) m.visible=false; m=this.movers[n]=this.moverMesh(lane); m.lane=lane; }
+          const pool=this.movers[lane]; let m=pool[n[lane]]; if(!m) m=pool[n[lane]]=this.moverMesh(lane);
           m.visible=true;
           if(e.both){ m.scale.set(s.w,Math.max(2,h),ZF-ZW-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),(ZW+ZF)/2); }
           else { m.scale.set(s.w,Math.max(2,h),ZF-ZM-2); m.position.set(s.x+s.w/2,-(s.y+Math.max(2,h)/2),lane?(ZW+ZM)/2:(ZM+ZF)/2); }
-          n++;
+          n[lane]++;
         }
       }
-      for(let i=n;i<this.movers.length;i++) if(this.movers[i]) this.movers[i].visible=false;
+      for(let l=0;l<2;l++) for(let i=n[l];i<this.movers[l].length;i++) this.movers[l][i].visible=false;
       // things as deep as the place (in both lanes), like the alley's truck: a box from the wall to the front
       let k=0;
       for(const e of w.ents){

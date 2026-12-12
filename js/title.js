@@ -224,6 +224,25 @@ const T={
   },
   // Draw a moonlit silhouette: soft halo, shading from the upper left, and a rim light
   // that follows the real outline. box: [left, top, right, bottom] in shape units.
+  // A soft glow around a layer. Live shadowBlur is slow on phones (Safari blurs in software),
+  // so the glow is blurred once at a quarter of the size and stretched back up: it is so soft
+  // that it looks the same, for a small part of the work. The layer itself is drawn after it.
+  softGlow(g,src,px,py,col,blur){
+    const Q=4, sw=Math.max(1,Math.ceil(src.width/Q)), sh=Math.max(1,Math.ceil(src.height/Q));
+    const c=this.glowCv||(this.glowCv=document.createElement('canvas'));
+    if(c.width!==sw||c.height!==sh){ c.width=sw; c.height=sh; }
+    const q=c.getContext('2d');
+    q.setTransform(1,0,0,1,0,0); q.clearRect(0,0,sw,sh);
+    // only the shadow lands on the canvas: the layer is drawn off to the left, its shadow shifted back
+    const off=sw+Math.ceil(blur);
+    q.shadowColor=col; q.shadowBlur=blur/Q; q.shadowOffsetX=off; q.shadowOffsetY=0;
+    q.drawImage(src,-off,0,src.width/Q,src.height/Q);
+    q.shadowColor='rgba(0,0,0,0)'; q.shadowBlur=0; q.shadowOffsetX=0;
+    const sm=g.imageSmoothingEnabled; g.imageSmoothingEnabled=true;
+    g.drawImage(c,0,0,sw,sh,px,py,sw*Q,sh*Q);
+    g.imageSmoothingEnabled=sm;
+    g.drawImage(src,px,py);
+  },
   lit(g,x,y,s,key,box,shape,halo){
     const d=this.dpr, pad=30;
     const cw=Math.ceil((box[2]-box[0]+pad*2)*s*d), chh=Math.ceil((box[3]-box[1]+pad*2)*s*d);
@@ -242,8 +261,7 @@ const T={
     b.globalCompositeOperation='destination-in'; const fg=b.createLinearGradient(0,0,cw*0.9,chh*0.9); fg.addColorStop(0,'rgba(0,0,0,1)'); fg.addColorStop(0.6,'rgba(0,0,0,.45)'); fg.addColorStop(1,'rgba(0,0,0,0)'); b.fillStyle=fg; b.fillRect(0,0,cw,chh); b.restore();
     g.save(); g.setTransform(1,0,0,1,0,0);
     const px=x*d-ox, py=y*d-oy;
-    if(halo){ g.shadowColor=halo; g.shadowBlur=22*s*d; }
-    g.drawImage(A,px,py); g.shadowBlur=0;
+    if(halo) this.softGlow(g,A,px,py,halo,22*s*d); else g.drawImage(A,px,py);
     g.drawImage(C,px,py); g.drawImage(B,px,py);
     g.restore();
   },
@@ -362,9 +380,7 @@ const T={
     g.save();
     g.setTransform(1,0,0,1,0,0);
     const px=x*d-ox, py=y*d-oy;
-    g.shadowColor='rgba(175,155,255,.6)'; g.shadowBlur=22*s*d;
-    g.drawImage(A,px,py);
-    g.shadowBlur=0;
+    this.softGlow(g,A,px,py,'rgba(175,155,255,.6)',22*s*d);
     g.drawImage(Cc,px,py);
     g.drawImage(Bc,px,py);
     g.restore();
