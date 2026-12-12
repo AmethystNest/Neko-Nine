@@ -37,13 +37,16 @@ const n=0, KIT={
   land:{legs:[[-1,n-2],[1,n-2],[-1,n-2],[1,n-2]],bob:2,squash:1,tail:[[-1.85,0.85],[-1.8,1.2]]},
   sit:{sit:true}, sitBlink:{sit:true,blink:true}
 };
-let shift=null;
-for(const [name,o] of Object.entries(KIT)){
-  let im=shot(M.kitten(o),44,30,[-0.3,1.2,0],0.7);
-  if(shift===null){ const b=bbox(im); shift=[Math.round(22-(b.x0+b.x1+1)/2),27-b.y1]; }
-  im=crop(im,-shift[0],-shift[1],44,30);
-  frames['cat_'+name]=im;
+function cats(out,extra){
+  let shift=null;
+  for(const [name,o] of Object.entries(KIT)){
+    let im=shot(M.kitten(Object.assign({},o,extra)),44,30,[-0.3,1.2,0],0.7);
+    if(shift===null){ const b=bbox(im); shift=[Math.round(22-(b.x0+b.x1+1)/2),27-b.y1]; }
+    im=crop(im,-shift[0],-shift[1],44,30);
+    out['cat_'+name]=im;
+  }
 }
+cats(frames,{});
 // ---- props, trimmed to their pixels and drawn from the bottom centre
 const T=(w,h,world,target,yaw)=>trim(shot(world,w,h,target,yaw));
 frames.box_block=T(48,40,M.box(29,22,1),[0,1.1,0],0.3);
@@ -54,17 +57,29 @@ frames.lantern=T(28,26,M.lantern(),[0,0,0],0.3);
 // ---- the floor: a tile 64 sprite pixels wide that wraps sideways, road top on row 0
 { const im=shot(M.floor(64,100),64,104,[0,-5,0],0); const b=bbox(im); frames.floor=crop(im,0,b.y0,64,100); }
 
-// ---- pack into one sheet, one row per frame group
-const names=Object.keys(frames); let X=0,Y=0,rowH=0; const SW=256; const rects={};
-for(const k of names){ const f=frames[k]; if(X+f.w>SW){ X=0; Y+=rowH+1; rowH=0; } rects[k]=[X,Y,f.w,f.h]; X+=f.w+1; rowH=Math.max(rowH,f.h); }
-const SH=Y+rowH; const sheet=new Uint8Array(SW*SH*4);
-for(const k of names){ const f=frames[k], [x,y]=rects[k]; for(let r=0;r<f.h;r++) sheet.set(f.px.subarray(r*f.w*4,(r+1)*f.w*4),((y+r)*SW+x)*4); }
-const png=PNG.encode(SW,SH,sheet,4);
-fs.mkdirSync(path.join(ROOT,'assets/ink'),{recursive:true});
-fs.writeFileSync(path.join(ROOT,'assets/ink/atlas.png'),png);
-const js=`// Baked by tools/ink/bake.js from Ink Studio models. Do not edit by hand.
-window.NEKO_INK_ART={png:'data:image/png;base64,${png.toString('base64')}',rects:${JSON.stringify(rects)}};
+// ---- the hallway (stage 1 in two lanes, ?lanes): Nine with the collar and bell, a box, the robot vacuum, the door
+const hall={};
+cats(hall,{nine:true});
+hall.box=T(48,40,M.boxDry(24,17,7),[0,0.9,0],0.3);
+hall.robo=T(40,24,M.robo(false),[0,0.3,0],0.3);
+hall.robo_lit=T(40,24,M.robo(true),[0,0.3,0],0.3);
+hall.door=T(40,56,M.door(),[0,2.1,0],0);
+
+// ---- pack each set into one sheet, rows left to right
+function pack(frames,file,global,png_out){
+  const names=Object.keys(frames); let X=0,Y=0,rowH=0; const SW=256; const rects={};
+  for(const k of names){ const f=frames[k]; if(X+f.w>SW){ X=0; Y+=rowH+1; rowH=0; } rects[k]=[X,Y,f.w,f.h]; X+=f.w+1; rowH=Math.max(rowH,f.h); }
+  const SH=Y+rowH; const sheet=new Uint8Array(SW*SH*4);
+  for(const k of names){ const f=frames[k], [x,y]=rects[k]; for(let r=0;r<f.h;r++) sheet.set(f.px.subarray(r*f.w*4,(r+1)*f.w*4),((y+r)*SW+x)*4); }
+  const png=PNG.encode(SW,SH,sheet,4);
+  fs.mkdirSync(path.join(ROOT,'assets/ink'),{recursive:true});
+  fs.writeFileSync(path.join(ROOT,'assets/ink',png_out),png);
+  const js=`// Baked by tools/ink/bake.js from Ink Studio models. Do not edit by hand.
+window.${global}={png:'data:image/png;base64,${png.toString('base64')}',rects:${JSON.stringify(rects)}};
 `;
-fs.writeFileSync(path.join(ROOT,'js/ink-art.js'),js);
-console.log('sheet',SW+'x'+SH,'png',png.length,'bytes, js',js.length,'bytes');
-for(const k of names) console.log(k.padEnd(14),rects[k].join(','));
+  fs.writeFileSync(path.join(ROOT,'js',file),js);
+  console.log(file,'sheet',SW+'x'+SH,'png',png.length,'bytes, js',js.length,'bytes');
+  for(const k of names) console.log('  '+k.padEnd(14),rects[k].join(','));
+}
+pack(frames,'ink-art.js','NEKO_INK_ART','atlas.png');
+pack(hall,'ink-hall.js','NEKO_INK_HALL','hall.png');

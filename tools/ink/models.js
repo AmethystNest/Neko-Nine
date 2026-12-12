@@ -11,8 +11,15 @@ module.exports=function(K,makeBuilder,makeSculpt){
     0x2a1a1e,0x6b3a2a,0xc9a36a,0xffe7a8,0xfff6dc,   // 21-25 lantern paper and light
     0x231d29,0x31283a,0x403541,0x504450,0x645560,0x7d6870 // 26-31 wet stone
   ];
+  // the hallway's models add their own colours after the alley's (the alley keeps its palette as it was)
+  const PAL2=PAL.concat([
+    0x1e3f9a,0x3d86f0,0x8fc0ff,                     // 32-34 Nine's blue collar
+    0x8a5a0c,0xd9a52e,0xfff0a0,                     // 35-37 the gold bell
+    0x3a2a1c,0x5a4330,0x7a5d40,0x9a7a56,0xbfa07a,   // 38-42 the hallway's door and boards
+    0x1a1c22,0x3a3e48,0x8a909c,0xd6dae2,0x58f08a    // 43-47 the robot vacuum, its light
+  ]);
   const fin=(B,yaw)=>B.finish({cam:{target:[0,1,0],dist:10,pitch:0.22,yaw},detail:14});
-  const start=(seed)=>{ const B=makeBuilder(seed,PAL); return [B,K.sculpt(makeSculpt(B))]; };
+  const start=(seed,pal)=>{ const B=makeBuilder(seed,pal||PAL); return [B,K.sculpt(makeSculpt(B))]; };
 
   function head(S,hx,hy,fur,res,o){
     S.ball([hx,hy,0],[0.62,0.56,0.55],fur,res);
@@ -25,19 +32,27 @@ module.exports=function(K,makeBuilder,makeSculpt){
     }
     S.ball([hx+0.62,hy-0.15,0],0.05,{r:[3]},{res:0.015});
   }
+  // Nine's blue collar with its gold bell (the stray has nothing round its neck yet)
+  function collar(S,cx,cy,sit){
+    const ax=sit?[0.25,1,0]:[0.75,0.66,0];
+    S.tube(K.curve.circle([cx,cy,0],0.43,24,ax),0.08,0.08,{r:[32,33,34]},{res:0.02});
+    S.ball([cx+(sit?0.4:0.3),cy-(sit?0.16:0.34),0],0.13,{r:[35,36,37]},{res:0.02});
+  }
   // the stray kitten. o: {legs:[[dx,dlen]x4], bob, head:[dx,dy], tail:[[x,y],[x,y]], squash, blink, sit}
   // offsets are in sprite pixels with y down, the same numbers the hand-drawn frames use
   function kitten(o={}){
-    const [B,S]=start(3);
+    const [B,S]=o.nine?start(4,PAL2):start(3);
     const fur={r:[1,2,3,4]}, res={res:0.035};
     if(o.sit){
       S.tube([[-0.55,0.08,0.1],[-1.15,0.1,0.25],[-1.05,0.42,0.32]],0.1,0.07,fur,res);
       S.ball([-0.6,0.6,0],[0.6,0.6,0.5],fur,res);
       for(const z of [0.18,-0.18]) S.ball([-0.25,0.12,z],[0.42,0.14,0.16],fur,res);
       S.ball([-0.25,1.12,0],0.38,fur,res);
+      if(o.nine) collar(S,-0.12,1.2,true);
       head(S,0.0,1.5,fur,res,o);
     } else {
       const b=-(o.bob||0)*0.1, L=o.legs||[[0,0],[0,0],[0,0],[0,0]], h=o.head||[0,0], sq=o.squash||0;
+      if(o.nine) collar(S,0.42+h[0]*0.05,0.98+b-h[1]*0.05,false);
       S.ball([-0.4,0.68+b-sq*0.04,0],[0.96+sq*0.05,0.56-sq*0.08,0.48],fur,res);
       S.ball([0.2,1.0+b,0],0.4,fur,res);
       const X=[-1.1,-0.75,-0.1,0.25], Z=[0.24,-0.24,-0.24,0.24];
@@ -122,5 +137,38 @@ module.exports=function(K,makeBuilder,makeSculpt){
     S.bake();
     return B.finish({cam:{target:[0,-1,0],dist:10,pitch:0.22,yaw:0},detail:14});
   }
-  return {PAL,kitten,box,pot,crate,lantern,floor};
+  // the hallway (stage 1 in two lanes): a dry cardboard box, the robot vacuum and the front door
+  function boxDry(w,h,seed){
+    const [B,S]=start(seed,PAL2);
+    const W=w*0.1, H=h*0.1, D=1.9, res={res:0.04};
+    S.box([0,H/2,0],[W/2,H/2,D/2],{r:[9,10,11,12]},res);
+    S.box([0,H+0.01,0],[0.18,0.02,D/2+0.01],{r:[11,12]},{res:0.03});
+    S.box([0,H-0.25,D/2+0.01],[0.18,0.25,0.02],{r:[11,12]},{res:0.03});
+    S.box([W/2-0.5,H*0.55,D/2+0.01],[0.32,0.2,0.02],{r:[45,46]},{res:0.03});
+    S.bake();
+    return fin(B,0.3);
+  }
+  function robo(lit){
+    const [B,S]=start(31,PAL2);
+    const res={res:0.025};
+    S.lathe([0,0,0],0.38,[0.8,0.78],{r:[43,44]},res);
+    S.lathe([0,0.36,0],0.12,[0.76,0.7],{r:[44,45,46]},res);
+    S.lathe([0,0.47,0],0.04,[0.3,0.3],{r:[43,44]},res);
+    S.ball([0.45,0.5,0.2],0.07,lit?{r:[47],em:true}:{r:[43,44]},{res:0.015});
+    S.box([0.6,0.12,0],[0.12,0.1,0.55],{r:[43,44]},{res:0.02});
+    S.bake();
+    return B.finish({cam:{target:[0,0.3,0],dist:10,pitch:0.22,yaw:0.3},detail:14});
+  }
+  function door(){
+    const [B,S]=start(41,PAL2);
+    const res={res:0.03};
+    S.box([0,2.15,-0.05],[1.25,2.15,0.12],{r:[38,39]},res);
+    S.box([0,2.05,0.05],[1.05,2.05,0.08],{r:[39,40,41]},res);
+    for(const x of [-0.55,0,0.55]) S.box([x,2.05,0.14],[0.02,1.95,0.02],{r:[38,39]},{res:0.02});
+    S.ball([0.72,2.0,0.2],0.1,{r:[35,36,37]},{res:0.02});
+    S.box([0,0.04,0.5],[1.0,0.04,0.35],{r:[32,33]},res);
+    S.bake();
+    return B.finish({cam:{target:[0,2,0],dist:10,pitch:0.22,yaw:0},detail:14});
+  }
+  return {PAL,kitten,box,pot,crate,lantern,floor,boxDry,robo,door};
 };
