@@ -59,7 +59,7 @@ const TRAP_QUOTES={
   'shutter':      ["シャッター　閉店ガラガラ"],
   'wall':         ["壁ドンされた　物理的に"],
   'lightning':    ["これが10まんボルト"],
-  'train':        ["終電乗れなかった　轢かれた","踏切では止まりましょう"],
+  'plane:train':  ["終電乗れなかった　轢かれた","踏切では止まりましょう"],
   'pendulum':     ["振り子を見てたら吸い込まれた"],
   'dark':         ["暗闇に食べられた"],
   'clock':        ["目覚ましに起こされた　永遠に","スヌーズは効きません"],
@@ -74,6 +74,10 @@ const TRAP_QUOTES={
   // stage 1 in two lanes (preview)
   'robo':         ["ゴミじゃないです　猫です","お掃除ロボに吸われかけた"],
   'scissors':     ["切り取り線じゃないです","しっぽだけは切らないで"],
+  'paperplane':   ["紙飛行機に撃墜された","よく飛ぶなあ　感心してる場合じゃない"],
+  'paperplane:train':["紙の電車でもちゃんと痛い","駆け込み乗車はおやめください"],
+  'stamp':        ["肉球のハンコ　押されたのはこっち","確認済みにされた"],
+  'eraser':       ["消されかけた","ここに猫はいませんでした"],
   'lanepit':      ["穴がついてきた","逃げた先に穴が先回りしてた"]
 };
 // Falling into any pit, trapdoor or moving floor runs this gag in order (once per playthrough).
