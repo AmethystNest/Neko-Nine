@@ -73,6 +73,7 @@ const TRAP_QUOTES={
   'dropfloor:tile':["瓦も滑る","屋根の上は猫の領分のはずなのに"],
   // stage 1 in two lanes (preview)
   'robo':         ["ゴミじゃないです　猫です","お掃除ロボに吸われかけた"],
+  'scissors':     ["切り取り線じゃないです","しっぽだけは切らないで"],
   'lanepit':      ["穴がついてきた","逃げた先に穴が先回りしてた"]
 };
 // Falling into any pit, trapdoor or moving floor runs this gag in order (once per playthrough).

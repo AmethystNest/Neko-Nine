@@ -483,21 +483,25 @@ Object.assign({
 },KITTEN)
 ];
 
-// ---------------------------------------------------------------- stage 1, two lanes (preview, ?lanes)
-// The same hallway with a front lane and a back lane along the wall. The old trapdoor is still in the
-// front lane (a box in the back lane is the other way past it), a gap follows you from lane to lane
-// until you change lanes in the air, a robot vacuum follows you too, and the door is on the wall side.
+// ---------------------------------------------------------------- stage 1, Another Side
+// The hallway as a paper diorama, with paper things in place of the first story's traps. A pop-up card
+// stands up in the front lane as you come; a page over the gap turns from lane to lane (and takes you
+// with it if you stand on it); past the checkpoint, scissors come from behind along your lane cutting
+// the paper floor, with more cards standing up in whichever lane you are in and a second page over a
+// gap; the door is on the wall side.
 const LANES1=Object.assign({},STAGES[0],{
-  lanes:true, width:1500,
-  floors:[[0,300],[450,700],[1020,1500]],
-  floorsBack:[[0,700],[1020,1500]],
-  checkpoint:{x:560},
-  goal:{x:1430,lane:1},
+  lanes:true, width:2300,
+  floors:[[0,700],[900,1000],[1900,2300]],
+  floorsBack:[[0,700],[900,1000],[1900,2300]],
+  checkpoint:{x:960},
+  goal:{x:2200,lane:1},
   ents:F=>[
-    F.TrapFloor({x:300,w:150,dir:'lr',delay:0.10,speed:720,lane:0}),
-    F.Block({x:346,y:G-34,w:48,h:34,style:'box',lane:1}),
-    F.LanePit({x:700,w:320,gap:0}),
-    F.LaneRobo({x0:1330,a:1070,b:1350,wake:930,lane0:0})
+    F.PopUp({x:420,w:40,h:140,lane:0}),
+    F.FlipPage({x:700,w:200,side:0,period:1.8,flip:0.45}),
+    F.Scissors({x0:880,x1:1905,wake:1040,speed:205,lag:0.45,paper:[[1000,1500],[1680,1900]]}),
+    F.PopUp({x:1280,w:40,h:150,yours:true}),
+    F.FlipPage({x:1500,w:180,side:1,period:1.5,flip:0.4}),
+    F.PopUp({x:1790,w:40,h:175,yours:true,reach:160})
   ]
 });
 
