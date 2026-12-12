@@ -446,7 +446,13 @@ P.TrapFloor.prototype.draw=function(g,w,T){
   }
   if(this.st==='idle'||this.st==='wait') T.floor(g,s.x-1,s.y,s.w+2,WH+60-s.y);
   else T.floor(g,s.x,s.y,s.w,WH+60-s.y);
-  if(this.st==='opening'){ rect(g,'rgba(0,0,0,.35)',this.dir==='lr'?s.x:s.x+s.w-3,s.y,3,40); }
+  if(this.st==='opening'||this.st==='open'){
+    // the slab slides into the wall: a steel edge leads it, and a dark slot shows where it went
+    const ex=this.dir==='lr'?s.x:s.x+s.w;
+    if(s.on!==false){ rect(g,'#9aa0a6',this.dir==='lr'?ex:ex-3,s.y,3,22); rect(g,'rgba(0,0,0,.45)',this.dir==='lr'?ex+3:ex-6,s.y,3,40); }
+    const slot=this.dir==='lr'?this.x+this.w:this.x;
+    rect(g,'rgba(0,0,0,.6)',this.dir==='lr'?slot-2:slot,s.y+4,2,16);
+  }
 };
 P.ShiftPit.prototype.draw=function(g,w,T){
   T.floor(g,this.L.x,G,this.L.w,WH+60-G); T.floor(g,this.R.x,G,this.R.w,WH+60-G);
@@ -810,6 +816,35 @@ P.Pendulum.prototype.draw=function(g,w,T){
   circ(g,'#5a4020',0,0,5);
   g.restore();
 };
+// The last train: cars with doors, lit windows, bogies and speed streaks.
+function drawTrain(g,tx,len,t,dir){
+  const top=G-160, bot=G-10, CAR=300;
+  const body=g.createLinearGradient(0,top,0,bot); body.addColorStop(0,'#dfe5e9'); body.addColorStop(0.55,'#b9c2c8'); body.addColorStop(1,'#8f989e');
+  g.fillStyle=body; g.fillRect(tx,top,len,bot-top);
+  rect(g,'#7c858b',tx,top,len,6); rect(g,'#f2f5f7',tx,top+6,len,2);
+  rect(g,'#2f6f5f',tx,G-62,len,10); rect(g,'#d9b72a',tx,G-52,len,3);
+  for(let cx=tx;cx<tx+len;cx+=CAR){
+    rect(g,'#3a4248',cx,top,3,bot-top);
+    // two doors per car
+    for(const dx of [60,CAR-104]){
+      rect(g,'#a7b0b6',cx+dx,top+14,44,bot-top-24); rect(g,'rgba(0,0,0,.3)',cx+dx+21,top+14,2,bot-top-24);
+      rect(g,'#1f262c',cx+dx+5,top+22,14,40); rect(g,'#1f262c',cx+dx+25,top+22,14,40);
+      rect(g,'rgba(255,240,200,.55)',cx+dx+6,top+23,12,38); rect(g,'rgba(255,240,200,.55)',cx+dx+26,top+23,12,38);
+    }
+    // windows between the doors
+    for(let wx=cx+120;wx<cx+CAR-120;wx+=38){ rect(g,'#1f262c',wx-2,top+20,32,38); rect(g,'#fff4c8',wx,top+22,28,34); rect(g,'rgba(255,255,255,.35)',wx,top+22,28,4); }
+  }
+  // underframe and bogies; the wheels' spokes turn
+  rect(g,'#2a2f33',tx,bot-6,len,8);
+  for(let cx=tx;cx<tx+len;cx+=CAR) for(const bx of [36,CAR-36]){
+    rect(g,'#1c2023',cx+bx-26,bot-2,52,8);
+    for(const wx of [-14,14]){ const X=cx+bx+wx, Y=bot+5; circ(g,'#111',X,Y,7); circ(g,'#555',X,Y,3);
+      const a=t*40*dir; rect(g,'#888',X+Math.cos(a)*4-1,Y+Math.sin(a)*4-1,2,2); }
+  }
+  // speed streaks and warm light spilling onto the platform edge
+  g.fillStyle='rgba(255,255,255,.18)';
+  for(let i=0;i<6;i++){ const y=top+20+i*22; g.fillRect(tx+((i*137+t*900)%len),y,120,2); }
+}
 P.Crossing.prototype.draw=function(g,w,T){
   const x0=this.x0,x1=this.x1;
   // track bed
@@ -824,9 +859,7 @@ P.Crossing.prototype.draw=function(g,w,T){
     g.save(); g.beginPath(); g.rect(x0,G-170,x1-x0,172); g.clip();
     const len=900, cx=x0-len+(x1-x0+len*2)*k;
     const tx=dir>0?cx:x1+x0-cx-len+ (x1-x0);
-    rect(g,'#b9c2c8',tx,G-160,len,150); rect(g,'#2f6f5f',tx,G-60,len,10);
-    for(let wx=tx+20;wx<tx+len;wx+=60){ rect(g,'#fff4c8',wx,G-140,36,34); }
-    rect(g,'rgba(0,0,0,.25)',tx,G-12,len,12);
+    drawTrain(g,tx,len,w.t,dir);
     g.restore();
     rect(g,'rgba(255,255,255,.12)',x0,G-170,x1-x0,170);
   }
