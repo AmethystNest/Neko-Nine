@@ -1563,7 +1563,7 @@ function drawCheckpoint(g,cp,t,im){
 // Renderer object
 // ---------------------------------------------------------------------------
 const R={
-  TH, drawDoor,
+  TH, drawDoor, drawShelter, drawOwner, drawCheckpoint, drawHint, drawCardboard, glow,
   init(canvas,imgs){
     this.cv=canvas; this.g=canvas.getContext('2d',{alpha:false});
     this.imgs=imgs;
@@ -1687,25 +1687,7 @@ const R={
     g.drawImage(this.cache,Math.round(-cam*v.scale*this.dpr)/this.dpr,0,this.cache.width/this.dpr,this.cache.height/this.dpr);
     g.restore();
 
-    this.dynBack(g,w,T);
-    // doors sit in the background: arrows, bells and falling things pass in front of them
-    if(w.goal){
-      const gs=w.def.goalStyle;
-      if(gs==='shelter') drawShelter(g,w.goal.x,w.goal.y||G,w.t);
-      else if(gs==='owner') drawOwner(g,w.goal.x,w.goal.y||G,w.t,w.cleared?Math.min(1,(w.clearT||0)/0.6):0,false);
-      else drawDoor(g,w.goal.x,w.goal.y||G,T.door,w.t,{glow:w.def.final||T.dark,leak:w.def.final});
-    }
-    for(const e of w.ents) if(e.kind==='fakedoor') e.draw(g,w,T);
-    for(const e of w.ents) if(e.draw && !e.front && e.kind!=='fakedoor') e.draw(g,w,T);
-    if(ui.cp) drawCheckpoint(g,ui.cp,w.t,this.whiteOf(this.imgs.sit));
-    if(ui.known && ui.known.size){ for(const e of w.ents){ if(!ui.known.has(e.idx)||!e.hintRect) continue; const r=e.hintRect(w); if(r) drawHint(g,r,w.t); } }
-    const homeT=(w.def.final&&w.cleared)?w.clearT:-1;
-    // the warm screen glow still comes when the kitten reaches you, but no door opens there
-    if(homeT>=0 && w.def.goalStyle!=='owner') this.drawHomeLight(g,w,homeT,dt);
-    this.drawGhosts(g,w,dt);
-    this.drawCat(g,w,ui);
-    for(const e of w.ents) if(e.draw && e.front) e.draw(g,w,T);
-    this.drawParts(g,dt);
+    const homeT=this.playLayer(g,w,T,ui,dt);
     if(T.rain) this.drawRain(g,w,v,cam,dt);
     g.restore();
 
@@ -1791,6 +1773,32 @@ const R={
       }
       g.globalAlpha=1;
     }
+  },
+  // Everything that moves, drawn in world units into g (already transformed): the 2D frame uses it,
+  // and so does the 3D view, which draws it onto the plane the cat walks in. o.skip leaves out ents
+  // that the caller draws itself; o.before runs just before the ents.
+  playLayer(g,w,T,ui,dt,o={}){
+    this.dynBack(g,w,T);
+    // doors sit in the background: arrows, bells and falling things pass in front of them
+    if(w.goal){
+      const gs=w.def.goalStyle;
+      if(gs==='shelter') drawShelter(g,w.goal.x,w.goal.y||G,w.t);
+      else if(gs==='owner') drawOwner(g,w.goal.x,w.goal.y||G,w.t,w.cleared?Math.min(1,(w.clearT||0)/0.6):0,false);
+      else drawDoor(g,w.goal.x,w.goal.y||G,T.door,w.t,{glow:w.def.final||T.dark,leak:w.def.final});
+    }
+    for(const e of w.ents) if(e.kind==='fakedoor') e.draw(g,w,T);
+    if(o.before) o.before(g);
+    for(const e of w.ents) if(e.draw && !e.front && e.kind!=='fakedoor' && !(o.skip&&o.skip(e))) e.draw(g,w,T);
+    if(ui.cp) drawCheckpoint(g,ui.cp,w.t,this.whiteOf(this.imgs.sit));
+    if(ui.known && ui.known.size){ for(const e of w.ents){ if(!ui.known.has(e.idx)||!e.hintRect) continue; const r=e.hintRect(w); if(r) drawHint(g,r,w.t); } }
+    const homeT=(w.def.final&&w.cleared)?w.clearT:-1;
+    // the warm screen glow still comes when the kitten reaches you, but no door opens there
+    if(homeT>=0 && w.def.goalStyle!=='owner') this.drawHomeLight(g,w,homeT,dt);
+    this.drawGhosts(g,w,dt);
+    this.drawCat(g,w,ui);
+    for(const e of w.ents) if(e.draw && e.front && !(o.skip&&o.skip(e))) e.draw(g,w,T);
+    this.drawParts(g,dt);
+    return homeT;
   },
   dynBack(g,w,T){
     if(T===TH.home){
