@@ -1,0 +1,73 @@
+# Builds the site from two branches and deploys it to GitHub Pages:
+#   /          the published game, from claude/game-completion-quality-j0cbru (unchanged flow:
+#              publishing still means moving that branch to a commit of main)
+#   /preview/  the newest main, to try before publishing
+# It runs when main changes, after the tests pass on a publish, or by hand.
+# Until Settings > Pages > Source is set to "GitHub Actions" it deploys nothing and leaves the
+# site as it is (the check job sees the branch-based source and the deploy job is skipped).
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [claude/game-completion-quality-j0cbru]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    permissions:
+      pages: read
+    outputs:
+      source: ${{ steps.src.outputs.source }}
+    steps:
+      - id: src
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          t=$(gh api "repos/${{ github.repository }}/pages" --jq .build_type 2>/dev/null || echo none)
+          echo "source=$t" >> "$GITHUB_OUTPUT"
+          if [ "$t" != workflow ]; then
+            echo "::notice::Pages source is '$t', not GitHub Actions, so nothing was deployed."
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.source == 'workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/game-completion-quality-j0cbru
+          path: site
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site/preview
+      - name: Keep only the game's files
+        run: |
+          for d in site site/preview; do
+            rm -rf "$d/.git" "$d/.github" "$d/tests"
+          done
+          ls site site/preview
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
