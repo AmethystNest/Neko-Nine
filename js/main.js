@@ -13,7 +13,11 @@ const LIVES=9;
 // so the real save is never read or written. Add &god to make traps harmless (falls still count).
 const QS=new URLSearchParams(location.search);
 const TEST=QS.has('test'), GOD=TEST&&QS.has('god');
-const SAVE_KEY=TEST?'nekonine.save.test':'nekonine.save.v2';
+// Preview build (the site's /preview/ folder, built from main before it is published): every key
+// it stores gets its own name, so trying a new version never touches the real save or settings.
+const PREVIEW=/\/preview\/(index\.html)?$/.test(location.pathname);
+const KEY=k=>PREVIEW?k.replace(/^nekonine\./,'nekonine.preview.'):k;
+const SAVE_KEY=KEY(TEST?'nekonine.save.test':'nekonine.save.v2');
 
 // Said by Nine right after losing a life. Light-hearted on purpose: the game is cruel, the cat is not.
 const DEATH_QUOTES=[
@@ -578,7 +582,7 @@ const WHATS_NEW=[
   '穴の奥行き・機械・電車・時計塔の歯車など　景色とギミックを描き込みました',
   '遊んでいる間は画面が暗くならなくなりました',
 ];
-const NEWS_KEY='nekonine.seenVersion';
+const NEWS_KEY=KEY('nekonine.seenVersion');
 let newsChecked=false;
 function maybeShowNews(){
   if(newsChecked||S.noSave||TEST) return; newsChecked=true;
@@ -756,7 +760,7 @@ $('splash').addEventListener('pointerup',e=>{
 // ---------------------------------------------------------------------------
 // Pause and settings
 // ---------------------------------------------------------------------------
-const SETTINGS_KEY='nekonine.settings';
+const SETTINGS_KEY=KEY('nekonine.settings');
 // quickRespawn: after a miss, a jump or a tap on the screen skips the rest of the wait.
 // btnSize: touch button size in percent. swapControls: JUMP on the left, the arrows on the right.
 const SETTINGS_DEFAULT={music:80,se:90,quickRespawn:true,btnSize:100,swapControls:false};
@@ -1041,7 +1045,11 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
     const t=loadSave();
     try{ localStorage.setItem(SAVE_KEY,JSON.stringify(Object.assign(t,{clears:Math.max(2,t.clears||0),cleared:true,dawnDone:true,
       seen1:10,seen2:10,seen3:PREQUEL.length}))); }catch(_){}
-    const b=document.createElement('div'); b.id='testBadge'; b.textContent=GOD?'TEST ・ 無敵':'TEST'; document.body.appendChild(b);
+  }
+  if(TEST||PREVIEW){
+    const b=document.createElement('div'); b.id='testBadge';
+    b.textContent=[PREVIEW&&'確認用',TEST&&'TEST',GOD&&'無敵'].filter(Boolean).join(' ・ ');
+    document.body.appendChild(b);
   }
   if(clearsOf(loadSave())>=1) wantTheme();
   // Debug / test hook: ?stage=N starts directly at stage N.

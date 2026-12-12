@@ -68,7 +68,12 @@ GitHub に push するかプルリクエストを出すと、`.github/workflows/
 一時停止: 右上の ❚❚ / Esc / P。アプリ切り替えやタブを隠すと自動で一時停止。遊んでいる間は画面が暗くならない（Screen Wake Lock。Android Chrome と iPhone Safari 16.4 以降。タイトルと一時停止中は通常どおり暗くなる）。設定（BGM・効果音の音量、すぐ復活、ボタンの大きさ、左右入れ替え）はタイトルと一時停止メニューから。「すぐ復活」がオン（初期値）なら、ミスのあと0.35秒たてばジャンプか画面タップで待たずに再開できる。「ボタン」は画面ボタンの大きさを80〜130%で、「左右入替」はJUMPを左・◀ ▶を右に置く。
 
 ## GitHub Pages
-リポジトリ直下をそのまま公開すれば `index.html` が起動ページです。
+`.github/workflows/pages.yml` がサイトを組み立てて公開します（Settings → Pages → Source を「GitHub Actions」にしたあと動きます。それまでは何も公開せず今のサイトのままです）。
+- `/` 公開版。`claude/game-completion-quality-j0cbru` の中身です。公開はこれまでどおり、このブランチを main のコミットへ進めると、テストが通ったあと自動で更新されます。
+- `/preview/` 確認用。main が更新されるたびに最新の main になります。画面上に「確認用」と出ます。
+
+確認用のセーブ・設定・更新通知は本物とは別の名前（`nekonine.preview.…`）で保存されるので、確認用で遊んでも公開版の進行は変わりません。`/preview/?test` や `/preview/?test&god` も使えます。
+サービスワーカーも別々で、公開版のサービスワーカーは `/preview/` 以下に手を出しません。
 
 ## 対応
 - Android Chrome / iPhone Safari / PC Chrome・Edge

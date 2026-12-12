@@ -4,14 +4,20 @@
 // answer still refreshes the cache for next time. Offline: cache. Old caches go on activate.
 // The recorded song (4.5MB) is not downloaded on install: it is cached once the first night is
 // cleared (the page asks for it), since only the second lap's ending and the title after it use it.
-const CACHE='neko-nine-v14';
+// The same file also runs as the preview build's worker (the site's /preview/ folder). Each keeps
+// caches under its own prefix and clears only its own old ones, and the published worker leaves
+// everything under /preview/ to the network and the preview's own worker.
+const BASE=new URL('./',location).pathname;
+const PREVIEW=/\/preview\/$/.test(BASE);
+const PREFIX=PREVIEW?'neko-nine-preview-':'neko-nine-v';
+const CACHE=PREFIX+'15';
 const CORE=['./','./index.html','./manifest.webmanifest','./js/loop.js','./js/sprites.js','./js/audio.js','./js/title.js','./js/engine.js','./js/stages.js','./js/render.js','./js/main.js','./icons/favicon-32.png','./icons/icon-192.png'];
 const THEME='./audio/theme.mp3';
 const NET_WAIT=3000;
 const FONT_HOSTS=['fonts.googleapis.com','fonts.gstatic.com'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(
-  caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())
+  caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())
 ));
 self.addEventListener('message',e=>{
   if(e.data==='warm-theme') e.waitUntil(caches.open(CACHE).then(c=>c.match(THEME).then(r=>r||c.add(THEME))).catch(()=>{}));
@@ -43,6 +49,7 @@ self.addEventListener('fetch',e=>{
     return;
   }
   if(url.origin!==location.origin) return;
+  if(url.pathname.startsWith(BASE+'preview/')) return;
   // the song never changes under the same cache version: once cached, play it from there
   // (no 3s wait on a weak signal, no second download), cut to the range iPhone asks for
   if(url.pathname.endsWith('/audio/theme.mp3')){
