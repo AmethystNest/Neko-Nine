@@ -90,6 +90,20 @@ class World{
     const L=this.P.lane;
     return this.S.filter(s=>s.lane===undefined||s.lane===L);
   }
+  // two lanes: a thing with follow (seconds) changes to your lane that long after you change lanes.
+  // laneT slides between the lanes for drawing; its solids and hazards move at once.
+  laneFollow(dt){
+    const P=this.P;
+    for(const e of this.ents){
+      if(e.follow===undefined||e.lane===undefined||e.st==='idle') continue;
+      if(e.laneT===undefined) e.laneT=e.lane;
+      if(!P.dead&&e.lane!==P.lane){
+        e.fa=(e.fa||0)+dt;
+        if(e.fa>=e.follow){ e.lane=P.lane; e.fa=0; for(const s of e.solids) s.lane=e.lane; this.se('slide'); }
+      }else e.fa=0;
+      e.laneT+=Math.sign(e.lane-e.laneT)*Math.min(Math.abs(e.lane-e.laneT),dt/0.25);
+    }
+  }
   // step to the other lane (d: +1 back, -1 front, 2 the other one); refused if something is in the way there
   switchLane(d){
     const P=this.P;
@@ -174,6 +188,7 @@ class World{
     this.flags.rate=this.timeRate();
     this.stime=(this.stime||0)+dt*this.flags.rate;
     for(const e of this.ents) e.update && e.update(this,e.superhot?dt*this.flags.rate:dt);
+    if(this.def.lanes) this.laneFollow(dt);
     this.S=this.collect();
     for(const s of this.S){
       if(s.px===undefined){ s.px=s.x; s.py=s.y; }
@@ -1004,7 +1019,9 @@ class Banners extends Ent{
   init(){
     this.kind='banners'; this.clock=-1;
     this.items=this.items.map(b=>Object.assign({w:92,h:14,life:3,fake:false},b));
-    this.solids=this.items.map(b=>({x:b.x,y:b.y,w:b.w,h:b.h,kin:true,kind:'banner',on:false}));
+    this.solids=this.items.map(b=>{ const s={x:b.x,y:b.y,w:b.w,h:b.h,kin:true,kind:'banner',on:false}; if(b.lane!==undefined) s.lane=b.lane; return s; });
+    // two lanes: an item with rel 'yours' / 'other' takes your lane (or the other one) when it shows up
+    this.split=this.items.some(b=>b.lane!==undefined||b.rel||b.opp!==undefined);
   }
   update(w,dt){
     if(this.clock<0){ if(this.triggered(w)){ this.clock=0; } else return; }
@@ -1023,7 +1040,7 @@ class Banners extends Ent{
       }
       if(b.shownAt===undefined){ s.on=false; return; }
       const age=this.clock-b.shownAt;
-      if(!b.shown){ b.shown=true; w.se('notify'); }
+      if(!b.shown){ b.shown=true; w.se('notify'); if(w.def.lanes&&(b.rel||b.opp!==undefined)){ s.lane=b.opp!==undefined?1-(this.items[b.opp].lane||0):b.rel==='yours'?P.lane:1-P.lane; b.lane=s.lane; } }
       if(b.fake && P.ground && P.ref===s && !b.trip){ b.trip=this.clock; w.se('swipe'); }
       if(b.trip!==undefined) b.fall=(b.fall||0)+dt; // read: it drops the instant you land
       if(!b.fake && age>=b.life){ b.gone=true; s.on=false; return; }
@@ -1099,7 +1116,7 @@ class Umbrella extends Ent{
 class Crowd extends Ent{
   init(){
     this.kind='crowd'; this.people=[]; this.next=0; this.n=0;
-    this.solids=[];
+    this.solids=[]; this.split=!!this.lanes;
   }
   update(w,dt){
     if(this.st==='idle'){ if(this.triggered(w)){ this.st='walk'; this.next=0; } else return; }
@@ -1107,6 +1124,8 @@ class Crowd extends Ent{
     if(this.next<=0 && this.n<this.count){
       const h=this.heights[this.n%this.heights.length];
       const s={x:this.spawnX,y:G-h,w:this.pw||26,h,kin:true,kind:'person',on:true};
+      // two lanes: lanes lists each person's lane in turn ('yours' / 'other' are taken as they set off)
+      if(this.lanes&&w.def.lanes){ const l=this.lanes[this.n%this.lanes.length]; s.lane=l==='yours'?w.P.lane:l==='other'?1-w.P.lane:l; }
       this.people.push({s,h,bob:this.n*1.7}); this.solids.push(s); this.n++;
       this.next=this.gaps[(this.n-1)%this.gaps.length];
     }
@@ -1147,6 +1166,8 @@ class Scanner extends Ent{
     this.tm+=dt;
     const cyc=this.warn+this.sweep+this.rest, ph=this.tm%cyc;
     const was=this.phase_;
+    // two lanes (alt): each pass checks one lane, taking turns, starting with yours (the warning shows which)
+    if(this.alt&&w.def.lanes){ const k=Math.floor(this.tm/cyc); if(this.passK!==k){ this.passK=k; if(this.lane0===undefined) this.lane0=w.P.lane; this.lane=(this.lane0+k)%2; } }
     if(ph<this.warn){ this.phase_='warn'; this.bx=null; }
     else if(ph<this.warn+this.sweep){
       this.phase_='sweep'; const k=(ph-this.warn)/this.sweep;
@@ -1157,7 +1178,8 @@ class Scanner extends Ent{
     if(was!==this.phase_ && this.phase_==='warn' && Math.abs(w.P.x-(this.x0+this.x1)/2)<700) w.se('warn');
     if(was!==this.phase_ && this.phase_==='sweep') w.se('lasercharge');
   }
-  moving(w){ const P=w.P; return !P.ground || Math.abs(P.vx)>20; }
+  // mid-step between the lanes counts as moving too
+  moving(w){ const P=w.P; return !P.ground || Math.abs(P.vx)>20 || Math.abs(P.laneT-P.lane)>0.05; }
   hazards(w){
     if(this.bx===null || !this.moving(w)) return null;
     return [{x:this.bx-this.bw/2,y:0,w:this.bw,h:G}];

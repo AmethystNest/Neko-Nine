@@ -724,5 +724,249 @@ const LANES10=Object.assign({},STAGES[9],{
 // every main stage that has a two-lane version, by its index (preview, ?lanes)
 const LANES=[LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10];
 
-root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10,LANES};
+// ============================================================================
+// The dawn lap and the night before, in two lanes (preview, ?lanes). Each stage keeps the twist of
+// its second-lap (or extra) version and adds one thing that only two lanes can do.
+// ============================================================================
+// a thing that shows up in the lane you are in when it starts
+const YOURS=c=>(w,e)=>{ if(!c(w)) return false; e.lane=w.P.lane; e.laneT=e.lane; for(const s of e.solids) s.lane=e.lane; return true; };
+const DAWN=i=>Object.assign({},STAGES[i],STAGES[i].loop2||{},{lanes:true});
+
+// Dawn 1: the alarm clock hops down whichever lane you are in, and a moment after you step aside it
+// steps across too. Jumping still makes it jump with you: walk under its hop. The door is at the back.
+const DAWN1=Object.assign(DAWN(0),{
+  floors:[[0,1000]], floorsBack:[[0,1000]],
+  checkpoint:{x:520}, goal:{x:905,lane:1},
+  ents:F=>{
+    const A=F.AlarmClock({from:'right',x0:1040,speed:170,hopH:112,hopT:0.8,lane:0,follow:0.2,when:YOURS(w=>w.P.x>=180&&w.P.x<500)});
+    return [A,
+      F.AlarmClock({from:'right',x0:860,drop:true,speed:150,hopH:104,hopT:0.74,lane:0,follow:0.2,
+        when:YOURS(w=>w.P.x>=520&&(A.st==='idle'||A.x<w.P.x-40))})];
+  }
+});
+
+// Dawn 2: the notifications. Land on the first and two pop up side by side, one in each lane: the
+// one in your lane is already read and drops; the real one is in the other lane. Twice.
+const DAWN2=Object.assign(DAWN(1),{
+  floors:[[0,260],[960,1000]], floorsBack:[[0,260],[960,1000]],
+  goal:{x:975,lane:1},
+  ents:F=>[
+    F.Banners({tx:200,items:[
+      {x:290,y:G-10,at:0,life:6},
+      {x:440,y:G-10,onLand:0,fake:true,rel:'yours'},
+      {x:440,y:G-10,onLand:0,opp:1,life:4},
+      {x:610,y:G-80,onLand:2,life:4},
+      {x:770,y:G-80,onLand:3,fake:true,rel:'yours'},
+      {x:770,y:G-80,onLand:3,opp:4,life:4}]})
+  ]
+});
+
+// Dawn 3: the presses on a dizzy head, as at dawn, in both lanes. Past the falling floor the line
+// sends a crate down your lane, too tall to jump: step across. Then a bolt comes down the lane you
+// stepped into: that one you jump. The door is at the back.
+const DAWN3=Object.assign(DAWN(2),{
+  floors:[[0,600],[740,1000]], floorsBack:[[0,600],[740,1000]],
+  checkpoint:{x:560}, goal:{x:920,lane:1},
+  ents:F=>{
+    const crate=F.Shot({from:'right',y:G-60,w:64,h:120,speed:640,delay:0.15,style:'block',se:'slide',lane:0,lockGoal:true,when:YOURS(w=>w.P.x>=790)});
+    return [
+      F.Dizzy({x0:250,x1:600,off:545}),
+      F.Crusher({x:320,w:90,h:150,ceil:39,period:1.9,phase:0,fallSpeed:1000,hold:0.3,riseSpeed:560}),
+      F.Crusher({x:445,w:90,h:150,ceil:39,period:1.9,phase:0.55,fallSpeed:1000,hold:0.3,riseSpeed:560}),
+      F.DropFloor({x:600,w:140,delay:0.14,speed:520}),
+      crate,
+      F.Shot({from:'right',y:G-22,w:54,h:8,speed:900,delay:0.35,style:'bolt',lane:0,lockGoal:true,
+        when:YOURS(w=>crate.st==='done'||(crate.st==='fly'&&crate.x<w.P.x-60))})
+    ];
+  }
+});
+
+// Dawn 4: past the stone, each lane has one long walkway, too long to cross in one lit spell, and
+// the two lamps take turns: walk on yours until it flickers, then step across to the one coming on.
+const DAWN4=Object.assign(DAWN(3),{
+  floors:[[0,260],[410,480],[900,1000]], floorsBack:[[0,260],[410,480],[900,1000]],
+  checkpoint:{x:445}, goal:{x:905,lane:1},
+  ents:F=>[
+    F.LightFloor({x:260,w:150,onT:1.5,offT:1.3,phase:0}),
+    F.LightFloor({x:480,w:420,onT:1.3,offT:0.7,phase:0,lane:0}),
+    F.LightFloor({x:480,w:420,onT:1.3,offT:0.7,phase:1.0,lane:1})
+  ]
+});
+
+// Dawn 5: the lab check-up, with the two walls of the two-lane lab. The scan now checks one lane per
+// pass, taking turns, starting with yours: hold still in the lane being scanned, or be in the other.
+// Stepping into the lane while it is being scanned counts as moving.
+const DAWN5=Object.assign(DAWN(4),{
+  floors:[[0,1000]], floorsBack:[[0,1000]],
+  checkpoint:{x:505}, goal:{x:905,lane:1},
+  ents:F=>{
+    const L5=LANES5.ents(F);
+    return [F.Scanner({x0:40,x1:980,bw:26,warn:0.7,sweep:1.3,rest:1.0,both:true,alt:true,tx:130}),...L5];
+  }
+});
+
+// Dawn 6: the umbrella and the storm, as at dawn, and the far roof is a little further: only a gust
+// carries you there. Each gust blows down the lane you are in when it starts: change lanes in the
+// air and you drop out of it. The crows come down your lane; the door is at the back.
+const DAWN6=Object.assign(DAWN(5),{
+  floors:[[0,260,420],[900,1000,430]], floorsBack:[[0,260,420],[900,1000,430]],
+  goal:{x:945,y:430,lane:1},
+  ents:F=>[
+    F.Umbrella({x:200,y:420,boost:70}),
+    F.Wind({x0:240,x1:920,v:90,onT:1.8,offT:3.0,phase:1.15,follow:true,lane:0}),
+    F.Lightning({targets:[TG1],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:0,tx:120}),
+    F.Lightning({targets:[TG2],lock:0,strike:0.9,width:56,hold:0.5,period:PER,phase:PH2,tx:120}),
+    F.Shot({from:'left',x0:720,y:430-20,w:34,h:18,speed:620,delay:0.2,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
+      when:YOURS(w=>w.P.ground&&w.P.x>=900)}),
+    F.Shot({from:'right',y:352,w:34,h:34,speed:700,delay:0.6,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
+      when:YOURS(w=>{ const c1=w.ents[4]; return (c1.st==='done'||(c1.st==='fly'&&c1.x>w.P.x+40))&&w.P.ground; })})
+  ]
+});
+
+// Dawn 7: rush hour in two lanes. Off the last train the crowd comes up the platform in both lanes,
+// one person in each lane in turn, and there is a machine to be pinned against in each lane: weave
+// from lane to lane past them. The next wave comes up behind you in your lane; then the two walkways.
+const DAWN7=Object.assign(DAWN(6),{
+  floors:[[0,1000],[1120,1600]], floorsBack:[[0,1000],[1120,1600]],
+  checkpoint:{x:900}, goal:{x:1520,lane:0},
+  ents:F=>{
+    const front=F.Conveyor({x:1120,w:300,v:140,rx:1290,rv:-430,lane:0});
+    const back=F.Conveyor({x:1120,w:300,v:-280,rv:330,lane:1,pair:front});
+    return [
+      F.Block({x:300,y:G-84,w:46,h:84,style:'vending',lane:0}),
+      F.Block({x:300,y:G-84,w:46,h:84,style:'vending',lane:1}),
+      F.Crossing({x0:600,x1:820,tx:530,trains:[{at:1.1,dur:0.75},{enter:2.0,delay:0.6,dur:0.75}],bells:[[0,2.0]],both:true}),
+      F.Crowd({tx:380,spawnX:582,endX:352,speed:130,count:6,heights:[76,84,70,82,74,86],gaps:[0.8,0.9,0.75,0.85,0.8],lanes:[0,1,0,1,0,1]}),
+      F.Crowd({dir:1,when:w=>w.P.x>=880,spawnX:835,endX:1050,speed:125,count:4,heights:[80,74,86,78],gaps:[0.9,1.1,0.8],lanes:['yours']}),
+      F.Bonk({x:990,y:G-180,w:80,h:36,style:'ad'}),
+      front, back,
+      F.Bonk({x:1288,y:G-176,w:110,h:34,style:'ad'})
+    ];
+  }
+});
+
+// Dawn 8: the two-lane clock tower, where time runs only while you walk. A third blade swings between
+// the first two, and past the ledge a blade swings over the front lane where you land: pace the
+// ledge to time the leap, or change lanes in the air and land in the back.
+const DAWN8=Object.assign(DAWN(7),{
+  floors:[[0,760],[1040,1400]], floorsBack:[[0,760],[1040,1400]],
+  checkpoint:{x:648}, goal:{x:1300,lane:1},
+  ents:F=>{
+    const es=LANES8.ents(F);
+    es.push(F.Pendulum({px:362,py:90,len:290,amp:0.72,period:2.2,phase:1.65,r:20,mid:true}));
+    es.push(F.Pendulum({px:1120,py:90,len:290,amp:0.6,period:2.0,phase:0.4,r:20,lane:0}));
+    for(const e of es) if(e.kind==='pendulum'||e.constructor.name==='Pendulum') e.superhot=true;
+    return es;
+  }
+});
+
+// Dawn 9: the two-lane dark room with the lights off. Your shadow is gone; instead the dark closes in
+// from both sides, so there is no time to wait for the planks to come round more than once.
+const DAWN9=Object.assign(DAWN(8),{
+  width:2780,
+  floors:LANES9.floors, floorsBack:LANES9.floorsBack,
+  checkpoint:{x:1510}, goal:{x:2660,lane:1},
+  ents:F=>{
+    const es=LANES9.ents(F).filter(e=>e.constructor.name!=='Shadow');
+    return [F.DarkChase({startX:-80,tx:170,speed:133,accel:9,maxSpeed:194,leash:700,boostX:2350,boostSpeed:216}),...es,
+      F.DarkChase({side:'right',startX:2900,speed:60,minX:2720,tx:1530})];
+  }
+});
+
+// Dawn 10: the way home, the dawn's version in two lanes. The alarm steps across after you; the
+// notification beside you is read and the real one is in the other lane; the dizzy gap; then each
+// lane has one long walkway and the lamps take turns; and at the end the dark, your shadow (it changes
+// lanes where you did) and the floor giving way, all the way to the door at the back.
+const DAWN10=Object.assign(DAWN(9),{
+  floors:[[0,700],[960,1180],[1250,1400],[1720,1790],[2040,2100],[3000,3150]],
+  floorsBack:[[0,700],[960,1180],[1250,1400],[1720,1790],[2040,2100],[3000,3150]],
+  checkpoint:{x:1330}, goal:{x:3050,locked:false,lane:1},
+  ents:F=>[
+    F.AlarmClock({from:'right',x0:690,speed:160,hopH:110,hopT:0.8,lane:0,follow:0.2,when:YOURS(w=>w.P.x>=160&&w.P.x<600)}),
+    F.Banners({tx:640,items:[
+      {x:712,y:G-24,at:0,life:6},
+      {x:822,y:G-24,onLand:0,fake:true,rel:'yours'},
+      {x:822,y:G-24,onLand:0,opp:1,life:4}]}),
+    F.Dizzy({x0:1040,x1:1400,off:1290}),
+    F.LightFloor({x:1400,w:320,onT:1.0,offT:0.6,phase:0,lane:0}),
+    F.LightFloor({x:1400,w:320,onT:1.0,offT:0.6,phase:0.8,lane:1}),
+    F.LightFloor({x:1790,w:250,seq:[[0.9,0.7],[0.3,0.3],[1.2,0.5]],phase:2.1}),
+    F.DarkChase({startX:1820,tx:2040,speed:222,accel:66,maxSpeed:254,leash:220}),
+    F.Shadow({tx:2040,delay:1.2}),
+    F.Collapse({x0:2100,x1:3000,speed:254,tx:2130}),
+    F.Light({x:3050,y:370,r:170,warm:true,doorGlow:true})
+  ]
+});
+
+const LANES_DAWN=[DAWN1,DAWN2,DAWN3,DAWN4,DAWN5,DAWN6,DAWN7,DAWN8,DAWN9,DAWN10];
+// Extra 1 in two lanes: the alley at kitten height. The flowerpot tips into your lane. The gutter over
+// the front lane has broken off and pours without stopping; the one over the back keeps its rhythm.
+// The car from behind throws up a splash too tall to hop, down your lane: step aside. The shelter is
+// at the back, by the wall.
+const EXTRA=i=>Object.assign({},PREQUEL[i],{lanes:true});
+const EXTRA1=Object.assign(EXTRA(0),{
+  floors:[[0,560],[680,1380],[1600,1740],[1824,2600]],
+  floorsBack:[[0,560],[680,1380],[1600,1740],[1824,2600]],
+  checkpoint:{x:1650}, goal:{x:2550,lane:1},
+  ents:F=>{
+    const pour=(x,o)=>F.Spikes(Object.assign({x,w:44,y:150,dirn:'down',maxH:G-150,style:'pour',se:'pour',delay:0.15,riseSpeed:1600,fallSpeed:1600},o));
+    return [
+      F.Block({x:190,y:G-44,w:58,h:44,style:'box'}),
+      F.FallBlock({x:372,w:24,h:24,y0:130,balcony:true,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:0,when:YOURS(w=>w.P.x>=300)}),
+      F.DropFloor({x:568,w:72,y:G,thick:50,delay:0.3,crack:true,crackSE:'boxsog',gravity:900,se:'splash',style:'box'}),
+      F.Shot({from:'right',x0:1150,y:G-13,w:34,h:26,speed:520,delay:0.45,style:'wave',se:'splash',when:w=>w.P.x>=700}),
+      F.Pendulum({px:1120,py:90,len:262,amp:0.42,period:1.9,phase:0,r:18,style:'lamp',mid:true}),
+      F.Pendulum({px:1260,py:90,len:262,amp:0.42,period:1.9,phase:0.95,r:18,style:'lamp',mid:true}),
+      F.Conveyor({x:1160,w:180,v:-110,style:'stream'}),
+      pour(1214,{permanent:true,lane:0,when:w=>w.P.x>=1110}),
+      F.Mover({x:1445,y:404,w:70,h:16,ax:'y',range:22,period:1.7,style:'float'}),
+      F.TrapFloor({x:1740,w:84,dir:'rl',delay:0.02,speed:900,style:'manhole'}),
+      F.Shot({from:'left',x0:1700,y:G-65,w:48,h:130,speed:520,delay:0.3,style:'wave',se:'splash',lane:0,when:YOURS(w=>w.P.x>=1900)}),
+      pour(2450,{hold:0.7,repeat:true,offT:1.0,when:w=>w.P.x>=2350&&w.P.ground}),
+      pour(1214,{hold:0.8,repeat:true,offT:1.2,lane:1,when:w=>w.P.x>=1110})
+    ];
+  }
+});
+
+// Extra 2 in two lanes: up on the roofs. The crow and the flowerpot come down your lane. Over the widest
+// gap each gust of wind blows down one lane, the one you are in when it starts: float across in the calm
+// as before, or, caught in a gust, step across into the calm lane. The way down is at the back.
+const EXTRA2=Object.assign(EXTRA(1),{
+  floors:PREQUEL[1].floors, floorsBack:PREQUEL[1].floors,
+  checkpoint:{x:1050,y:420}, goal:{x:2780,y:400,lane:1},
+  ents:F=>[
+    F.Shot({from:'right',x0:760,y:300,w:34,h:18,speed:800,delay:0.25,style:'crow',se:'swoosh',warnSE:'crow',lane:0,
+      when:YOURS(w=>w.P.ground&&w.P.x>=330&&w.P.x<=380)}),
+    F.DropFloor({x:600,w:100,y:400,thick:14,delay:0.1,crack:true,gravity:2400,se:'tiles',style:'tile'}),
+    F.Mover({x:784,y:400,w:66,h:12,ax:'x',range:160,period:3.4,style:'line'}),
+    F.Spring({x:1100,w:40,power:790,style:'futon'}),
+    F.Umbrella({x:1400,y:290,boost:70,until:1840}),
+    F.Wind({x0:1440,x1:1820,v:-200,onT:1.8,offT:2.4,phase:0,follow:true,lane:0}),
+    F.Lightning({lock:0.5,strike:1.0,predict:true,width:34,both:true,when:w=>w.P.ground&&w.P.x>=2060&&w.P.x<2200}),
+    F.DropFloor({x:2460,w:80,y:400,thick:12,delay:0.05,gravity:2400,se:'glass',style:'glass'}),
+    F.FallBlock({x:2692,w:24,h:24,y0:130,balcony:true,landY:400,delay:0,gravity:3000,style:'pot',landSE:'pot',shadow:true,lane:0,when:YOURS(w=>w.P.x>=2620)})
+  ]
+});
+
+// Extra 3 in two lanes: the night street. The umbrellas come one lane and then the other: weave past
+// them. The bicycle comes down your lane. On the flooded road the streetlight over the middle stone of
+// the front lane is broken: that stone is never there. Step across to the back lane's stone, which has
+// its own light. Someone is crouching in the rain at the end.
+const EXTRA3=Object.assign(EXTRA(2),{
+  floors:[[0,430],[500,2200],[2750,3100]], floorsBack:[[0,430],[500,2200],[2750,3100]],
+  checkpoint:{x:1850}, goal:{x:3000,lane:0},
+  ents:F=>[
+    F.Crowd({umbrella:true,pw:30,tx:560,spawnX:1200,endX:400,speed:120,count:4,heights:[78,70,84,74],gaps:[1.3,1.1,1.4],lanes:[0,1,0,1]}),
+    F.Shutter({x:1330,w:58,top:G-112,tx:1290,delay:0.2,dropSpeed:520,holdClosed:1.4,riseSpeed:300,gap:70,style:'shop',wide:true}),
+    F.Shot({from:'right',x0:1900,y:G-15,w:44,h:30,speed:430,delay:0.5,style:'bike',se:'swoosh',lane:0,when:YOURS(w=>w.P.x>=1440)}),
+    F.Crossing({x0:1680,x1:1780,tx:1620,trains:[{at:0.6,dur:0.9}],bells:[[0,1.9]],both:true}),
+    F.LightFloor({x:2200,w:130,onT:1.8,offT:1.0,phase:0,style:'street'}),
+    F.LightFloor({x:2390,w:130,onT:1.4,offT:1.4,phase:1.9,style:'street',lane:1}),
+    F.LightFloor({x:2580,w:110,onT:1.8,offT:1.0,phase:1.0,style:'street'})
+  ]
+});
+
+const LANES_EXTRA=[EXTRA1,EXTRA2,EXTRA3];
+
+root.NEKO_STORY={PROLOGUE,PROLOGUE2,STAGES,PREQUEL,PREQUEL_PROLOGUE,PREQUEL_EPILOGUE,LANES1,LANES2,LANES3,LANES4,LANES5,LANES6,LANES7,LANES8,LANES9,LANES10,LANES,LANES_DAWN,LANES_EXTRA};
 })(typeof window!=='undefined'?window:globalThis);

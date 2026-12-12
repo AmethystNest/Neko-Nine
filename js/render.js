@@ -609,7 +609,7 @@ function drawPour(g,e,w){
 const UMB=['#2a3550','#4a4a52','rgba(200,215,230,.55)','#3a2a3a'];
 function drawUmbrellaCrowd(g,c,w){
   c.people.forEach((p,i)=>{
-    const s=p.s; if(!s.on) return;
+    const s=p.s; if(!s.on||!inOnly(c,s)) return;
     const x=s.x, y=s.y, W_=s.w, cx=x+W_/2, bob=Math.abs(Math.sin(w.t*5+p.bob))*1.5;
     const fade=Math.max(0,Math.min(1,(s.x-c.endX)/40));
     g.save(); g.globalAlpha=fade;
@@ -1409,9 +1409,13 @@ P.AlarmClock.prototype.draw=function(g,w,T){
   if(this.st==='run'&&this.ring){ g.strokeStyle='rgba(255,230,160,.8)'; g.lineWidth=1.5;
     for(const d of [-1,1]){ g.beginPath(); g.arc(x,y-10,20,d<0?Math.PI*1.05:-Math.PI*0.25,d<0?Math.PI*1.25:-Math.PI*0.05); g.stroke(); } }
 };
+// two lanes: the renderer draws a thing whose parts are in different lanes once per lane, with only
+// set to that lane; a part in both lanes is drawn with the front lane
+const inOnly=(e,s)=>e.only===undefined||(s.lane===undefined?0:s.lane)===e.only;
 P.Banners.prototype.draw=function(g,w,T){
   this.solids.forEach((s,i)=>{
     const b=this.items[i];
+    if(!inOnly(this,s)) return;
     if(!s.on && !(b.falling&&!b.gone)) return;
     const bl=this.blink(i);
     if(bl>0 && ((w.t*14|0)%2===0)) return;
@@ -1503,7 +1507,7 @@ P.Umbrella.prototype.draw=function(g,w,T){
 P.Crowd.prototype.draw=function(g,w,T){
   if(this.umbrella){ drawUmbrellaCrowd(g,this,w); return; }
   for(const p of this.people){
-    const s=p.s; if(!s.on) continue;
+    const s=p.s; if(!s.on||!inOnly(this,s)) continue;
     const x=s.x, y=s.y, bob=Math.abs(Math.sin(w.t*5+p.bob))*2;
     const fade=Math.min(1,(this.dir>0?this.endX-(s.x+26):s.x-this.endX)/40);
     const flip=this.dir>0;

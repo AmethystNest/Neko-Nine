@@ -20,10 +20,15 @@ function tone(nx,ny,nz,bias){
   return d>0.8?5:d>0.5?4:d>0.18?3:d>-0.12?2:1;
 }
 function grid(){ return new Uint8Array(W*H); }
+// the kitten of the extra: the same recipe drawn smaller about the paws (Z), with nothing round its neck.
+// Shapes shrink; the eyes, nose and mouth stay the same pixels on the smaller head.
+let Z=null, BARE=false;
+const zx=x=>Z?Z.ax+(x-Z.ax)*Z.k:x, zy=y=>Z?Z.ay+(y-Z.ay)*Z.k:y, zr=r=>Z?r*Z.k:r, zp=p=>[zx(p[0]),zy(p[1])];
 function put(g,x,y,c){ x=Math.round(x); y=Math.round(y); if(x>=0&&y>=0&&x<W&&y<H) g[y*W+x]=c; }
 function at(g,x,y){ return (x>=0&&y>=0&&x<W&&y<H)?g[y*W+x]:0; }
 // a round form: each pixel is shaded by the normal of an ellipsoid
 function ball(g,cx,cy,rx,ry,bias){
+  cx=zx(cx); cy=zy(cy); rx=zr(rx); ry=zr(ry);
   for(let y=Math.floor(cy-ry-1);y<=cy+ry+1;y++) for(let x=Math.floor(cx-rx-1);x<=cx+rx+1;x++){
     const nx=(x+0.5-cx)/rx, ny=(y+0.5-cy)/ry, q=nx*nx+ny*ny; if(q>1) continue;
     put(g,x,y,tone(nx*0.85,ny*0.85,Math.sqrt(1-q),bias));
@@ -31,6 +36,7 @@ function ball(g,cx,cy,rx,ry,bias){
 }
 // a limb or a tail: a tube along a polyline, shaded across its width
 function tube(g,pts,r,bias,r2,map){
+  pts=pts.map(zp); r=zr(r); if(r2!=null) r2=zr(r2);
   const segs=[]; let tot=0;
   for(let i=0;i<pts.length-1;i++){ const l=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]); segs.push(l); tot+=l; }
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const p of pts){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
@@ -50,6 +56,7 @@ function tube(g,pts,r,bias,r2,map){
   }
 }
 function tri(g,a,b,c,col){
+  a=zp(a); b=zp(b); c=zp(c);
   const minx=Math.floor(Math.min(a[0],b[0],c[0])), maxx=Math.ceil(Math.max(a[0],b[0],c[0]));
   const miny=Math.floor(Math.min(a[1],b[1],c[1])), maxy=Math.ceil(Math.max(a[1],b[1],c[1]));
   const s=(p,q,r)=>(p[0]-r[0])*(q[1]-r[1])-(q[0]-r[0])*(p[1]-r[1]);
@@ -78,6 +85,7 @@ function head(g,HX,HY,blink,K){
   tri(g,E(-5.0,-4.6),E(-4.5,-9.4),E(-2.4,-5.6),15);
   // the face of 'mafu': cute eyes with a glint, whiskers past the cheek
   const I=7,G=8,P=9;
+  if(Z){ HX=Math.round(zx(HX)); HY=Math.round(zy(HY)); }
   if(blink){
     for(const dx of [-1,0,1]) put(g,HX-1+dx,HY+0.5,10);
     for(const dx of [0,1]) put(g,HX+4+dx,HY+0.5,10);
@@ -85,9 +93,10 @@ function head(g,HX,HY,blink,K){
     [[0,I,I],[G,I,I],[I,I,I],[0,P,P]].forEach((row,ry2)=>row.forEach((v,rx2)=>{ if(v) put(g,HX-2+rx2,HY-2+ry2,v); }));
     [[I,I],[G,I],[I,I],[P,0]].forEach((row,ry2)=>row.forEach((v,rx2)=>{ if(v) put(g,HX+4+rx2,HY-2+ry2,v); }));
   }
-  put(g,HX+5.5,HY+2,10);                          // nose
-  const mx=HX+6.5, my=HY+2.5;
-  for(const [x,y] of [[mx,my],[mx+1,my],[mx+2,my-1],[mx+3,my-1],[mx,my+1],[mx+1,my+2],[mx+2,my+2],[mx+3,my+3]]) put(g,x,y,11);
+  put(g,HX+5.5-(Z?1:0),HY+2,10);                  // nose
+  const mx=HX+6.5-(Z?1.5:0), my=HY+2.5;
+  const wh=Z?[[mx,my],[mx+1,my],[mx+2,my-1],[mx,my+1],[mx+1,my+2],[mx+2,my+2]]:[[mx,my],[mx+1,my],[mx+2,my-1],[mx+3,my-1],[mx,my+1],[mx+1,my+2],[mx+2,my+2],[mx+3,my+3]];
+  for(const [x,y] of wh) put(g,x,y,11);
 }
 // the scarf: a band round the neck, lower where it comes toward us, the knot on the near side
 // with two ends down the chest, and one end flying behind
@@ -100,6 +109,7 @@ const SV={ry:0.9,back:2,front:3,tip:0.8,fill:false,ends:'slim'};
 const RING=(HX,HY)=>({cx:HX-4.3,cy:HY+4.4,rx:4.9,ry:SV.ry,tilt:2.3});
 const ringAt=(R,t,dy)=>[Math.round(R.cx+R.rx*Math.cos(t)),Math.round(R.cy+(dy||0)+R.ry*Math.sin(t)+R.tilt*Math.cos(t))];
 function scarfBack(g,HX,HY,flutter,stand){
+  if(BARE) return;
   const f=flutter||0, R=RING(HX,HY), w=SV.tip;
   // the loose end flies back from the nape
   const nx=R.cx-R.rx+0.8, ny=R.cy-R.tilt+1;
@@ -112,6 +122,7 @@ function scarfBack(g,HX,HY,flutter,stand){
   }
 }
 function scarf(g,HX,HY,flutter,stand){
+  if(BARE) return;
   const R=RING(HX,HY);
   if(SV.fill){ const top={}, bot={};
     for(let k=0;k<=96;k++){ const t=k/96*Math.PI*2, [x,y]=ringAt(R,t); if(top[x]==null||y<top[x]) top[x]=y; if(bot[x]==null||y>bot[x]) bot[x]=y; }
@@ -206,4 +217,10 @@ function toImage(g){
   return {w:W,h:H,px};
 }
 function nineFrames(){ const out={}; for(const [k,o] of Object.entries(POSES)) out['cat_'+k]=toImage(paint(o)); return out; }
-module.exports={nineFrames,W,H,V,SV};
+// the kitten: k how much smaller (the head keeps Nine's balance with the body, so it stays small)
+function kittenFrames(k){
+  Z={k:k||0.82,ax:20,ay:27.4}; BARE=true;
+  try{ const out={}; for(const [n,o] of Object.entries(POSES)) out['cat_'+n]=toImage(paint(Object.assign({},o,{flutter:0}))); return out; }
+  finally{ Z=null; BARE=false; }
+}
+module.exports={nineFrames,kittenFrames,W,H,V,SV};

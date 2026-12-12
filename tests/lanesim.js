@@ -16,7 +16,7 @@ function run(def,script,opts={}){
     if(c.fn) c.fn(w,inp,st);
     w.step(dt,inp); w.events.length=0;
     st+=dt; T+=dt;
-    if(w.P.dead) return {res:'dead',cause:w.P.cause,x:+w.P.x.toFixed(1),lane:w.P.lane,step:si};
+    if(w.P.dead) return {res:'dead',cause:w.P.cause,by:w.killer,x:+w.P.x.toFixed(1),lane:w.P.lane,step:si};
     if(w.cleared) return {res:'clear',t:+T.toFixed(2)};
     const done=c.until?c.until(w):(st>=(c.t||0));
     if(done&&si<script.length-1){ si++; st=0; }
@@ -28,7 +28,7 @@ const walk=u=>({r:1,until:u}), jumpR=t=>[{r:1,j:1,p:1,t},{r:1,until:GR}], wait=t
 function check(def,cases){
   let bad=0;
   for(const [name,want,script,opts] of cases){
-    const r=run(def,script,opts), ok=r.res===want;
+    const r=run(def,script,opts), ok=r.res===want&&(!opts||opts.by===undefined||r.by===opts.by);
     if(!ok) bad++;
     console.log((ok?'ok   ':'FAIL ')+name+' -> '+JSON.stringify(r));
   }
