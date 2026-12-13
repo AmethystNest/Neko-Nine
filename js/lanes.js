@@ -150,7 +150,7 @@ const L={
     if(P.dead||w.cleared) return '';
     if(this.pitFalls&&pit&&P.x>pit.x-420&&P.x<pit.x) return '橋は逃げる　穴のすぐ手前か空中で乗り換えよう';
     if(P.lane||P.laneT>0.01) this.used=true;
-    if(!this.used) return IS_TOUCH()?'「奥へ」ボタンで　奥と手前を行き来できる':'S か ↓ キーで　奥と手前を行き来できる';
+    if(!this.used) return IS_TOUCH()?'「奥へ」を1回タップで　奥と手前が入れ替わる':'S か ↓ キーで　奥と手前が入れ替わる';
     if(w.goal&&w.goal.lane===1&&P.lane===0&&P.x>w.goal.x-90) return 'ドアは奥の壁ぎわ';
     if(w.goal&&w.goal.lane===0&&P.lane===1&&P.x>w.goal.x-90) return 'ドアは手前の道';
     return '';
@@ -159,8 +159,12 @@ const L={
     const t=this.help(w); if(!t) return;
     const g=R.g;
     g.save(); g.setTransform(R.dpr,0,0,R.dpr,0,0);
-    g.font="700 15px 'Zen Maru Gothic','Hiragino Maru Gothic ProN',sans-serif"; g.textAlign='center'; g.textBaseline='middle';
-    const tw=g.measureText(t).width+28, x=R.W/2, y=Math.max(40,R.H*0.13);
+    const face="'Zen Maru Gothic','Hiragino Maru Gothic ProN',sans-serif";
+    g.font='700 15px '+face; g.textAlign='center'; g.textBaseline='middle';
+    // a narrow phone: shrink the line so it never runs off the screen
+    const fit=Math.min(1,(R.W-24)/(g.measureText(t).width+28));
+    if(fit<1) g.font='700 '+Math.max(11,Math.floor(15*fit))+'px '+face;
+    const tw=Math.min(R.W-12,g.measureText(t).width+28), x=R.W/2, y=Math.max(40,R.H*0.13);
     g.fillStyle='rgba(12,12,20,.55)'; g.beginPath(); if(g.roundRect) g.roundRect(x-tw/2,y-16,tw,32,16); else g.rect(x-tw/2,y-16,tw,32); g.fill();
     g.fillStyle='rgba(245,240,230,.95)'; g.fillText(t,x,y+1);
     g.restore();
