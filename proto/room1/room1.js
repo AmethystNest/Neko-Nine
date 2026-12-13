@@ -407,7 +407,7 @@ function showMsg(kind){
   el.querySelector('.go').textContent=kind==='clear'?'もう一度':'はじめる';
 }
 R.start=function(){ const el=document.getElementById('msg'); if(el) el.classList.add('off'); if(R.msg==='clear'){ reset(true); hud(); } R.msg=null; };
-R.sim=sim; R.draw=()=>draw(); R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset;
+R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset;
 
 // ---------------------------------------------------------------- controls
 function controls(){
