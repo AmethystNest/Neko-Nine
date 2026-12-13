@@ -13,7 +13,7 @@
   #msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(5,4,10,.55);text-align:center;cursor:pointer}
   #msg.off{display:none}
   #msg h1{margin:0;font-size:26px;letter-spacing:.12em}
-  #msg p{margin:0;font-size:15px;opacity:.85}
+  #msg p{margin:0;font-size:15px;opacity:.85;white-space:pre-line;line-height:1.8}
   #msg .go{margin-top:12px;padding:10px 26px;border:2px solid #f3ead8;border-radius:24px;font-size:16px}
   #toast{position:fixed;left:50%;top:44px;transform:translateX(-50%);padding:6px 16px;border-radius:16px;background:rgba(20,16,30,.7);font-size:14px;pointer-events:none;transition:opacity .4s}
   #toast.off{opacity:0}
@@ -34,13 +34,15 @@
 <div id="stickBase"></div><div id="stickKnob"></div>
 <div id="jump" class="touch-only">JUMP</div>
 <div id="hint" class="touch-only">左側を押して歩く</div>
-<div id="msg"><h1>はじまりの廊下</h1><p>見下ろし試作</p><div class="go">はじめる</div></div>
+<div id="msg"><h1>はじまりの廊下</h1><p>君が帰ってこない夜が三日つづいた
+だから今度はぼくが君を探しにいく</p><div class="go">はじめる</div></div>
 <div id="flash" style="position:fixed;inset:0;pointer-events:none;opacity:0"></div>
 <div id="turn">横にしてください</div>
 <script>window.NEKO_SE_BASE="../../audio/se/";</script>
 <script src="../../js/vendor/three.min.js"></script>
 <script src="../../js/audio.js"></script>
 <script src="../../js/ink-stage1.js"></script>
+<script src="props.js"></script>
 <script src="room1.js"></script>
 </body>
 </html>
