@@ -2078,7 +2078,9 @@ const R={
     const d=c.getContext('2d');
     d.setTransform(1,0,0,1,0,0);
     d.globalCompositeOperation='source-over';
-    const A=o.alpha===undefined?0.965:o.alpha;
+    // a stage can lift its darkness a little (Another Side stage 9): thinner night, wider pools of light
+    const lift=(o.alpha===undefined&&w.def.darkLift)||null;
+    const A=o.alpha===undefined?(lift?lift.alpha:0.965):o.alpha;
     if(o.clearTo===undefined){ d.fillStyle=`rgba(2,2,6,${A})`; d.fillRect(0,0,c.width,c.height); }
     else d.clearRect(0,0,c.width,c.height);
     d.setTransform(k,0,0,k,0,0);
@@ -2094,8 +2096,9 @@ const R={
     const L=cam-sx/v.scale, Rr=L+this.W/v.scale;
     const hole=(x,y,r,a)=>{ if(x+r<L||x-r>Rr) return; const gr=d.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`rgba(0,0,0,${a})`); gr.addColorStop(0.6,`rgba(0,0,0,${a*0.7})`); gr.addColorStop(1,'rgba(0,0,0,0)'); d.fillStyle=gr; d.fillRect(x-r,y-r,r*2,r*2); };
     const P=w.P;
-    hole(P.x,P.y-24+(o.catDy||0),P.dead?90:170,1);
-    for(const e of w.ents) if(e.kind==='light') hole(e.x,e.y,e.r,0.9);
+    const cr=lift?lift.cat:1, lr=lift?lift.light:1;
+    hole(P.x,P.y-24+(o.catDy||0),(P.dead?90:170)*cr,1);
+    for(const e of w.ents) if(e.kind==='light') hole(e.x,e.y,e.r*lr,0.9);
     if(w.goal) hole(w.goal.x,G-40,150,0.95);
     for(const gh of this.ghosts) hole(gh.x,gh.y-16,50,0.5);
     const r=rng(3);
