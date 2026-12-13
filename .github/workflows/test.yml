@@ -38,10 +38,8 @@ jobs:
         run: DT=144 node tests/lanes.test.js
       - name: Stages 2-10 in two lanes, paper gimmicks (preview)
         run: node tests/lanes-paper.test.js && DT=144 node tests/lanes-paper.test.js && DT=180 node tests/lanes-paper.test.js
-      - name: Dawn lap in two lanes (preview)
-        run: node tests/dawn.test.js && DT=144 node tests/dawn.test.js
-      - name: Extra stages in two lanes (preview)
-        run: node tests/extra.test.js && DT=144 node tests/extra.test.js
+      - name: Dawn lap and extra stages in two lanes, paper gimmicks (preview)
+        run: node tests/lanes-paper-laps.test.js && DT=144 node tests/lanes-paper-laps.test.js && DT=180 node tests/lanes-paper-laps.test.js
       - name: Lane button feel and lane sounds (preview)
         run: node tests/lanefeel.test.js && DT=144 node tests/lanefeel.test.js
       # save.test.js needs a real browser (Playwright) and skips itself without one.
