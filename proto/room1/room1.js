@@ -210,7 +210,7 @@ function lines(arr){ const g=new T3.BufferGeometry(); g.setAttribute('position',
 // the floor: boards on top, the edge of the boards and a dark drop where there is no floor next to it
 function buildFloor(){
   for(const m of [floorMesh,floorMesh2]) if(m){ scene.remove(m); m.geometry.dispose(); m.children.forEach(c=>c.geometry.dispose()); }
-  const g=new Geo(), g2=new Geo(PS), I=INK.rects, white=C('#ffffff'), drop=C('#3a2616'), FD=24, DD=150;
+  const g=new Geo(), g2=new Geo(PS), gs=new Geo(), I=INK.rects, white=C('#ffffff'), drop=C('#3a2616'), FD=24, DD=150;
   for(let c=0;c<COLS;c++) for(let r=0;r<ROWS;r++){
     if(!solid(c,r)) continue;
     const x0=c*TILE, x1=x0+TILE, z0=r*TILE, z1=z0+TILE;
@@ -229,10 +229,13 @@ function buildFloor(){
     // the gates' slots
     for(const gt of GATES) if(gt.x>x0&&gt.x<x1){
       const za=Math.max(z0,gt.kind==='row'?0:gt.z0), zb=Math.min(z1,gt.kind==='row'?WZ:gt.z1);
-      if(zb>za) g.quad([gt.x-GT/2-1,0.3,zb],[gt.x+GT/2+1,0.3,zb],[gt.x+GT/2+1,0.3,za],[gt.x-GT/2-1,0.3,za],C('#1a110a'),null,false);
+      if(zb>za&&gt.kind==='under'){ // in the entrance the umbrellas sleep in a low metal rail, not a dark hole
+        gs.box(gt.x-GT/2-2,0,za,gt.x+GT/2+2,2.5,zb,C('#7d808c'),null,false);
+        gs.quad([gt.x-3,2.6,zb],[gt.x+3,2.6,zb],[gt.x+3,2.6,za],[gt.x-3,2.6,za],C('#3a3c46'),null,false);
+      } else if(zb>za) gs.quad([gt.x-GT/2-1,0.3,zb],[gt.x+GT/2+1,0.3,zb],[gt.x+GT/2+1,0.3,za],[gt.x-GT/2-1,0.3,za],C('#1a110a'),null,false);
     }
   }
-  floorMesh=addGeo(g,texMat); floorMesh2=addGeo(g2,propMat); floorDirty=false;
+  floorMesh=addGeo(g,texMat); floorMesh2=addGeo(g2,propMat); floorMesh.add(new T3.Mesh(gs.make(),colMat)); floorDirty=false;
 }
 
 // gates: planks on a pole, rising out of a slot
@@ -242,19 +245,23 @@ function buildGate(gt){
   const tx=um?PR.umbrella:PR.binder, edge=[tx[0]+1,tx[1]+60,2,2], top=[tx[0]+2,tx[1]+1,8,8];
   for(let z=0;z<len;z+=TILE){
     const za=z, zb=Math.min(len,z+TILE), side=[tx[0],tx[1],tx[2]*(zb-za)/TILE,tx[3]];
-    g.box(-GT/2,0,za,GT/2,um?18:GH,zb,C('#ffffff'),[edge,edge,side,side,um?[tx[0]+6,tx[1]+2,2,2]:top,edge]);
+    g.box(-GT/2,0,za,GT/2,um?8:GH,zb,C('#ffffff'),[edge,edge,side,side,um?[tx[0]+6,tx[1]+2,2,2]:top,edge]);
   }
   if(!um) g.box(-GT/2-1,0,-1,GT/2+1,4,len+1,C('#2a2420'),null,true); // the slot's lip
   const m=addGeo(g,propMat); m.position.set(gt.x,0,gt.z0); gt.mesh=m; gt.len=len;
-  if(um){ // the folded umbrellas themselves, fatter than the stand so they read from above (look only)
-    const u=new Geo(), cols=['#3a4f8f','#b8434a','#d9d2c0','#6b4fa0','#2f6d5a'];
-    let i=0; for(let z=12;z<len-6;z+=26,i++){
-      const c=cols[i%cols.length], w=i%2?10:11;
-      u.box(-w,10,z-w,w,GH-16,z+w,C(c),null,true);
-      u.box(-w+3,GH-16,z-w+3,w-3,GH-6,z+w-3,C(c),null,true);
-      u.box(-1.5,GH-6,z-1.5,1.5,GH+2,z+1.5,C('#3a2a1e'),null,false);
-      u.box(-1.5,GH-1,z+1.5,1.5,GH+2,z+7,C('#3a2a1e'),null,false);
-      u.box(-1.5,2,z-1.5,1.5,10,z+1.5,C('#9aa0a8'),null,false);
+  if(um){ // the folded umbrellas themselves, standing tip-down in the rack (look only, the hit box is the rack's)
+    const cols=['#3a4f8f','#b8434a','#d9d2c0','#6b4fa0','#2f6d5a'], u=new Geo();
+    let i=0; for(let z=13;z<len-6;z+=26,i++){
+      const c=C(cols[i%cols.length]), hgt=GH-12-(i%3)*4, rt=i%2?10:11;
+      const cg=new T3.CylinderGeometry(rt-3,rt,hgt-6,8), pos=cg.attributes.position, nor=cg.attributes.normal, n=pos.count, col=new Float32Array(n*3);
+      for(let k=0;k<n;k++){ const lx=nor.getX(k), ly=nor.getY(k), lz=nor.getZ(k), f=Math.max(0.45,Math.min(1.15,0.78+0.32*lz-0.18*lx+0.25*ly)), stripe=((k%9)%2)?0.88:1;
+        col[k*3]=c.r*f*stripe; col[k*3+1]=c.g*f*stripe; col[k*3+2]=c.b*f*stripe; }
+      cg.setAttribute('color',new T3.BufferAttribute(col,3));
+      const um1=new T3.Mesh(cg,colMat); um1.position.set(0,6+(hgt-6)/2,z); m.add(um1);
+      u.box(-rt*0.62,hgt*0.55,z-rt*0.62,rt*0.62,hgt*0.55+2,z+rt*0.62,C('#e8e2d4'),null,false); // the strap
+      u.box(-1.5,hgt,z-1.5,1.5,hgt+8,z+1.5,C('#3a2a1e'),null,false);          // shaft
+      u.box(-1.5,hgt+5,z+1.5,1.5,hgt+8,z+7,C('#3a2a1e'),null,false);           // crook
+      u.box(-1.5,hgt+1,z+5,1.5,hgt+8,z+8,C('#3a2a1e'),null,false);
     }
     addGeo(u,colMat,m);
   }
@@ -409,8 +416,10 @@ function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol||1; if(x!==undefi
 
 // ---------------------------------------------------------------- state
 const N={};
+// a few quiet lines on the way, once a run (no 、 or 。 in the game's own words)
+const BEATS=[{x:900,t:'君のつくえ　書類が山になったまま'},{x:1450,t:'玄関に君の靴がない'}];
 function reset(full){
-  if(full){ R.lives=9; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; }
+  if(full){ R.lives=9; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; R.runT=0; R.seen=new Set(); }
   Object.assign(N,{x:R.cp.x,z:R.cp.z,y:0,vx:0,vz:0,vy:0,ground:true,dir:0,walk:0,land:0,dead:0,blink:2,clear:false,idle:0,fade:0});
   R.clearT=0; R.shake=0;
   for(const b of BRIDGES) b.last=bridgeSide(b);
@@ -457,6 +466,8 @@ function sim(dt){
     }
     return;
   }
+  R.runT=(R.runT||0)+dt;
+  for(let i=0;i<BEATS.length;i++) if(N.x>=BEATS[i].x&&!(R.seen||(R.seen=new Set())).has(i)){ R.seen.add(i); toast(BEATS[i].t,2600); }
   // input
   let ix=R.input.x, iz=R.input.z; const il=Math.hypot(ix,iz); if(il>1){ ix/=il; iz/=il; }
   const tx=ix*SPEED, tz=iz*SPEED, ak=(N.ground?1:AIRK)*dt;
@@ -586,7 +597,7 @@ function showMsg(kind){
   R.msg=kind; const el=document.getElementById('msg'); if(!el) return;
   el.classList.remove('off');
   el.querySelector('h1').textContent=kind==='clear'?'そとへ':'はじまりの廊下';
-  el.querySelector('p').textContent=kind==='clear'?'残りの命 '+R.lives:'君が帰ってこない夜が三日つづいた\nだから今度はぼくが君を探しにいく';
+  el.querySelector('p').textContent=kind==='clear'?'扉の外は雨のにおいがした\n残りの命 '+R.lives+'　'+(R.runT||0).toFixed(1)+'秒':'君が帰ってこない夜が三日つづいた\nだから今度はぼくが君を探しにいく';
   el.querySelector('.go').textContent=kind==='clear'?'もう一度':'はじめる';
 }
 R.start=function(){
