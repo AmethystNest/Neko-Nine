@@ -634,6 +634,8 @@ const LANES8=Object.assign({},STAGES[7],{
 // stand up in your lane, and a plane comes at you out of the dark. The lanterns light the way.
 const LANES9=Object.assign({},STAGES[8],{
   lanes:true, width:2600,
+  // the night is thinner than in the main story's stage 9, so the paper things can be seen coming
+  darkLift:{alpha:0.8,cat:1.35,light:1.3},
   floors:[[0,400],[2400,2600]],
   floorsBack:[[0,400],[2400,2600]],
   checkpoint:{x:1400},
