@@ -63,7 +63,9 @@ function wake(on){
 function sheet(id,on){ const el=$(id); el.classList.toggle('show',on); el.setAttribute('aria-hidden',on?'false':'true'); }
 function playing(){ return R.ready&&!R.msg; }
 function openPause(){ if(!playing()||R.paused) return; R.setPaused(true); sheet('pause',true); }
-function resume(){ sheet('settings',false); sheet('pause',false); R.setPaused(false); }
+function resume(){ sheet('settings',false); sheet('pause',false); R.setPaused(false);
+  // iPhone can leave the sound stopped after a call or the lock screen; a tap is allowed to start it again
+  if(AU&&AU.ctx&&AU.ctx.state!=='running'){ try{ const p=AU.ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(_){} } }
 const tap=(id,fn)=>$(id).addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); fn(); });
 tap('pauseBtn',()=>{ if(R.paused) resume(); else openPause(); });
 tap('btnResume',resume);
@@ -74,6 +76,8 @@ tap('btnQuit',()=>{ sheet('settings',false); sheet('pause',false); wake(false); 
 window.addEventListener('keydown',e=>{ if(e.code==='Escape'||e.code==='KeyP'){ if(R.paused) resume(); else openPause(); } });
 // leaving the app (home, a call, the notification shade) pauses; so does the back gesture on Android
 document.addEventListener('visibilitychange',()=>{ if(document.hidden){ openPause(); wake(false); } else if(playing()&&!R.paused) wake(true); });
+// turning the phone upright (the "turn it sideways" screen) pauses too
+window.addEventListener('resize',()=>{ if(document.body.classList.contains('touch')&&window.innerHeight>window.innerWidth) openPause(); });
 let guarded=false;
 function guard(){ if(guarded) return; try{ history.pushState({room1:1},''); guarded=true; }catch(_){} }
 window.addEventListener('popstate',()=>{ guarded=false; if(playing()){ if(R.paused) resume(); else openPause(); guard(); } });
