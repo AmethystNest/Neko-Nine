@@ -126,7 +126,7 @@ Object.assign(L,{
       const sky=document.createElement('canvas'); sky.width=240; sky.height=200; const kg=sky.getContext('2d'), gr=kg.createLinearGradient(0,0,0,200);
       gr.addColorStop(0,'#141634'); gr.addColorStop(1,'#33305e'); kg.fillStyle=gr; kg.fillRect(0,0,240,200);
       for(let i=0;i<70;i++){ kg.fillStyle='rgba(255,248,220,'+(0.35+hsh(i)*0.6)+')'; kg.fillRect(hsh(i*3.1)*240|0,hsh(i*7.7)*200|0,hsh(i*5.3)<0.2?2:1,hsh(i*5.3)<0.2?2:1); }
-      kg.fillStyle='#fff1c0'; kg.beginPath(); kg.arc(126,52,12,0,TAU); kg.fill(); kg.fillStyle='#1d1d42'; kg.beginPath(); kg.arc(132,48,11,0,TAU); kg.fill();
+      kg.fillStyle='#fff1c0'; kg.beginPath(); kg.arc(150,92,11,0,TAU); kg.fill(); kg.fillStyle='#1d1d42'; kg.beginPath(); kg.arc(156,87,10,0,TAU); kg.fill();
       const sm=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sky,false)})); sm.scale.set(240,200,1); sm.position.set(684,-208,ZW-40); S.add(sm);
       const f=new Geo(), fc=this.bc('#4b2f1c'), fl=this.bc('#6d4529'), d=40, z=ZW-d/2+6;
       f.box(684,-(hy0-5),ZW+2,hx1-hx0+20,10,8,fc,true); f.box(684,-(hy1+4),ZW+4,hx1-hx0+28,8,16,fl,true);
