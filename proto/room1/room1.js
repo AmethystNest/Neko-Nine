@@ -7,7 +7,9 @@
 // corner and kept as the shapes' colours.
 (function(){
 'use strict';
-const T3=window.THREE, INK=window.NEKO_INK_STAGE1;
+const T3=window.THREE, INK=window.NEKO_INK_STAGE1, AU=window.NEKO_AUDIO;
+// the game's recorded sounds sit two folders up from this page
+if(window.NEKO_SE_BASE&&window.fetch){ const f0=window.fetch.bind(window); window.fetch=(u,o)=>f0(typeof u==='string'&&u.indexOf('./audio/se/')===0?window.NEKO_SE_BASE+u.slice(11):u,o); }
 const TILE=40, COLS=46, ROWS=8, WX=COLS*TILE, WZ=ROWS*TILE, TAU=Math.PI*2;
 const SPEED=190, ACC=1260, FRIC=1380, AIRK=0.55, JUMP=340, GRAV=1300, CR=12;
 const WALLH=230, CP_X=20*TILE+20;
@@ -15,7 +17,7 @@ const WALLH=230, CP_X=20*TILE+20;
 // holes: whole columns with no floor (the bridges and a gap to jump)
 const HOLE_COLS=new Set([14,15,16,17,18,30,31,32,33,35]);
 const BRIDGES=[{c0:14,c1:18,ph:0},{c0:30,c1:33,ph:1.6}];
-const BR_STAY=2.0, BR_TURN=0.5, BR_CYC=2*(BR_STAY+BR_TURN);
+const BR_STAY=2.4, BR_TURN=0.5, BR_CYC=2*(BR_STAY+BR_TURN);
 // gates: x is the middle of the slot, z0..z1 its length; kind: fixed rows, on the cat's rows, or the
 // one that only rises under a cat on the ground
 const GATES=[
@@ -90,7 +92,7 @@ Geo.prototype.make=function(){
 // ---------------------------------------------------------------- the game
 const R={ ready:false, t:0, lives:9, cp:{x:2*TILE+20,z:4*TILE+20}, msg:'title', input:{x:0,z:0,jump:false}, jumpBuf:0 };
 window.NEKO_ROOM=R;
-let renderer, scene, cam, blit=null, sheetTex, texMat, colMat, edgeMat, floorMesh, cutSet=new Set(), floorDirty=true;
+let doorPiv, cushion, renderer, scene, cam, blit=null, sheetTex, texMat, colMat, edgeMat, floorMesh, cutSet=new Set(), floorDirty=true;
 const C=h=>new T3.Color(h);
 
 function floorAt(x,z){
@@ -152,14 +154,21 @@ function buildRoom(){
   p.box(WIN_X-1.5,hy0,-12,WIN_X+1.5,hy1,-8,C('#4a2e1a'),null,true); p.box(hx0,(hy0+hy1)/2-1.5,-12,hx1,(hy0+hy1)/2+1.5,-8,C('#4a2e1a'),null,true);
   // the door at the far end, with light under it
   const dx=DOOR_X;
-  p.box(dx-DOOR_W/2,0,0,dx+DOOR_W/2,DOOR_H,4,C('#8a5832'),null,true);
+  p.quad([dx-DOOR_W/2,0,0.3],[dx+DOOR_W/2,0,0.3],[dx+DOOR_W/2,DOOR_H,0.3],[dx-DOOR_W/2,DOOR_H,0.3],C('#ffe2a6'),null,false);
   p.box(dx-DOOR_W/2-8,0,0,dx-DOOR_W/2,DOOR_H+6,8,C('#4a2e1a'),null,true); p.box(dx+DOOR_W/2,0,0,dx+DOOR_W/2+8,DOOR_H+6,8,C('#4a2e1a'),null,true);
   p.box(dx-DOOR_W/2-8,DOOR_H,0,dx+DOOR_W/2+8,DOOR_H+8,8,C('#4a2e1a'),null,true);
-  p.box(dx-DOOR_W/2+8,DOOR_H*0.56,4,dx+DOOR_W/2-8,DOOR_H*0.9,5.4,C('#9a6638'),null,true);
-  p.box(dx-DOOR_W/2+8,DOOR_H*0.12,4,dx+DOOR_W/2-8,DOOR_H*0.48,5.4,C('#9a6638'),null,true);
-  p.box(dx+DOOR_W/2-12,DOOR_H*0.47,4,dx+DOOR_W/2-7,DOOR_H*0.52,8,C('#d0a54a'),null,true);
   p.quad([dx-DOOR_W/2+3,0.6,6],[dx+DOOR_W/2-3,0.6,6],[dx+DOOR_W/2-3,0.6,-1],[dx-DOOR_W/2+3,0.6,-1],C('#ffd98a'),null,false);
   addGeo(g,texMat); addGeo(p,colMat);
+  const d=new Geo(), W2=DOOR_W;
+  d.box(0,0,0,W2,DOOR_H,4,C('#8a5832'),null,true);
+  d.box(8,DOOR_H*0.56,4,W2-8,DOOR_H*0.9,5.4,C('#9a6638'),null,true);
+  d.box(8,DOOR_H*0.12,4,W2-8,DOOR_H*0.48,5.4,C('#9a6638'),null,true);
+  d.box(W2-12,DOOR_H*0.47,4,W2-7,DOOR_H*0.52,8,C('#d0a54a'),null,true);
+  doorPiv=new T3.Mesh(); doorPiv.position.set(dx-DOOR_W/2,0,0.5); scene.add(doorPiv); addGeo(d,colMat,doorPiv);
+  // the cushion where Nine starts again after the saw's corridor
+  cushion=new T3.Mesh(new T3.CylinderGeometry(17,19,7,22),new T3.MeshBasicMaterial({color:C('#3b5486')}));
+  cushion.position.set(CP_X,3.5,30); scene.add(cushion);
+  const ring=new T3.Mesh(new T3.CylinderGeometry(9,9,7.6,18),new T3.MeshBasicMaterial({color:C('#2a3a5e')})); cushion.add(ring);
   // the glow round each lamp
   const glow=new T3.MeshBasicMaterial({color:C('#ffb25a'),transparent:true,opacity:0.22,blending:T3.AdditiveBlending,depthWrite:false});
   for(const l of LAMPS){ const m=new T3.Mesh(new T3.CylinderGeometry(26,26,1,20),glow); m.rotation.x=Math.PI/2; m.position.set(l[0],l[1]-2,3); scene.add(m); }
@@ -261,20 +270,62 @@ function setFrame(name){
   const uv=catGeo.attributes.uv; uv.setXY(0,u0,v1); uv.setXY(1,u1,v1); uv.setXY(2,u0,v0); uv.setXY(3,u1,v0); uv.needsUpdate=true;
 }
 
+// ---------------------------------------------------------------- little things flying about
+const PARTS=[], PKIND={
+  dust:{c:'#e2d4b8',g:-60,drag:3,s:6},  chip:{c:'#a06a3e',g:-900,drag:0.5,s:4},
+  spark:{c:'#ffd27a',g:-700,drag:0.8,s:2.4}, glow:{c:'#ffe9a8',g:40,drag:2,s:3.4}, puff:{c:'#d9d2ea',g:30,drag:4,s:7}
+};
+let partGeo, partMat={};
+function buildParts(){
+  partGeo=new T3.BoxGeometry(1,1,1);
+  for(const k in PKIND) partMat[k]=new T3.MeshBasicMaterial({color:C(PKIND[k].c)});
+  for(let i=0;i<120;i++){ const m=new T3.Mesh(partGeo,partMat.dust); m.visible=false; scene.add(m); PARTS.push({m,life:0}); }
+}
+let pNext=0;
+function emit(kind,x,y,z,n,sp,up){
+  if(!PARTS.length) return;
+  const K=PKIND[kind];
+  for(let i=0;i<n;i++){
+    const p=PARTS[pNext=(pNext+1)%PARTS.length], a=Math.random()*TAU, v=(0.4+Math.random()*0.6)*(sp||80);
+    Object.assign(p,{k:K,x,y,z,vx:Math.cos(a)*v,vz:Math.sin(a)*v*0.7,vy:(up||60)*(0.5+Math.random()),life:0.35+Math.random()*0.45,max:0.8,s:K.s*(0.6+Math.random()*0.8)});
+    p.m.material=partMat[kind]; p.m.visible=true;
+  }
+}
+function stepParts(dt){
+  for(const p of PARTS){ if(p.life<=0) continue; p.life-=dt;
+    const dr=Math.exp(-p.k.drag*dt); p.vx*=dr; p.vz*=dr; p.vy=p.vy*dr+p.k.g*dt;
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
+    if(p.k!==PKIND.glow&&p.k!==PKIND.puff&&p.y<0.5&&floorAt(p.x,p.z)){ p.y=0.5; p.vy*=-0.3; p.vx*=0.6; p.vz*=0.6; }
+  }
+}
+function drawParts(){
+  for(const p of PARTS){ if(p.life<=0){ p.m.visible=false; continue; }
+    const k=Math.min(1,p.life/0.3)*p.s; p.m.position.set(p.x,p.y,p.z); p.m.scale.set(k,k,k); p.m.rotation.set(p.x*0.1,p.z*0.1,0); }
+}
+function shake(a){ R.shake=Math.max(R.shake||0,a); }
+function flash(col,ms){ const el=document.getElementById('flash'); if(!el) return; el.style.background=col; el.style.transition='none'; el.style.opacity='0.55';
+  requestAnimationFrame(()=>{ el.style.transition='opacity '+(ms||250)+'ms ease-out'; el.style.opacity='0'; }); }
+// a sound, quieter the further it is from Nine
+function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol||1; if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/700); if(v<0.05) return; } AU.play(name,v); }
+
 // ---------------------------------------------------------------- state
 const N={};
 function reset(full){
   if(full){ R.lives=9; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; }
-  Object.assign(N,{x:R.cp.x,z:R.cp.z,y:0,vx:0,vz:0,vy:0,ground:true,dir:0,walk:0,land:0,dead:0,blink:2,clear:false});
+  Object.assign(N,{x:R.cp.x,z:R.cp.z,y:0,vx:0,vz:0,vy:0,ground:true,dir:0,walk:0,land:0,dead:0,blink:2,clear:false,idle:0,fade:0});
+  R.clearT=0; R.shake=0;
+  for(const b of BRIDGES) b.last=bridgeSide(b);
   cutSet.clear(); floorDirty=true;
   for(const gt of GATES){ gt.st='down'; gt.k=0; gt.zr=gt.z0; }
-  Object.assign(SAW,{x:SAW.x0,z:WZ/2,st:'idle',sink:0,spin:0,lastCut:''});
+  Object.assign(SAW,{x:SAW.x0,z:WZ/2,st:'idle',sink:0,up:0,spin:0,lastCut:''});
   R.camX=N.x;
 }
 function toast(s,t){ const el=document.getElementById('toast'); if(!el) return; el.textContent=s; el.classList.remove('off'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.add('off'),t||1400); }
 function hud(){ const el=document.getElementById('lives'); if(el) el.textContent=String(R.lives); }
 function die(why){
   if(N.dead) return; N.dead=0.0001; N.why=why;
+  if(why==='fall'){ snd('death',0.8); return; }
+  snd('death'); shake(7); flash('#fff4e0',200); emit('puff',N.x,N.y+18,N.z,10,90,70);
 }
 function gateBox(gt){ return {x0:gt.x-GT/2, x1:gt.x+GT/2, z0:gt.zr, z1:gt.zr+gt.len, h:GH*gt.k}; }
 function hitsGate(x,z,y){
@@ -285,15 +336,25 @@ function hitsGate(x,z,y){
 
 function sim(dt){
   R.t+=dt;
+  stepParts(dt); R.shake=(R.shake||0)*Math.pow(0.004,dt);
   if(R.msg) return;
-  if(N.clear) return;
+  if(N.clear){
+    // through the door: it swings open, Nine walks into the light
+    const t0=R.clearT; R.clearT+=dt; const t=R.clearT;
+    if(t0<0.45&&t>=0.45) snd('goal');
+    if(t0<1.0&&t>=1.0){ snd('meow',0.7); flash('#ffe2a6',600); }
+    if(t>0.35){ N.dir=6; N.vz=-60; N.z+=N.vz*dt; N.walk+=60*dt; N.fade=Math.min(1,(t-0.35)/0.8); }
+    if(t0<1.6&&t>=1.6) showMsg('clear');
+    return;
+  }
   if(N.dead){
     N.dead+=dt;
     if(N.why==='fall'){ N.vy-=GRAV*dt; N.y+=N.vy*dt; }
     if(N.dead>1.0){
       R.lives--; hud();
-      if(R.lives<=0){ toast('おしまい　はじめから',1800); reset(true); hud(); }
+      if(R.lives<=0){ toast('おしまい　はじめから',1800); snd('gameover'); reset(true); hud(); }
       else { toast('あと '+R.lives,1100); reset(false); }
+      emit('glow',N.x,14,N.z,10,60,50);
     }
     return;
   }
@@ -305,7 +366,7 @@ function sim(dt){
   if(il>0.2) N.dir=((Math.round(Math.atan2(iz,ix)/(Math.PI/4))%8)+8)%8;
   if(R.input.jump){ R.jumpBuf=0.12; R.input.jump=false; }
   R.jumpBuf=Math.max(0,R.jumpBuf-dt);
-  if(R.jumpBuf>0&&N.ground){ N.vy=JUMP; N.ground=false; R.jumpBuf=0; }
+  if(R.jumpBuf>0&&N.ground){ N.vy=JUMP; N.ground=false; R.jumpBuf=0; snd('jump'); emit('dust',N.x,1,N.z,3,40,20); }
   // move, x then z, stopped by walls and upright gates; once below the floor the cat stays in its hole
   const below=N.y<-4;
   let nx=N.x+N.vx*dt; nx=Math.max(CR+2,Math.min(WX-CR-2,nx));
@@ -321,13 +382,16 @@ function sim(dt){
   if(N.ground&&!onFloor){ N.ground=false; N.vy=0; }
   if(!N.ground){
     N.vy-=GRAV*dt; const py=N.y; N.y+=N.vy*dt;
-    if(N.vy<=0&&py>=0&&N.y<=0&&onFloor){ N.y=0; N.vy=0; N.ground=true; N.land=0.1; }
+    if(N.vy<=0&&py>=0&&N.y<=0&&onFloor){ N.y=0; N.vy=0; N.ground=true; N.land=0.1; snd('land',0.7); emit('dust',N.x,1,N.z,5,60,25); }
     if(N.y<-30){ die('fall'); }
   }
   N.land=Math.max(0,N.land-dt);
   N.walk+=Math.hypot(N.vx,N.vz)*dt;
+  N.idle=(N.ground&&Math.hypot(N.vx,N.vz)<10&&!R.input.x&&!R.input.z)?N.idle+dt:0;
+  // the bridges creak as they turn, when they are near
+  for(const b of BRIDGES){ const s=bridgeSide(b); if(s===-1&&b.last!==-1) snd('slide',0.55,(b.c0+b.c1+1)*TILE/2); b.last=s; }
   // checkpoint
-  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここから'); }
+  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここから'); snd('checkpoint'); emit('glow',CP_X,10,30,14,70,60); }
   // gates
   for(const gt of GATES){
     if(gt.st==='down'){
@@ -335,7 +399,8 @@ function sim(dt){
       if(gt.kind==='near'&&N.x>gt.trig) go=true;
       if(gt.kind==='row'&&N.x>gt.trig){ go=true; const rc=Math.floor(N.z/TILE); gt.zr=Math.max(0,Math.min(WZ-gt.len,(rc-1)*TILE)); }
       if(gt.kind==='under'&&((N.ground&&Math.abs(N.x-gt.x)<GT/2+CR)||N.x>gt.x+60)) go=true;
-      if(go) gt.st='up';
+      if(go){ gt.st='up'; snd('shutter',0.9,gt.x); shake(gt.kind==='under'?5:2.5);
+        for(let z=gt.zr+10;z<gt.zr+gt.len;z+=24){ emit('dust',gt.x-GT/2-4,2,z,2,110,80); emit('dust',gt.x+GT/2+4,2,z,2,110,80); } }
     }
     if(gt.st==='up'&&gt.k<1){
       gt.k=Math.min(1,gt.k+dt/G_RISE);
@@ -344,18 +409,20 @@ function sim(dt){
     }
   }
   // saw
-  if(SAW.st==='idle'&&N.x>SAW.wake) SAW.st='run';
+  if(SAW.st==='idle'&&N.x>SAW.wake){ SAW.st='rise'; snd('spike'); shake(6); emit('spark',SAW.x,4,SAW.z,14,140,160); }
+  if(SAW.st==='rise'){ SAW.up=Math.min(1,SAW.up+dt/0.35); if(SAW.up>=1) SAW.st='run'; }
   if(SAW.st==='run'){
+    if(Math.random()<dt*40) emit('spark',SAW.x-12,2,SAW.z,1,120,120);
     SAW.x+=SAW.vx*dt; const dz=N.z-SAW.z; SAW.z+=Math.sign(dz)*Math.min(Math.abs(dz),SAW.vz*dt);
     const c=Math.floor(SAW.x/TILE), r=Math.floor(SAW.z/TILE), key=c+','+r;
-    if(key!==SAW.lastCut&&c>=0&&c<COLS){ SAW.lastCut=key; if(!cutSet.has(key)&&!HOLE_COLS.has(c)){ cutSet.add(key); floorDirty=true; } }
+    if(key!==SAW.lastCut&&c>=0&&c<COLS){ SAW.lastCut=key; if(!cutSet.has(key)&&!HOLE_COLS.has(c)){ cutSet.add(key); floorDirty=true; snd('crack',0.45); emit('chip',SAW.x,2,SAW.z,6,110,180); shake(1.5); } }
     if(SAW.x>=SAW.stop){ SAW.st='sink'; }
   }
-  if(SAW.st==='sink') SAW.sink=Math.min(1,SAW.sink+dt/0.5);
+  if(SAW.st==='sink'){ if(SAW.sink===0){ snd('floorbreak',0.5,SAW.x); emit('spark',SAW.x,2,SAW.z,10,120,120); } SAW.sink=Math.min(1,SAW.sink+dt/0.5); }
   if(SAW.st!=='idle') SAW.spin+=dt*14;
   if(SAW.st==='run'&&Math.hypot(N.x-SAW.x,N.z-SAW.z)<SAW.R-4+CR&&N.y<SAW.R-8){ die('saw'); N.vy=300; }
   // door
-  if(Math.abs(N.x-DOOR_X)<DOOR_W/2&&N.z<CR+14&&N.ground){ N.clear=true; showMsg('clear'); }
+  if(Math.abs(N.x-DOOR_X)<DOOR_W/2-6&&N.z<CR+14&&N.ground){ N.clear=true; R.clearT=0; N.vx=N.vz=0; snd('door'); }
 }
 
 // ---------------------------------------------------------------- drawing
@@ -365,25 +432,31 @@ function draw(){
   for(const gt of GATES){ gt.mesh.position.z=gt.zr; gt.mesh.scale.y=Math.max(0.001,gt.k); gt.mesh.visible=gt.k>0.01; }
   // saw: up on its edge, facing the way it runs; drawn whole, half of it hidden by a floor-coloured skirt
   const s=SAW; s.holder.visible=s.st!=='idle'&&s.sink<1;
-  s.holder.position.set(s.x,8-s.sink*44,s.z); s.holder.rotation.y=0; s.blade.rotation.z=-s.spin;
+  s.holder.position.set(s.x,8-(1-s.up)*44-s.sink*44,s.z); s.holder.rotation.y=0; s.blade.rotation.z=-s.spin;
   // cat
   const dead=N.dead>0;
   let pose='idle';
   if(!N.ground&&!dead) pose=N.vy>120?'rise':N.vy<-120?'fall':'apex';
   else if(N.land>0) pose='land';
   else if(Math.hypot(N.vx,N.vz)>30) pose='walk'+(Math.floor(N.walk/14)%4);
+  else if(N.idle>2.5) pose=(R.t%4.1)<0.14?'sitBlink':'sit';
   else pose=(R.t%3.2)<0.12?'idleBlink':'idle';
   if(dead) pose=N.why==='fall'?'fall':'rise';
   setFrame('n'+N.dir+'_'+pose);
   cat.root.position.set(N.x,N.y,N.z);
   cat.spr.rotation.x=-R.camTilt;
   cat.spr.rotation.z=dead&&N.why!=='fall'?Math.min(1,N.dead*4)*1.2:0;
-  cat.root.visible=!(dead&&N.why!=='fall'&&N.dead>0.75&&Math.floor(N.dead*12)%2);
+  cat.root.visible=!(dead&&N.why!=='fall'&&N.dead>0.75&&Math.floor(N.dead*12)%2)&&N.fade<0.98;
+  const fk=1-N.fade*0.5; cat.spr.scale.set(fk,fk,fk);
+  doorPiv.rotation.y=-Math.min(1,R.clearT/0.45)*1.5;
+  cushion.material.color.set(R.cp.x>=CP_X?(Math.floor(R.t*2)%2?'#6f93d8':'#7fa3e8'):'#3b5486');
+  drawParts();
   const fl=floorAt(N.x,N.z)&&N.y>=-2;
   shadow.visible=fl; shadow.position.set(N.x,0.6,N.z+2); const sk=Math.max(0.4,1-Math.max(0,N.y)/120); shadow.scale.set(sk,1,0.55*sk);
   // camera: follows along the hall, the whole depth of the room in view
   R.camX+=(Math.max(330,Math.min(WX-330,N.x+40))-R.camX)*0.12;
-  cam.position.set(R.camX,R.camH,R.camD); cam.lookAt(R.camX,26,WZ*0.46);
+  const sh=R.shake||0, ox=(Math.random()-0.5)*sh, oy=(Math.random()-0.5)*sh;
+  cam.position.set(R.camX+ox,R.camH+oy,R.camD); cam.lookAt(R.camX+ox,26+oy,WZ*0.46);
   renderer.render(scene,cam);
   if(blit){ const cv=document.getElementById('view'); const c2=cv.getContext&&cv.getContext('2d'); if(c2) blit(c2,cv.width,cv.height); }
 }
@@ -406,8 +479,14 @@ function showMsg(kind){
   el.querySelector('p').textContent=kind==='clear'?'残りの命 '+R.lives:'見下ろし試作';
   el.querySelector('.go').textContent=kind==='clear'?'もう一度':'はじめる';
 }
-R.start=function(){ const el=document.getElementById('msg'); if(el) el.classList.add('off'); if(R.msg==='clear'){ reset(true); hud(); } R.msg=null; };
-R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset;
+R.start=function(){
+  const el=document.getElementById('msg'); if(el) el.classList.add('off');
+  if(R.msg==='clear'){ reset(true); hud(); }
+  R.msg=null;
+  if(AU){ if(!AU.ctx) AU.init(); AU.unlock(); AU.music('hall'); AU.play('start'); }
+  if(!R.hinted){ R.hinted=true; toast(document.body.classList.contains('touch')?'左側で歩く　JUMPで跳ぶ':'矢印で歩く　スペースで跳ぶ',3200); }
+};
+R.parts=PARTS; R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset;
 
 // ---------------------------------------------------------------- controls
 function controls(){
@@ -442,7 +521,7 @@ function controls(){
 // ---------------------------------------------------------------- start
 function init(img){
   const hook=window.__ROOM_GL&&window.__ROOM_GL();
-  const opts={antialias:true,powerPreference:'low-power',stencil:false};
+  const opts={antialias:(window.devicePixelRatio||1)<2,powerPreference:'low-power',stencil:false};
   if(hook){ opts.canvas=hook.canvas; opts.context=hook.gl; blit=hook.blit; } else opts.canvas=document.getElementById('view');
   renderer=new T3.WebGLRenderer(opts);
   renderer.setClearColor(C('#07060c'));
@@ -454,7 +533,7 @@ function init(img){
   texMat=new T3.MeshBasicMaterial({map:sheetTex,vertexColors:true,alphaTest:0.5});
   colMat=new T3.MeshBasicMaterial({vertexColors:true,side:2});
   edgeMat=new T3.LineBasicMaterial({color:C('#1a110a')});
-  buildRoom(); for(const gt of GATES) buildGate(gt); for(const b of BRIDGES) buildBridge(b); buildSaw(); buildCat();
+  buildRoom(); for(const gt of GATES) buildGate(gt); for(const b of BRIDGES) buildBridge(b); buildSaw(); buildCat(); buildParts();
   reset(true); size(); hud();
   window.addEventListener('resize',size);
   controls();
