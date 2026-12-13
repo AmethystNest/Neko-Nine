@@ -113,6 +113,7 @@ const L={
         this.spr={box:stick(this.cut('box')),robo:stick(this.cut('robo')),roboLit:stick(this.cut('robo_lit')),door:stick(this.cut('door'))};
         this.ready=true; ok(this);
         this.loadKitten();
+        this.loadInk1();
       }catch(e){ no(e); } };
       im.onerror=()=>no(new Error('hallway art did not decode'));
       im.src=ART.png;
@@ -136,6 +137,46 @@ const L={
     }catch(_){ } };
     im.src=KA.png;
   },
+  // Another Side stage 1 rebuilt in Ink Studio (js/ink-stage1.js): Nine from 8 sides at every pose, and
+  // the stage's things and surfaces. Each side gets a mirrored copy, since the game mirrors the sprite
+  // whenever Nine faces left: drawn from the copy, the mirror shows the side as it was rendered.
+  loadInk1(){
+    const A=window.NEKO_INK_STAGE1; if(!A||this.ink1) return;
+    const im=new Image();
+    im.onload=()=>{ try{
+      const cut=n=>this.cut(n,A,im);
+      const flip=c=>{ const f=mkcv(c.width,c.height), g=f.getContext('2d'); g.translate(c.width,0); g.scale(-1,1); g.drawImage(c,0,0); return f; };
+      const set=(k,fl)=>{ const c=n=>{ const v=stick(cut('n'+k+'_'+n)); return fl?flip(v):v; };
+        return {idle:c('idle'),idleBlink:c('idleBlink'),walk:[c('walk0'),c('walk1'),c('walk2'),c('walk3')],
+          jump:{rise:c('rise'),apex:c('apex'),fall:c('fall'),land:c('land')},sit:c('sit'),sitBlink:c('sitBlink'),
+          icon:this.cat.icon,design:'maru',ink:true}; };
+      const dirs=[], mirrored=[]; for(let k=0;k<8;k++){ dirs.push(set(k,false)); mirrored.push(set(k,true)); }
+      this.ink1={dirs,mirrored,foot:A.foot,
+        cut:[0,1,2].map(i=>stick(cut('cut'+i))),pop:stick(cut('pop')),lamp:cut('lamp'),photo:cut('photo'),win:cut('win'),
+        boards:cut('boards'),page:cut('page'),kraft:cut('kraft'),wall:cut('wall'),base:cut('base')};
+      this.d8={a:1,t:0};
+    }catch(e){ console.warn('stage 1 ink art',e); } };
+    im.src=A.png;
+  },
+  // which side of Nine shows: walking or in the air, the side it walks to; changing lanes, its back (going
+  // to the far lane) or its front, turned toward where it walks; standing, three quarters to the front.
+  // It turns a step of 45 degrees at a time, the short way round, by the front when both ways are as long.
+  inkCat(w,dt){
+    const I=this.ink1, P=w.P, d8=this.d8;
+    const dl=P.lane-P.laneT, lc=Math.abs(dl)>0.04, back=dl>0, side=Math.abs(P.vx)>8||!P.ground;
+    let t=lc?(side?(back?7:1):(back?6:2)):(side?0:1);
+    if(P.facing<0) t=(12-t)%8;
+    if(!P.dead){
+      d8.t+=dt;
+      while(d8.a!==t&&d8.t>=0.045){ d8.t-=0.045;
+        const fw=(t-d8.a+8)%8; let st=fw<4?1:fw>4?-1:0;
+        if(!st){ const dist=a=>Math.min((a-2+8)%8,(2-a+8)%8); st=dist((d8.a+1)%8)<=dist((d8.a+7)%8)?1:-1; }
+        d8.a=(d8.a+st+8)%8; }
+      if(d8.a===t) d8.t=0;
+    }
+    return (P.facing<0?I.mirrored:I.dirs)[d8.a];
+  },
+  inkOn(w){ return !!(w.def.ink1&&this.ink1); },
   // a sprite at two game pixels per sprite pixel, bottom centre at (x, y)
   put(g,cv,x,y,flip){
     const w=cv.width*2, h=cv.height*2;
@@ -417,8 +458,9 @@ const L={
   col(c){ return this.mat({color:new this.T3.Color(c)}); },
   // the top of a block of floor in the 3D view
   topCanvas(x,w,d,lane,T,theme){
-    const top=mkcv(w,d), tg=top.getContext('2d');
-    if(WOOD(theme)) this.boardsPaper(tg,x,w,d,lane*5+3);
+    const top=mkcv(w,d), tg=top.getContext('2d'), I=this.inkS;
+    if(I&&WOOD(theme)) this.inkTile(tg,I.boards,x+lane*157,w,d);
+    else if(WOOD(theme)) this.boardsPaper(tg,x,w,d,lane*5+3);
     else{
       const o=(T.floor&&T.floor.o)||{body:'#555'}, base=o.top?o.top[0]:o.body, step=o.step||100;
       tg.fillStyle=mixc(base,o.body,lane?0.5:0.25); tg.fillRect(0,0,w,d);
@@ -432,13 +474,17 @@ const L={
     if(!lane){ tg.fillStyle='rgba(0,0,0,.6)'; tg.fillRect(0,0,w,4); tg.fillStyle='rgba(255,255,255,.2)'; tg.fillRect(0,4,w,1); }
     else { tg.fillStyle='rgba(0,0,0,.3)'; tg.fillRect(0,d-2,w,2); }
     // paper: grain, and the white edge where the printed sheet was cut, along the front
-    tg.fillStyle=tg.createPattern(this.grain,'repeat'); tg.fillRect(0,0,w,d);
+    if(!I){ tg.fillStyle=tg.createPattern(this.grain,'repeat'); tg.fillRect(0,0,w,d); }
     if(!lane){ tg.fillStyle='rgba(243,236,220,.75)'; tg.fillRect(0,d-2,w,2); }
     return top;
   },
   // the front of a block of floor: a sheet of cardboard, its printed top edge, the wave of the
   // corrugation in the cut, and below that it goes dark, so a gap still reads as deep
   kraft(g,x,w,h){
+    const I=this.inkS;
+    if(I){ g.fillStyle='#7d5d3c'; g.fillRect(0,0,w,h); this.inkTile(g,I.kraft,x,w,I.kraft.height*2);
+      const gr=g.createLinearGradient(0,40,0,220); gr.addColorStop(0,'rgba(5,4,8,0)'); gr.addColorStop(0.3,'rgba(5,4,8,.55)'); gr.addColorStop(1,'rgba(5,4,8,1)');
+      g.fillStyle=gr; g.fillRect(0,40,w,h-40); return; }
     g.fillStyle='#ad885e'; g.fillRect(0,0,w,h);
     g.fillStyle='#ece2cb'; g.fillRect(0,0,w,3);
     g.fillStyle='#8a6844'; for(let xx=-((x%7)+7)%7;xx<w;xx+=7){ g.beginPath(); g.ellipse(xx,10,2.6,4.6,0,0,Math.PI*2); g.fill(); }
@@ -446,6 +492,11 @@ const L={
     g.fillStyle=g.createPattern(this.grain,'repeat'); g.fillRect(0,0,w,Math.min(h,140));
     const gr=g.createLinearGradient(0,22,0,200); gr.addColorStop(0,'rgba(5,4,8,0)'); gr.addColorStop(0.35,'rgba(5,4,8,.55)'); gr.addColorStop(1,'rgba(5,4,8,1)');
     g.fillStyle=gr; g.fillRect(0,22,w,h-22);
+  },
+  // an Ink Studio tile, two game pixels to its pixel, repeated sideways from world x (so neighbours join)
+  inkTile(g,t,x,w,h){
+    const tw=t.width*2, th=h||t.height*2; g.imageSmoothingEnabled=false;
+    for(let xx=-(((x%tw)+tw)%tw);xx<w;xx+=tw) g.drawImage(t,xx,0,tw,th);
   },
   // a block of floor: its top, and a cardboard front
   block(x,w,lane,T,thin,y,theme){
@@ -480,6 +531,7 @@ const L={
   // ---- the hallway as a paper diorama (Another Side): the wall is a sheet with a hole cut for the
   // window and the night behind it; the lamp, the photo and the moon are cards on it
   hallWall(g,W){
+    if(this.inkS) return this.hallWallInk(g,W,this.inkS);
     g.fillStyle='#d6c7a4'; g.fillRect(-PADW,0,W+PADW*2,G);
     g.strokeStyle='rgba(150,128,92,.16)'; g.lineWidth=2;
     for(let x=-PADW+12;x<W+PADW;x+=23){ g.beginPath(); g.moveTo(x+hsh(x)*2,0); g.lineTo(x+hsh(x+1)*2,G); g.stroke(); }
@@ -497,6 +549,22 @@ const L={
     g.clearRect(634,162,100,92);
     g.fillStyle='#3a2a1e'; g.fillRect(628,156,112,6); g.fillRect(628,254,112,6); g.fillRect(628,156,6,104); g.fillRect(734,156,6,104);
     g.fillRect(682,162,4,92); g.fillRect(634,206,100,4);
+  },
+  // the same wall from Ink Studio: its paper, the baseboard and the window frame are rendered pictures;
+  // the night and the lamps' light go over them as on the drawn wall
+  hallWallInk(g,W,I){
+    g.imageSmoothingEnabled=false;
+    const tw=I.wall.width*2, th=I.wall.height*2;
+    for(let y=G-th*Math.ceil(G/th);y<G;y+=th) for(let x=-PADW-((PADW%tw)+tw)%tw;x<W+PADW;x+=tw) g.drawImage(I.wall,x,y,tw,th);
+    g.save(); g.globalCompositeOperation='multiply';
+    const n=g.createLinearGradient(0,0,0,G); n.addColorStop(0,'#55507a'); n.addColorStop(0.55,'#a59fbe'); n.addColorStop(1,'#d2cbe0'); g.fillStyle=n; g.fillRect(-PADW,0,W+PADW*2,G);
+    g.restore();
+    for(const lx of this.hallLamps(W)){ const gr=g.createRadialGradient(lx,215,8,lx,215,220); gr.addColorStop(0,'rgba(255,214,140,.42)'); gr.addColorStop(1,'rgba(255,214,140,0)'); g.save(); g.globalCompositeOperation='lighter'; g.fillStyle=gr; g.fillRect(lx-230,-60,460,G+60); g.restore(); }
+    const bh=I.base.height*2, bw=I.base.width*2;
+    for(let x=-PADW;x<W+PADW;x+=bw) g.drawImage(I.base,x,G-bh,bw,bh);
+    g.clearRect(634,162,100,92);
+    const h=window.NEKO_INK_STAGE1.winHole;
+    g.drawImage(I.win,634-h[0]*2,162-h[1]*2,I.win.width*2,I.win.height*2);
   },
   hallLamps(W){ const out=[]; for(let x=455;x<W+PADW;x+=640) out.push(x); return out; },
   // a card on the wall: drawn at twice the size, with its cut edge, its thickness and its shadow on the wall
@@ -525,6 +593,13 @@ const L={
     kg.fillStyle=kg.createPattern(this.grain,'repeat'); kg.fillRect(0,0,240,200);
     const sm=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sky,false)})); sm.scale.set(240,200,1); sm.position.set(684,-208,ZB); S.add(sm);
     this.wallCard(g=>{ g.fillStyle='#fff1c0'; g.beginPath(); g.arc(13,13,12,0,TAU); g.fill(); g.globalCompositeOperation='destination-out'; g.beginPath(); g.arc(19,9,11,0,TAU); g.fill(); },26,26,690,172,ZB+12,{edge:'#e9dca6',shadow:false});
+    const I=this.inkS;
+    if(I){
+      const pic=(cv,cx,y)=>{ const w=cv.width*2, h=cv.height*2; this.wallCard(g=>{ g.imageSmoothingEnabled=false; g.drawImage(cv,0,0,w,h); },w,h,cx-w/2,y,ZW+2.5); };
+      pic(I.photo,199,205);
+      for(const lx of this.hallLamps(W)) pic(I.lamp,lx,166);
+      return;
+    }
     // the photo: a person and a cat
     this.wallCard(g=>{ g.fillStyle='#5a4632'; g.fillRect(0,0,58,44); g.fillStyle='#efe4cc'; g.fillRect(5,5,48,34); g.fillStyle='#8a7760'; g.beginPath(); g.arc(22,16,5,0,TAU); g.fill(); g.fillRect(16,21,12,14); g.fillStyle='#222'; g.fillRect(35,28,12,7); g.beginPath(); g.arc(45,26,4,0,TAU); g.fill(); },58,44,170,205,ZW+2.5);
     // the lamps
@@ -621,7 +696,8 @@ const L={
       g.fillStyle='rgba(200,64,58,.85)'; for(const x of [34,94]){ g.beginPath(); g.moveTo(x,6); g.lineTo(x+10,20); g.lineTo(x-10,20); g.closePath(); g.fill(); }
       this.slitCv=c;
     }
-    const popMat=this.mat({map:this.tex(this.popCv,false),transparent:true,alphaTest:0.5});
+    const I=this.inkS;
+    const popMat=this.mat({map:I?this.tex(I.pop):this.tex(this.popCv,false),transparent:true,alphaTest:0.5});
     const popEdge=this.mat({map:popMat.map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5});
     const slitMat=this.mat({map:this.tex(this.slitCv,false),transparent:true,depthWrite:false});
     // a page: ruled paper on both faces, white along its cut sides
@@ -634,7 +710,7 @@ const L={
       g.strokeStyle='rgba(60,40,24,.6)'; g.lineWidth=3; g.strokeRect(1.5,1.5,253,125);
       this.pageCv=c;
     }
-    const pageTop=this.mat({map:this.tex(this.pageCv,false)}), pageSide=this.col('#e9e1cc');
+    const pageTop=this.mat({map:I?this.tex(I.page):this.tex(this.pageCv,false)}), pageSide=this.col(I?'#e4d9bf':'#e9e1cc');
     // the scissors, open, half open and shut
     if(!this.cutCv){
       this.cutCv=[0,0.5,1].map(o=>{
@@ -738,7 +814,7 @@ const L={
         const blocks=e.F.map(f=>{ const m=this.block(f.a,f.b-f.a,f.lane,T,0,undefined,theme); S.add(m); return m; });
         e.F.forEach((f,k)=>{ const m=blocks[k], z=m.position.z, base=m.position.y, full=f.b-f.a;
           this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const s=e.F[k]; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/full; m.position.set(s.x+s.w/2,base,z); }); });
-        const fr=this.cutCv.map(cv=>{ const m=this.bill(cv); m.scale.set(cv.width*0.66,cv.height*0.66,1); m.children[0].position.y=1.6/(cv.height*0.66); return m; });
+        const fr=(I?I.cut:this.cutCv).map(cv=>{ const m=this.bill(cv); if(!I){ m.scale.set(cv.width*0.66,cv.height*0.66,1); m.children[0].position.y=1.6/(cv.height*0.66); } return m; });
         this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const k=e.st==='go'?Math.round(e.open()*2):0, z=laneZ(e.laneT());
           fr.forEach((m,j)=>{ m.visible=e.st!=='idle'&&(j===k&&e.st!=='done'||(e.st==='done'&&j===2)); this.at(m,e.x+6-Math.abs(m.scale.x)*0.46,G+4,z); }); });
       }else if(e.kind==='paperplane'){
@@ -809,10 +885,11 @@ const L={
     }
   },
   build(w){
-    const key=w.def.name+'|'+w.W;
+    const key=w.def.name+'|'+w.W+'|'+(this.inkOn(w)?'ink':'');
     if(key===this.key) return;
     this.dispose();
     this.key=key;
+    this.inkS=this.inkOn(w)?this.ink1:null;
     const T3=this.T3, R=this.R, theme=w.def.theme, T=R.TH[theme], W=w.W, hall=theme==='hall', home=theme==='home';
     const S=this.scene=new T3.Scene();
     this.laneTops=[[],[]]; this.laneLit=-1;
@@ -1072,7 +1149,8 @@ const L={
     {
       const k=2, bw=170, bh=260, x0=Math.round(P.x-bw/2), y0=Math.round(Math.min(P.y,WH+20)+50-bh);
       const s=this.catS, g=this.sheetBegin(s,x0,y0,bw,bh,k); s.used=true; s.z=laneZ(P.laneT);
-      R.drawCat(g,w,ui);
+      if(this.inkOn(w)){ R.imgs=this.inkCat(w,dt); g.save(); g.translate(0,(this.ink1.foot-3)*window.NEKO_SPRITES.SCALE); R.drawCat(g,w,ui); g.restore(); }
+      else R.drawCat(g,w,ui);
       this.sheetEnd(s);
       // riding a page as it turns over: up over the top with it
       const rd=this.ride(w);

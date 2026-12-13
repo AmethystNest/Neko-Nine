@@ -490,7 +490,7 @@ Object.assign({
 // the paper floor, with more cards standing up in whichever lane you are in and a second page over a
 // gap; the door is on the wall side.
 const LANES1=Object.assign({},STAGES[0],{
-  lanes:true, width:2300,
+  lanes:true, width:2300, ink1:true,
   floors:[[0,700],[900,1000],[1900,2300]],
   floorsBack:[[0,700],[900,1000],[1900,2300]],
   checkpoint:{x:960},
