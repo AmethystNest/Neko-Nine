@@ -140,20 +140,21 @@ const L={
   // Another Side stage 1 rebuilt in Ink Studio (js/ink-stage1.js): Nine from 8 sides at every pose, and
   // the stage's things and surfaces. Each side gets a mirrored copy, since the game mirrors the sprite
   // whenever Nine faces left: drawn from the copy, the mirror shows the side as it was rendered.
+  // This stage is not paper: its sprites have no white cut edge, and nothing in it is a card.
   loadInk1(){
     const A=window.NEKO_INK_STAGE1; if(!A||this.ink1) return;
     const im=new Image();
     im.onload=()=>{ try{
       const cut=n=>this.cut(n,A,im);
       const flip=c=>{ const f=mkcv(c.width,c.height), g=f.getContext('2d'); g.translate(c.width,0); g.scale(-1,1); g.drawImage(c,0,0); return f; };
-      const set=(k,fl)=>{ const c=n=>{ const v=stick(cut('n'+k+'_'+n)); return fl?flip(v):v; };
+      const set=(k,fl)=>{ const c=n=>{ const v=cut('n'+k+'_'+n); return fl?flip(v):v; };
         return {idle:c('idle'),idleBlink:c('idleBlink'),walk:[c('walk0'),c('walk1'),c('walk2'),c('walk3')],
           jump:{rise:c('rise'),apex:c('apex'),fall:c('fall'),land:c('land')},sit:c('sit'),sitBlink:c('sitBlink'),
           icon:this.cat.icon,design:'maru',ink:true}; };
       const dirs=[], mirrored=[]; for(let k=0;k<8;k++){ dirs.push(set(k,false)); mirrored.push(set(k,true)); }
       this.ink1={dirs,mirrored,foot:A.foot,
-        cut:[0,1,2].map(i=>stick(cut('cut'+i))),pop:stick(cut('pop')),lamp:cut('lamp'),photo:cut('photo'),win:cut('win'),
-        boards:cut('boards'),page:cut('page'),kraft:cut('kraft'),wall:cut('wall'),base:cut('base')};
+        saw:[0,1,2].map(i=>cut('saw'+i)),gate:cut('gate'),lamp:cut('lamp'),photo:cut('photo'),win:cut('win'),
+        boards:cut('boards'),plank:cut('plank'),front:cut('front'),plaster:cut('plaster'),base:cut('base')};
       this.d8={a:1,t:0};
     }catch(e){ console.warn('stage 1 ink art',e); } };
     im.src=A.png;
@@ -475,14 +476,15 @@ const L={
     else { tg.fillStyle='rgba(0,0,0,.3)'; tg.fillRect(0,d-2,w,2); }
     // paper: grain, and the white edge where the printed sheet was cut, along the front
     if(!I){ tg.fillStyle=tg.createPattern(this.grain,'repeat'); tg.fillRect(0,0,w,d); }
-    if(!lane){ tg.fillStyle='rgba(243,236,220,.75)'; tg.fillRect(0,d-2,w,2); }
+    if(!lane&&!I){ tg.fillStyle='rgba(243,236,220,.75)'; tg.fillRect(0,d-2,w,2); }
     return top;
   },
   // the front of a block of floor: a sheet of cardboard, its printed top edge, the wave of the
   // corrugation in the cut, and below that it goes dark, so a gap still reads as deep
   kraft(g,x,w,h){
     const I=this.inkS;
-    if(I){ g.fillStyle='#7d5d3c'; g.fillRect(0,0,w,h); this.inkTile(g,I.kraft,x,w,I.kraft.height*2);
+    // (stage 1 from Ink Studio: the front of a wooden floor instead, its nosing and boards)
+    if(I){ g.fillStyle='#4e2e1a'; g.fillRect(0,0,w,h); this.inkTile(g,I.front,x,w,I.front.height*2);
       const gr=g.createLinearGradient(0,40,0,220); gr.addColorStop(0,'rgba(5,4,8,0)'); gr.addColorStop(0.3,'rgba(5,4,8,.55)'); gr.addColorStop(1,'rgba(5,4,8,1)');
       g.fillStyle=gr; g.fillRect(0,40,w,h-40); return; }
     g.fillStyle='#ad885e'; g.fillRect(0,0,w,h);
@@ -519,8 +521,9 @@ const L={
     m.scale.set(cv.width*2,cv.height*2,1);
     m.renderOrder=o.order||8;
     // the card's thickness: the same cut-out a little behind and above, in the colour of its edge
-    const e=new T3.Mesh(this.unitPlane,this.mat({map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5}));
-    e.position.set(0,1.6/(cv.height*2),-2.4/1); e.renderOrder=m.renderOrder-1; m.add(e);
+    // (not on stage 1 from Ink Studio, where nothing is a card)
+    if(!this.inkS){ const e=new T3.Mesh(this.unitPlane,this.mat({map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5}));
+    e.position.set(0,1.6/(cv.height*2),-2.4/1); e.renderOrder=m.renderOrder-1; m.add(e); }
     // and its shadow on the floor
     if(o.shadow!==false){ const sh=new T3.Mesh(this.unitPlane,this.blobMat); sh.rotation.x=-Math.PI/2; sh.renderOrder=6; this.scene.add(sh); m.userData.sh=sh; }
     this.scene.add(m);
@@ -550,12 +553,12 @@ const L={
     g.fillStyle='#3a2a1e'; g.fillRect(628,156,112,6); g.fillRect(628,254,112,6); g.fillRect(628,156,6,104); g.fillRect(734,156,6,104);
     g.fillRect(682,162,4,92); g.fillRect(634,206,100,4);
   },
-  // the same wall from Ink Studio: its paper, the baseboard and the window frame are rendered pictures;
+  // the same wall from Ink Studio: its plaster, the baseboard and the window frame are rendered pictures;
   // the night and the lamps' light go over them as on the drawn wall
   hallWallInk(g,W,I){
     g.imageSmoothingEnabled=false;
-    const tw=I.wall.width*2, th=I.wall.height*2;
-    for(let y=G-th*Math.ceil(G/th);y<G;y+=th) for(let x=-PADW-((PADW%tw)+tw)%tw;x<W+PADW;x+=tw) g.drawImage(I.wall,x,y,tw,th);
+    const tw=I.plaster.width*2, th=I.plaster.height*2;
+    for(let y=G-th*Math.ceil(G/th);y<G;y+=th) for(let x=-PADW-((PADW%tw)+tw)%tw;x<W+PADW;x+=tw) g.drawImage(I.plaster,x,y,tw,th);
     g.save(); g.globalCompositeOperation='multiply';
     const n=g.createLinearGradient(0,0,0,G); n.addColorStop(0,'#55507a'); n.addColorStop(0.55,'#a59fbe'); n.addColorStop(1,'#d2cbe0'); g.fillStyle=n; g.fillRect(-PADW,0,W+PADW*2,G);
     g.restore();
@@ -571,11 +574,13 @@ const L={
   wallCard(draw,w,h,x,y,z,o={}){
     const T3=this.T3, S=this.scene, k=o.k||(w*h>12000?1:2), src=mkcv(w*k,h*k), sg=src.getContext('2d'); sg.scale(k,k); draw(sg);
     const c=mkcv(w*k+4,h*k+4), g=c.getContext('2d');
-    for(const [dx,dy] of [[0,0],[2,0],[4,0],[0,2],[4,2],[0,4],[2,4],[4,4]]) g.drawImage(src,dx,dy);
-    g.globalCompositeOperation='source-in'; g.fillStyle=o.edge||PAPER; g.fillRect(0,0,c.width,c.height); g.globalCompositeOperation='source-over'; g.drawImage(src,2,2);
+    // o.plain: a thing hung on the wall, not a card (no white cut edge, no thickness)
+    if(!o.plain){ for(const [dx,dy] of [[0,0],[2,0],[4,0],[0,2],[4,2],[0,4],[2,4],[4,4]]) g.drawImage(src,dx,dy);
+      g.globalCompositeOperation='source-in'; g.fillStyle=o.edge||PAPER; g.fillRect(0,0,c.width,c.height); g.globalCompositeOperation='source-over'; }
+    g.drawImage(src,2,2);
     const map=this.tex(c,false), cw=c.width/k, ch=c.height/k;
     const m=new T3.Mesh(this.unitPlane,this.mat({map,transparent:true,alphaTest:0.5})); m.scale.set(cw,ch,1); m.position.set(x+cw/2,-(y+ch/2),z); m.renderOrder=3; S.add(m);
-    const e=new T3.Mesh(this.unitPlane,this.mat({map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5})); e.scale.copy(m.scale); e.position.set(m.position.x,m.position.y+1.2,z-1.8); e.renderOrder=2; S.add(e);
+    if(!o.plain){ const e=new T3.Mesh(this.unitPlane,this.mat({map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5})); e.scale.copy(m.scale); e.position.set(m.position.x,m.position.y+1.2,z-1.8); e.renderOrder=2; S.add(e); }
     if(o.shadow!==false){
       const b=6, sc=mkcv(c.width+b*4,c.height+b*4), shg=sc.getContext('2d'), sil=mkcv(c.width,c.height), sl=sil.getContext('2d');
       sl.drawImage(c,0,0); sl.globalCompositeOperation='source-in'; sl.fillStyle='#0c0818'; sl.fillRect(0,0,c.width,c.height);
@@ -586,16 +591,15 @@ const L={
     return m;
   },
   hallCards(W){
-    const S=this.scene, T3=this.T3, ZB=ZW-34;
+    const S=this.scene, T3=this.T3, ZB=ZW-34, I=this.inkS;
     // the night behind the window, and the moon a little in front of it
     const sky=mkcv(240,200), kg=sky.getContext('2d'), gr=kg.createLinearGradient(0,0,0,200); gr.addColorStop(0,'#141634'); gr.addColorStop(1,'#33305e'); kg.fillStyle=gr; kg.fillRect(0,0,240,200);
     for(let i=0;i<70;i++){ kg.fillStyle='rgba(255,248,220,'+(0.35+hsh(i)*0.6)+')'; kg.fillRect(hsh(i*3.1)*240|0,hsh(i*7.7)*200|0,hsh(i*5.3)<0.2?2:1,hsh(i*5.3)<0.2?2:1); }
-    kg.fillStyle=kg.createPattern(this.grain,'repeat'); kg.fillRect(0,0,240,200);
+    if(!I){ kg.fillStyle=kg.createPattern(this.grain,'repeat'); kg.fillRect(0,0,240,200); }
     const sm=new T3.Mesh(this.unitPlane,this.mat({map:this.tex(sky,false)})); sm.scale.set(240,200,1); sm.position.set(684,-208,ZB); S.add(sm);
-    this.wallCard(g=>{ g.fillStyle='#fff1c0'; g.beginPath(); g.arc(13,13,12,0,TAU); g.fill(); g.globalCompositeOperation='destination-out'; g.beginPath(); g.arc(19,9,11,0,TAU); g.fill(); },26,26,690,172,ZB+12,{edge:'#e9dca6',shadow:false});
-    const I=this.inkS;
+    this.wallCard(g=>{ g.fillStyle='#fff1c0'; g.beginPath(); g.arc(13,13,12,0,TAU); g.fill(); g.globalCompositeOperation='destination-out'; g.beginPath(); g.arc(19,9,11,0,TAU); g.fill(); },26,26,690,172,ZB+12,{edge:'#e9dca6',shadow:false,plain:!!I});
     if(I){
-      const pic=(cv,cx,y)=>{ const w=cv.width*2, h=cv.height*2; this.wallCard(g=>{ g.imageSmoothingEnabled=false; g.drawImage(cv,0,0,w,h); },w,h,cx-w/2,y,ZW+2.5); };
+      const pic=(cv,cx,y)=>{ const w=cv.width*2, h=cv.height*2; this.wallCard(g=>{ g.imageSmoothingEnabled=false; g.drawImage(cv,0,0,w,h); },w,h,cx-w/2,y,ZW+2.5,{plain:true}); };
       pic(I.photo,199,205);
       for(const lx of this.hallLamps(W)) pic(I.lamp,lx,166);
       return;
@@ -697,7 +701,9 @@ const L={
       this.slitCv=c;
     }
     const I=this.inkS;
-    const popMat=this.mat({map:I?this.tex(I.pop):this.tex(this.popCv,false),transparent:true,alphaTest:0.5});
+    // (stage 1 from Ink Studio: a wooden board swings up, a plank turns over the gap, a saw blade runs in
+    // the floor, and none of them is a card)
+    const popMat=this.mat({map:I?this.tex(I.gate):this.tex(this.popCv,false),transparent:true,alphaTest:0.5});
     const popEdge=this.mat({map:popMat.map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5});
     const slitMat=this.mat({map:this.tex(this.slitCv,false),transparent:true,depthWrite:false});
     // a page: ruled paper on both faces, white along its cut sides
@@ -710,7 +716,7 @@ const L={
       g.strokeStyle='rgba(60,40,24,.6)'; g.lineWidth=3; g.strokeRect(1.5,1.5,253,125);
       this.pageCv=c;
     }
-    const pageTop=this.mat({map:I?this.tex(I.page):this.tex(this.pageCv,false)}), pageSide=this.col(I?'#e4d9bf':'#e9e1cc');
+    const pageTop=this.mat({map:I?this.tex(I.plank):this.tex(this.pageCv,false)}), pageSide=this.col(I?'#553522':'#e9e1cc');
     // the scissors, open, half open and shut
     if(!this.cutCv){
       this.cutCv=[0,0.5,1].map(o=>{
@@ -799,7 +805,7 @@ const L={
           const l=c.lane, z=laneZ(l), d=l?ZM-ZW:ZF-ZM;
           const sl=new T3.Mesh(this.unitPlane,slitMat); sl.rotation.x=-Math.PI/2; sl.scale.set(e.w+16,d*0.55,1); sl.position.set(e.x+e.w/2,-G+0.8,z); sl.renderOrder=5; S.add(sl);
           const m=new T3.Mesh(this.unitPlane,popMat), ed=new T3.Mesh(this.unitPlane,popEdge);
-          m.scale.set(e.w+2,e.h,1); ed.scale.copy(m.scale); m.renderOrder=8; ed.renderOrder=7; S.add(m); S.add(ed);
+          m.scale.set(e.w+2,e.h,1); ed.scale.copy(m.scale); m.renderOrder=8; ed.renderOrder=7; S.add(m); if(!I) S.add(ed);
           this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const p=e.pose(l), r=e.h*Math.sin(p.a*Math.PI/2), sh=p.shake?Math.sin(w.t*70)*2:0;
             sl.position.x=e.x+e.w/2+sh; m.visible=ed.visible=r>0.5; if(!m.visible) return;
             const y=-G+r-e.h/2; m.position.set(e.x+e.w/2,y,z); ed.position.set(e.x+e.w/2,y+1.6,z-2.4); });
@@ -814,9 +820,16 @@ const L={
         const blocks=e.F.map(f=>{ const m=this.block(f.a,f.b-f.a,f.lane,T,0,undefined,theme); S.add(m); return m; });
         e.F.forEach((f,k)=>{ const m=blocks[k], z=m.position.z, base=m.position.y, full=f.b-f.a;
           this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const s=e.F[k]; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/full; m.position.set(s.x+s.w/2,base,z); }); });
-        const fr=(I?I.cut:this.cutCv).map(cv=>{ const m=this.bill(cv); if(!I){ m.scale.set(cv.width*0.66,cv.height*0.66,1); m.children[0].position.y=1.6/(cv.height*0.66); } return m; });
+        if(I){
+          // the saw blade: its centre over the cut, turning as it runs; it stops where the floor ends
+          const fr=I.saw.map(cv=>this.bill(cv,{shadow:false}));
+          this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const k=e.st==='go'?Math.floor(e.snip*14)%3:0, z=laneZ(e.laneT());
+            fr.forEach((m,j)=>{ m.visible=e.st!=='idle'&&j===k; this.at(m,e.x-14,G+1,z); }); });
+        }else{
+        const fr=this.cutCv.map(cv=>{ const m=this.bill(cv); m.scale.set(cv.width*0.66,cv.height*0.66,1); m.children[0].position.y=1.6/(cv.height*0.66); return m; });
         this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const k=e.st==='go'?Math.round(e.open()*2):0, z=laneZ(e.laneT());
           fr.forEach((m,j)=>{ m.visible=e.st!=='idle'&&(j===k&&e.st!=='done'||(e.st==='done'&&j===2)); this.at(m,e.x+6-Math.abs(m.scale.x)*0.46,G+4,z); }); });
+        }
       }else if(e.kind==='paperplane'){
         const m=e.style==='train'?card(this.trainCv,e.w+16):card(this.planeCv,e.w+30);
         this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; m.visible=e.st==='fly'; if(!m.visible){ if(m.userData.sh) m.userData.sh.visible=false; return; }
@@ -921,7 +934,7 @@ const L={
       // where the wall stands on the floor
       g.save(); g.setTransform(1,0,0,1,0,0);
       g.globalCompositeOperation='source-atop';
-      g.fillStyle=g.createPattern(this.grain,'repeat'); g.fillRect(0,0,ww,y1-y0);
+      if(!this.inkS){ g.fillStyle=g.createPattern(this.grain,'repeat'); g.fillRect(0,0,ww,y1-y0); }
       const top=g.createLinearGradient(0,0,0,y1-y0); top.addColorStop(0,'rgba(10,8,30,.5)'); top.addColorStop(0.55,'rgba(10,8,30,.12)'); top.addColorStop(0.9,'rgba(10,8,30,0)'); top.addColorStop(1,'rgba(10,8,30,.45)');
       g.fillStyle=top; g.fillRect(0,0,ww,y1-y0); g.globalCompositeOperation='source-over'; g.restore();
       const m=new T3.Mesh(this.keep(new T3.PlaneGeometry(ww,y1-y0)),this.mat({map:this.tex(c),transparent:hall||home,alphaTest:hall||home?0.5:0}));
@@ -932,7 +945,8 @@ const L={
       const pit=new T3.Mesh(this.unitPlane,this.col(T.pit||'#020103')); pit.rotation.x=-Math.PI/2; pit.scale.set(ww,ZF-ZW-2,1); pit.position.set(-PADW+ww/2,-(WH+60),(ZW+ZF)/2); S.add(pit);
     }
     // the cut ends of the cardboard: kraft at the top, going dark further down
-    const endC=mkcv(8,256), eg=endC.getContext('2d'); eg.fillStyle='#e6dac0'; eg.fillRect(0,0,8,1); const gr=eg.createLinearGradient(0,1,0,256); gr.addColorStop(0,'#8a6a48'); gr.addColorStop(0.07,'#5c4530'); gr.addColorStop(0.25,'#1a130d'); gr.addColorStop(1,'#050403'); eg.fillStyle=gr; eg.fillRect(0,1,8,255);
+    // (stage 1 from Ink Studio: the end of a wooden floor, its nosing lit along the top)
+    const endC=mkcv(8,256), eg=endC.getContext('2d'); eg.fillStyle=this.inkS?'#bc8656':'#e6dac0'; eg.fillRect(0,0,8,1); const gr=eg.createLinearGradient(0,1,0,256); gr.addColorStop(0,this.inkS?'#6c4428':'#8a6a48'); gr.addColorStop(0.07,'#5c4530'); gr.addColorStop(0.25,'#1a130d'); gr.addColorStop(1,'#050403'); eg.fillStyle=gr; eg.fillRect(0,1,8,255);
     this.endMat=this.mat({map:this.tex(endC,false)}); this.darkMat=this.col('#070508');
     // the floors that never move
     for(const f of w.statics){
@@ -1019,12 +1033,12 @@ const L={
       s.t=this.tex(u); s.m=new T3.Mesh(this.unitPlane,this.mat({map:s.t,transparent:true,depthWrite:false,alphaTest:alpha})); s.m.renderOrder=order; s.m.visible=false; S.add(s.m); return s; };
     const sheet=(name,z,order)=>{ this.sheets[name]=mk(z,order,0.01); };
     sheet('back',LZ[1]-6,9); sheet('front',LZ[0]-6,10);
-    for(const n of ['back','front']){ const s=this.sheets[n]; s.edge=new T3.Mesh(this.unitPlane,this.mat({map:s.t,color:new T3.Color(CARD_EDGE),transparent:true,depthWrite:false,alphaTest:0.5})); s.edge.renderOrder=s.m.renderOrder-0.5; s.edge.visible=false; S.add(s.edge); } sheet('backEdge',ZM+0.8,11); sheet('frontEdge',ZF+0.8,13);
+    if(!this.inkS) for(const n of ['back','front']){ const s=this.sheets[n]; s.edge=new T3.Mesh(this.unitPlane,this.mat({map:s.t,color:new T3.Color(CARD_EDGE),transparent:true,depthWrite:false,alphaTest:0.5})); s.edge.renderOrder=s.m.renderOrder-0.5; s.edge.visible=false; S.add(s.edge); } sheet('backEdge',ZM+0.8,11); sheet('frontEdge',ZF+0.8,13);
     // sparks, hints and the checkpoint lantern, on a sheet in the front lane
     this.fx=mk(LZ[0]+2,14,0.004);
     // Nine, at its lane's depth, a card like the rest: its edge a little behind and above
     this.catS=mk(0,12,0.01);
-    { const s=this.catS; s.edge=new T3.Mesh(this.unitPlane,this.mat({map:s.t,color:new T3.Color(CARD_EDGE),transparent:true,depthWrite:false,alphaTest:0.5})); s.edge.renderOrder=11; s.edge.visible=false; S.add(s.edge); }
+    if(!this.inkS){ const s=this.catS; s.edge=new T3.Mesh(this.unitPlane,this.mat({map:s.t,color:new T3.Color(CARD_EDGE),transparent:true,depthWrite:false,alphaTest:0.5})); s.edge.renderOrder=11; s.edge.visible=false; S.add(s.edge); }
   },
   // the lane Nine is in stays as drawn; the other one is a little in shade, its floor and its things,
   // so what you can run into reads first. Only changes the colour the textures are multiplied by.

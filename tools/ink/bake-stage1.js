@@ -21,7 +21,7 @@ function crop(im,x0,y0,w,h){ const o={w,h,px:new Uint8Array(w*h*4)};
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const sx=x+x0, sy=y+y0; if(sx<0||sy<0||sx>=im.w||sy>=im.h) continue;
     o.px.set(im.px.subarray((sy*im.w+sx)*4,(sy*im.w+sx)*4+4),(y*w+x)*4); } return o; }
 const trim=im=>{ const b=bbox(im); return crop(im,b.x0,b.y0,b.x1-b.x0+1,b.y1-b.y0+1); };
-// a surface that repeats: every pixel filled (the gaps between boards and sheets show what is under them)
+// a surface that repeats: every pixel filled (the gaps between boards show what is under them)
 const solid=im=>{ for(let i=3;i<im.px.length;i+=4) im.px[i]=255; return im; };
 const TOP=Math.PI/2-0.001;
 
@@ -33,11 +33,13 @@ let nine;
 if(CACHE&&fs.existsSync(CACHE)){ const c=JSON.parse(fs.readFileSync(CACHE,'utf8')); nine={}; for(const k in c) nine[k]=c[k].map(f=>({w:f.w,h:f.h,px:Uint8Array.from(Buffer.from(f.px,'base64'))})); }
 else{ nine=N.all(); if(CACHE){ const c={}; for(const k in nine) c[k]=nine[k].map(f=>({w:f.w,h:f.h,px:Buffer.from(f.px).toString('base64')})); fs.writeFileSync(CACHE,JSON.stringify(c)); } }
 for(const [pose,list] of Object.entries(nine)) list.forEach((fr,k)=>{ F['n'+k+'_'+pose]=fr; });
-// the scissors, open, half open and shut, all in one box so they line up
-{ const sc=[0,0.5,1].map(o=>shot(M.scissors(o),72,40,[0.6,0,0],0.25,0.22)); let b={x0:99,y0:99,x1:-1,y1:-1};
-  for(const im of sc){ const c=bbox(im); b={x0:Math.min(b.x0,c.x0),y0:Math.min(b.y0,c.y0),x1:Math.max(b.x1,c.x1),y1:Math.max(b.y1,c.y1)}; }
-  sc.forEach((im,i)=>{ F['cut'+i]=crop(im,b.x0,b.y0,b.x1-b.x0+1,b.y1-b.y0+1); }); }
-F.pop=trim(shot(M.popCard(),24,78,[0,3.6,0],0,0));
+// the saw blade, turned a third of a tooth further each time, all in one box so they line up; only the
+// part above the floor is kept (its centre is 6 pixels above the floor)
+{ const sw=[0,1,2].map(p=>shot(M.saw(p),40,40,[0,0,0],0,0)); let b={x0:99,y0:99,x1:-1,y1:-1};
+  for(const im of sw){ const c=bbox(im); b={x0:Math.min(b.x0,c.x0),y0:Math.min(b.y0,c.y0),x1:Math.max(b.x1,c.x1),y1:Math.max(b.y1,c.y1)}; }
+  const floor=20+6;
+  sw.forEach((im,i)=>{ F['saw'+i]=crop(im,b.x0,b.y0,b.x1-b.x0+1,floor-b.y0); }); }
+F.gate=trim(shot(M.gate(),24,78,[0,3.6,0],0,0));
 F.lamp=trim(shot(M.lamp(),24,26,[0,1.15,0],0,0.15));
 F.photo=trim(shot(M.photo(),32,26,[0,1.1,0],0,0));
 // the window frame: where its opening is in the picture, so the game can put it round the hole in the wall
@@ -50,9 +52,9 @@ let winHole;
   F.win=crop(im,b.x0,b.y0,b.x1-b.x0+1,b.y1-b.y0+1); winHole=[x0-b.x0,y0-b.y0]; }
 // surfaces, each a tile that repeats sideways
 F.boards=solid(shot(M.boards(16,4.2,5,0),160,42,[0,0,0],0,TOP));
-F.page=solid(shot(M.page(),128,64,[0,0,0],0,TOP));
-F.kraft=solid(shot(M.kraft(6.4),64,24,[0,-1.2,0],0,0));
-F.wall=solid(shot(M.wall(9.6,8),96,80,[0,4,0],0,0));
+F.plank=solid(shot(M.plank(),128,64,[0,0,0],0,TOP));
+F.front=solid(shot(M.front(6.4),64,24,[0,-1.2,0],0,0));
+F.plaster=solid(shot(M.plaster(9.6,8),96,80,[0,4,0],0,0));
 F.base=solid(shot(M.baseboard(6.4),64,10,[0,0.4,0],0,0));
 
 // pack into one sheet, rows left to right

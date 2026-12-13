@@ -1,6 +1,6 @@
-// Another Side stage 1 (the hallway as a paper diorama), its things modelled in Ink Studio:
-// the scissors, the pop-up card, a page, the floorboards, the cardboard front of the floor,
-// the wall, its baseboard, the lamp, the photo and the window frame.
+// Another Side stage 1 (the hallway, no longer paper), its things modelled in Ink Studio:
+// the saw blade, the board that swings up, the plank over the gap, the floorboards, the front of the
+// floor, the plastered wall, its baseboard, the lamp, the photo and the window frame.
 module.exports=function(K,makeBuilder,makeSculpt){
   const PAL=[
     0x050409,0x111019,0x1b1926,0x292539,0x433e5c,   // 0-4 (Nine's palette start, unused here)
@@ -22,48 +22,48 @@ module.exports=function(K,makeBuilder,makeSculpt){
   const rx=a=>[[1,0,0],[0,Math.cos(a),Math.sin(a)],[0,-Math.sin(a),Math.cos(a)]];
   let seed=1; const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
 
-  // the scissors, lying on their side as they run along the floor; open 0 (wide) .. 1 (shut)
-  function scissors(open){
-    const [B,S]=start(61);
-    const a=0.38*(1-open)+0.03, res={res:0.02};
-    for(const s of [-1,1]){
-      const c=Math.cos(s*a), sn=Math.sin(s*a), P=(x,y,z)=>[x*c-y*sn,x*sn+y*c,z];
-      // the blade: wide by the pivot, coming to a point, its edge catching the light
-      for(let i=0;i<10;i++){ const x=0.2+i*0.42, hw=0.24-i*0.019;
-        S.box(P(x,0,0.02*s),[0.24,hw,0.035],{r:[6,7,8]},{res:0.016,ax:rz(s*a)}); }
-      S.box(P(2.1,-0.17*s,0.06*s),[1.9,0.03,0.02],{r:[5,6]},{res:0.016,ax:rz(s*a)});
-      // the handle's arm and its loop of red plastic
-      S.tube([P(0,0,0.04*s),P(-0.7,0.18*s,0.04*s),P(-1.1,0.42*s,0.04*s)],0.1,0.12,{r:[9,10,11]},res);
-      const cx=-1.85, cy=0.6*s, pts=[]; for(let i=0;i<=24;i++){ const t=i/24*Math.PI*2; pts.push(P(cx+Math.cos(t)*0.72,cy+Math.sin(t)*0.42,0.04*s)); }
-      S.tube(pts,0.13,0.13,{r:[9,10,11,12]},res);
-    }
-    S.ball([0,0,0.09],[0.12,0.12,0.07],{r:[5,6,7,8]},{res:0.012});
+  // a round saw blade standing on its edge in the floor, the part above the floor seen as it runs along
+  // the lane: steel, its teeth, a ring pressed into it and the brass hub. ph 0, 1, 2 turns it a
+  // third of a tooth further each time (clockwise, as it rolls to the right)
+  function saw(ph){
+    const [B,S]=start(71);
+    const n=20, R=1.55, rot=-ph*(Math.PI*2/n)/3, disc=rx(Math.PI/2);
+    S.lathe([0,0,-0.05],0.1,R-0.1,{r:[5,6,7,8]},{res:0.02,ax:disc});
+    for(let i=0;i<n;i++){ const a=rot+i*Math.PI*2/n;
+      S.box([Math.cos(a)*(R-0.05),Math.sin(a)*(R-0.05),0],[0.14,0.085,0.045],{r:[6,7,8]},{res:0.014,ax:rz(a-0.55)}); }
+    S.torus([0,0,0.06],R*0.62,0.035,{r:[5,6]},{res:0.014,ax:disc});
+    S.lathe([0,0,0],0.16,0.44,{r:[40,41,42]},{res:0.014,ax:disc});
+    S.ball([0,0,0.17],[0.15,0.15,0.06],{r:[5,6,7]},{res:0.012});
     S.bake();
-    return fin(B,0,[0.6,0,0]);
+    return fin(B,0,[0,0,0]);
   }
-  // a pop-up card: card stock with red stripes printed on its face and an ink outline
-  function popCard(){
+  // the board that swings up out of the floor: two dark planks held by iron straps, a nail at each end
+  function gate(){
     const [B,S]=start(62);
     const W=1.0, H=7.2, res={res:0.02};
-    S.box([0,H/2,0],[W,H/2,0.05],{r:[14,15,16]},res);
-    S.box([0,H/2,0.06],[W-0.12,H/2-0.12,0.012],{r:[15,16]},res);
-    // the stripes: short slanted bars, clipped to the face by building them from little blocks
-    for(let y=-1.4;y<H+0.6;y+=1.1){
-      for(let x=-W+0.15;x<=W-0.15;x+=0.07){ const yy=y+(x+W)*0.68; if(yy<0.2||yy>H-0.4) continue;
-        S.box([x,yy+0.12,0.075],[0.04,0.26,0.01],{r:[10,11]},{res:0.02}); } }
-    // an ink line round the face
-    for(const [cx,cy,hx,hy] of [[0,0.1,W-0.06,0.03],[0,H-0.1,W-0.06,0.03],[-W+0.1,H/2,0.03,H/2-0.06],[W-0.1,H/2,0.03,H/2-0.06]])
-      S.box([cx,cy,0.08],[hx,hy,0.012],{r:[46,47]},{res:0.02});
+    for(const s of [-1,1]) S.box([s*W/2,H/2,0],[W/2-0.03,H/2,0.12],{r:[36,37,38,39]},{res:0.02,rd:0.02});
+    // the grain: darker streaks down each plank
+    for(const s of [-1,1]) for(let y=0.5;y<H-0.4;y+=0.9) S.box([s*W/2+((y*7.3)%0.4-0.2),y,0.125],[0.03,0.32,0.005],{r:[36,37]},res);
+    for(const y of [0.9,H-0.9]){
+      S.box([0,y,0.14],[W-0.02,0.12,0.02],{r:[1,2,3]},res);
+      for(const s of [-1,1]) S.ball([s*(W-0.22),y,0.17],[0.06,0.06,0.03],{r:[5,6,7]},{res:0.012});
+    }
     S.bake();
     return B.finish({cam:{target:[0,H/2,0],dist:10,pitch:0,yaw:0},detail:14});
   }
-  // a page of ruled paper, seen from above: blue lines and the red margin
-  function page(){
-    const [B,S]=start(63);
-    const W=6.4, D=3.2, res={res:0.03};
-    S.box([0,-0.05,0],[W,0.05,D],{r:[14,15,16]},res);
-    for(let z=-D+0.5;z<D-0.1;z+=0.5) S.box([0,0.005,z],[W-0.02,0.005,0.025],{r:[17,18]},{res:0.025});
-    S.box([-W+0.8,0.008,0],[0.03,0.005,D-0.02],{r:[19]},{res:0.025});
+  // the plank over the gap, seen from above: three boards side by side across two iron straps
+  function plank(){
+    const [B,S]=start(63); seed=53;
+    const W=6.4, D=3.2, res={res:0.03}, rh=D*2/3;
+    S.box([0,-0.12,0],[W,0.06,D],{r:[36]},res);
+    for(let r=0;r<3;r++){ const z=-D+rh*(r+0.5), c=rnd();
+      S.box([0,0,z],[W-0.03,0.06,rh/2-0.09],{r:c<0.5?[37,38,39]:[36,37,38]},{res:0.03,rd:0.02});
+      for(let k=0;k<3;k++){ const x=(rnd()-0.5)*W*1.4; S.box([x,0.062,z+(rnd()-0.5)*rh*0.5],[W*0.12+c*0.4,0.004,0.02],{r:[37,38]},res); }
+    }
+    for(const s of [-1,1]){ const x=s*(W-0.9);
+      S.box([x,0.08,0],[0.16,0.02,D-0.04],{r:[1,2,3]},res);
+      for(let r=0;r<3;r++) S.ball([x,0.11,-D+rh*(r+0.5)],[0.07,0.03,0.07],{r:[5,6,7]},{res:0.012});
+    }
     S.bake();
     return B.finish({cam:{target:[0,0,0],dist:10,pitch:Math.PI/2-0.001,yaw:0},detail:14});
   }
@@ -86,27 +86,29 @@ module.exports=function(K,makeBuilder,makeSculpt){
     S.bake();
     return B.finish({cam:{target:[0,0,0],dist:10,pitch:Math.PI/2-0.001,yaw:0},detail:14});
   }
-  // the cut front of the cardboard the floor stands on: the printed top edge, then the corrugation
-  function kraft(W){
-    const [B,S]=start(65);
+  // the front of the floor: a light nosing along the top, then the boards of the floor's side
+  function front(W){
+    const [B,S]=start(65); seed=17;
     const res={res:0.03};
-    S.box([0,-1.2,0],[W*1.6,1.2,0.1],{r:[27,28,29]},res);
-    S.box([0,-0.08,0.12],[W*1.6,0.08,0.02],{r:[29,30]},{res:0.02});
-    // the wave of the corrugation, between two liners
-    S.box([0,-0.22,0.12],[W*1.6,0.03,0.02],{r:[26,27]},{res:0.02});
-    S.box([0,-0.98,0.12],[W*1.6,0.03,0.02],{r:[28,29]},{res:0.02});
-    for(let x=-W*1.5;x<W*1.5;x+=0.35) S.ball([x,-0.6,0.12],[0.12,0.32,0.03],{r:[26,27,28]},{res:0.02});
+    S.box([0,-1.2,0],[W*1.6,1.2,0.1],{r:[20,21]},res);
+    S.box([0,-0.09,0.14],[W*1.6,0.09,0.04],{r:[23,24,25]},{res:0.02,rd:0.02});
+    // boards of one stretch W long, the same stretch again either side, so the tile repeats sideways
+    for(const [y,hy] of [[-0.55,0.33],[-1.3,0.36],[-2.05,0.33]]){
+      let x=-rnd()*2; const list=[];
+      while(x<W){ const bw=Math.min(2.2+rnd()*2.2,W-x); list.push([x,bw,Math.floor(rnd()*2),rnd()]); x+=bw; }
+      for(const rep of [-W,0,W]) for(const [bx,bw,c,g] of list){ const cx=-W/2+bx+bw/2+rep;
+        S.box([cx,y,0.12],[bw/2-0.03,hy,0.02],{r:[21+c,22+c,23+c]},{res:0.025,rd:0.01});
+        S.box([cx+(g-0.5)*bw*0.4,y+(g-0.5)*hy,0.142],[bw*0.18,0.015,0.004],{r:[21+c,22+c]},{res:0.02}); }
+    }
     S.bake();
     return B.finish({cam:{target:[0,-1,0],dist:10,pitch:0,yaw:0},detail:14});
   }
-  // the hallway wall: sheets of paper side by side, a little uneven, and the baseboard along the floor
-  function wall(W,H){
+  // the hallway wall: smooth plaster, a little uneven where it was laid on; the tile repeats both ways
+  function plaster(W,H){
     const [B,S]=start(66); seed=31;
-    S.box([0,H/2,-0.2],[W*1.6,H,0.1],{r:[31,32]},{res:0.05});
-    // sheets of paper side by side, each a touch lighter or darker, a thin shadow where two meet
-    const sw=W/8;
-    for(let i=-12;i<12;i++){ const x=i*sw, c=rnd();
-      S.box([x+sw/2,H/2,(c-0.5)*0.02],[sw/2-0.04,H,0.03],{r:c<0.5?[33]:[34]},{res:0.06}); }
+    S.box([0,H/2,-0.2],[W*1.6,H,0.1],{r:[33,34]},{res:0.05});
+    for(let i=0;i<14;i++){ const x=(rnd()-0.5)*W, y=rnd()*H, rx=0.9+rnd()*1.2, ry=0.5+rnd()*0.6, c=rnd()<0.5?[33,34]:[34];
+      for(const dx of [-W,0,W]) for(const dy of [-H,0,H]) S.ball([x+dx,y+dy,-0.13],[rx,ry,0.015],{r:c},{res:0.08}); }
     S.bake();
     return B.finish({cam:{target:[0,H/2,0],dist:10,pitch:0,yaw:0},detail:14});
   }
@@ -152,5 +154,5 @@ module.exports=function(K,makeBuilder,makeSculpt){
     S.bake();
     return B.finish({cam:{target:[0,H/2,0],dist:10,pitch:0,yaw:0},detail:14});
   }
-  return {scissors,popCard,page,boards,kraft,wall,baseboard,lamp,photo,windowFrame};
+  return {saw,gate,plank,boards,front,plaster,baseboard,lamp,photo,windowFrame};
 };

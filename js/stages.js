@@ -484,6 +484,8 @@ Object.assign({
 ];
 
 // ---------------------------------------------------------------- stage 1, Another Side
+// (Drawn by lanes.js from js/ink-stage1.js as a wooden hallway: the cards are wooden gates, the pages
+// wooden bridges and the scissors a saw blade. Without that sheet it is still the paper version.)
 // The hallway as a paper diorama, with paper things in place of the first story's traps. A pop-up card
 // stands up in the front lane as you come; a page over the gap turns from lane to lane (and takes you
 // with it if you stand on it); past the checkpoint, scissors come from behind along your lane cutting

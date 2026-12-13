@@ -74,6 +74,7 @@ const TRAP_QUOTES={
   // stage 1 in two lanes (preview)
   'robo':         ["ゴミじゃないです　猫です","お掃除ロボに吸われかけた"],
   'scissors':     ["切り取り線じゃないです","しっぽだけは切らないで"],
+  'scissors:saw': ["丸ノコは待ってくれない","しっぽだけは切らないで"],
   'paperplane':   ["紙飛行機に撃墜された","よく飛ぶなあ　感心してる場合じゃない"],
   'paperplane:train':["紙の電車でもちゃんと痛い","駆け込み乗車はおやめください"],
   'stamp':        ["肉球のハンコ　押されたのはこっち","確認済みにされた"],
@@ -123,7 +124,8 @@ function trapKeyOf(ev){
   if(ev.cause==='crush') return 'crush';
   const e=S.world&&ev.killer>=0?S.world.ents[ev.killer]:null;
   if(!e) return ev.cause==='fall'?'fall':null;
-  const withStyle=e.kind+':'+(e.style||'');
+  // Another Side stage 1 is drawn as a wooden hallway: its scissors are a saw blade there
+  const withStyle=e.kind+':'+(e.kind==='scissors'&&S.world.def.ink1?'saw':(e.style||''));
   if(TRAP_QUOTES[withStyle]) return withStyle;
   if(TRAP_QUOTES[e.kind]) return e.kind;
   return ev.cause==='fall'?'fall':null;
