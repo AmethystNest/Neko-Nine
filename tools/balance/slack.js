@@ -83,7 +83,7 @@ function windowOf(def,b,k,opts,script){
 }
 module.exports={base,replay,shifted,slip,DT,sim};
 if(require.main===module){
-const files=process.argv.slice(2).length?process.argv.slice(2):['lanes2','lanes3','lanes4','lanes5','lanes6','lanes7','lanes8','lanes9','lanes10','dawn','extra'].map(n=>'tests/'+n+'.test.js');
+const files=process.argv.slice(2).length?process.argv.slice(2):['lanes2','lanes3','lanes4','lanes5','lanes6','lanes7','lanes8','lanes9','lanes10'].map(n=>'tests/'+n+'.test.js');
 const rows=[];
 for(const f of files){
   let stageName=path.basename(f,'.test.js');
