@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>nekoNine はじまりの廊下 見下ろし試作</title>
+<style>
+  html,body{margin:0;height:100%;background:#050407;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color:#f3ead8}
+  #view{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;left:calc(12px + env(safe-area-inset-left));top:10px;font-size:15px;letter-spacing:.04em;text-shadow:0 1px 3px #000;pointer-events:none}
+  #hud b{color:#ffd98a;font-weight:700}
+  #msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(5,4,10,.55);text-align:center;cursor:pointer}
+  #msg.off{display:none}
+  #msg h1{margin:0;font-size:26px;letter-spacing:.12em}
+  #msg p{margin:0;font-size:15px;opacity:.85}
+  #msg .go{margin-top:12px;padding:10px 26px;border:2px solid #f3ead8;border-radius:24px;font-size:16px}
+  #toast{position:fixed;left:50%;top:44px;transform:translateX(-50%);padding:6px 16px;border-radius:16px;background:rgba(20,16,30,.7);font-size:14px;pointer-events:none;transition:opacity .4s}
+  #toast.off{opacity:0}
+  .touch-only{display:none}
+  body.touch .touch-only{display:block}
+  #stickBase{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(243,234,216,.35);background:rgba(243,234,216,.08);pointer-events:none;display:none}
+  #stickKnob{position:fixed;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(243,234,216,.45);pointer-events:none;display:none}
+  #jump{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:26px;width:88px;height:88px;border-radius:50%;border:2px solid rgba(243,234,216,.5);background:rgba(243,234,216,.12);font-size:15px;line-height:88px;text-align:center;font-weight:700}
+  #hint{position:fixed;left:calc(24px + env(safe-area-inset-left));bottom:22px;font-size:12px;opacity:.55;pointer-events:none}
+  #turn{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#050407;font-size:18px;z-index:9}
+  @media (orientation:portrait) and (pointer:coarse){ #turn{display:flex} }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud"><span id="title">はじまりの廊下</span>　命 <b id="lives">9</b></div>
+<div id="toast" class="off"></div>
+<div id="stickBase"></div><div id="stickKnob"></div>
+<div id="jump" class="touch-only">JUMP</div>
+<div id="hint" class="touch-only">左側を押して歩く</div>
+<div id="msg"><h1>はじまりの廊下</h1><p>見下ろし試作</p><div class="go">はじめる</div></div>
+<div id="turn">横にしてください</div>
+<script src="../../js/vendor/three.min.js"></script>
+<script src="../../js/ink-stage1.js"></script>
+<script src="room1.js"></script>
+</body>
+</html>
