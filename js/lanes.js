@@ -800,6 +800,7 @@ const L={
     const pawMat=this.mat({map:this.tex(this.pawCv,false),transparent:true,depthWrite:false});
     for(const e of w.ents){
       const i=w.ents.indexOf(e);
+      if(this.blk&&this.blkEnt(e,i,w)) continue;
       if(e.kind==='popup'){
         for(const c of e.C){
           const l=c.lane, z=laneZ(l), d=l?ZM-ZW:ZF-ZM;
@@ -903,6 +904,8 @@ const L={
     this.dispose();
     this.key=key;
     this.inkS=this.inkOn(w)?this.ink1:null;
+    // the block version of stage 1 (js/lanes-blocks.js): the room and its things as lit 3D shapes
+    this.blk=!!(this.inkS&&this.blkWall);
     const T3=this.T3, R=this.R, theme=w.def.theme, T=R.TH[theme], W=w.W, hall=theme==='hall', home=theme==='home';
     const S=this.scene=new T3.Scene();
     this.laneTops=[[],[]]; this.laneLit=-1;
@@ -916,7 +919,8 @@ const L={
     }
     this.grain=this.grain||grainCv();
     // the wall, with the ceiling above it
-    {
+    if(this.blk){ this.blkHall(w,W); const ww=W+PADW*2, pit=new T3.Mesh(this.unitPlane,this.col(T.pit||'#020103')); pit.rotation.x=-Math.PI/2; pit.scale.set(ww,ZF-ZW-2,1); pit.position.set(-PADW+ww/2,-(WH+60),(ZW+ZF)/2); S.add(pit); }
+    else{
       const ww=W+PADW*2, y0=-360, y1=G;
       const c=mkcv(ww,y1-y0), g=c.getContext('2d');
       g.translate(PADW,-y0);
@@ -952,7 +956,7 @@ const L={
     for(const f of w.statics){
       if(f.kind!=='floor') continue;
       const x=f.x<=0?f.x-PADW:f.x, x1=f.x+f.w>=W?f.x+f.w+PADW:f.x+f.w;
-      S.add(this.block(x,x1-x,f.lane||0,T,0,f.y,theme));
+      S.add(this.blk?this.blkFloor(x,x1-x,f.lane||0,f.y):this.block(x,x1-x,f.lane||0,T,0,f.y,theme));
     }
     // the floors that do: each trapdoor's stretch, the plank over the gap
     this.dyn=[];
@@ -1011,7 +1015,7 @@ const L={
     }
     // sprites at their depth
     this.sprites=[];
-    if(w.goal&&hall){ const m=this.bill(this.spr.door,{shadow:false}); this.at(m,w.goal.x,G,ZW+4); }
+    if(w.goal&&hall){ if(this.blk) this.blkDoor(w); else { const m=this.bill(this.spr.door,{shadow:false}); this.at(m,w.goal.x,G,ZW+4); } }
     for(const e of th.box){ const s=e.solids[0], m=this.bill(this.spr.box); this.at(m,s.x+s.w/2,s.y+s.h+2,laneZ(e.lane||0)); }
     if(th.robo){
       const e=th.robo, a=this.bill(this.spr.robo), b=this.bill(this.spr.roboLit);

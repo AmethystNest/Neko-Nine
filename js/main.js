@@ -320,7 +320,7 @@ function setLanesRun(on){
 function loadLanes(){
   if(!LANES_ON||LANES.state) return;
   LANES.state=1;
-  loadScript('js/ink-hall.js').then(()=>loadScript('js/ink-kitten.js').catch(()=>{})).then(()=>loadScript('js/ink-things.js').catch(()=>{})).then(()=>loadScript('js/ink-stage1.js').catch(()=>{})).then(()=>loadScript('js/lanes.js')).then(()=>window.NEKO_LANES.load())
+  loadScript('js/ink-hall.js').then(()=>loadScript('js/ink-kitten.js').catch(()=>{})).then(()=>loadScript('js/ink-things.js').catch(()=>{})).then(()=>loadScript('js/ink-stage1.js').catch(()=>{})).then(()=>loadScript('js/lanes.js')).then(()=>loadScript('js/lanes-blocks.js').catch(()=>{})).then(()=>window.NEKO_LANES.load())
     .then(()=>{
       LANES.state=2;
       if(!R3_ON){ LANES.r3=-1; return; }
