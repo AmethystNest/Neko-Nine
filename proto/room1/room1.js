@@ -86,6 +86,17 @@ Geo.prototype.box=function(x0,y0,z0,x1,y1,z1,col,uv,edge,skip){
     for(const [a,b] of [[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]]) this.e.push(...v(a),...v(b)); }
   return this;
 };
+// a round thing standing up (bed, bowl, umbrella): bottom radius r0, top r1; shaded by its own
+// roundness only, so it keeps its colour but gets a lit side and a dark side
+Geo.prototype.cyl=function(cx,y0,cz,r0,r1,h,seg,col,stripe){
+  const P=(r,a,y)=>[cx+Math.cos(a)*r,y,cz+Math.sin(a)*r], y1=y0+h;
+  for(let i=0;i<seg;i++){ const a=i/seg*TAU, b=(i+1)/seg*TAU, m=(a+b)/2, nx=Math.cos(m), nz=Math.sin(m);
+    const f=Math.max(0.45,Math.min(1.15,0.8+0.3*nz-0.18*nx))*(stripe&&i%2?0.88:1), c=col.clone().multiplyScalar(f);
+    this.quad(P(r0,b,y0),P(r0,a,y0),P(r1,a,y1),P(r1,b,y1),c,null,false);
+    this.quad([cx,y1,cz],P(r1,b,y1),P(r1,a,y1),P(r1,a,y1),col.clone().multiplyScalar(1.08),null,false);
+  }
+  return this;
+};
 Geo.prototype.make=function(){
   const g=new T3.BufferGeometry();
   g.setAttribute('position',new T3.BufferAttribute(new Float32Array(this.p),3));
@@ -103,6 +114,75 @@ const SOLIDS=[];
 const PS=PRO?PRO.size:[512,512], PR=PRO?PRO.rects:{};
 const C=h=>new T3.Color(h);
 
+// ---------------------------------------------------------------- soft light, made once
+// One small picture holds a soft round glow, a plain square and a fade from top to bottom.
+// Shadows, lamp light, the eyes, dust and sparks are all quads of it, drawn in a few batches
+// (one draw call each, however many quads there are).
+const FXS=[192,64], FX_SOFT=[0,0,64,64], FX_SQ=[72,8,48,48], FX_FADE=[128,0,64,64];
+let fxTex=null, fxDyn=null, fxAdd=null, fxStat=null, fxStatAdd=null;
+function makeFxTex(){
+  const c=document.createElement('canvas'); c.width=FXS[0]; c.height=FXS[1]; const x=c.getContext('2d'); if(!x) return null;
+  const g=x.createRadialGradient(32,32,0,32,32,32);
+  for(const [s,a] of [[0,1],[0.18,0.78],[0.4,0.38],[0.62,0.14],[0.82,0.035],[1,0]]) g.addColorStop(s,'rgba(255,255,255,'+a+')');
+  x.fillStyle=g; x.fillRect(0,0,64,64);
+  x.fillStyle='#fff'; x.fillRect(64,0,64,64);
+  const l=x.createLinearGradient(0,0,0,64);
+  for(const [s,a] of [[0,0.9],[0.3,0.45],[0.65,0.12],[1,0]]) l.addColorStop(s,'rgba(255,255,255,'+a+')');
+  x.fillStyle=l; x.fillRect(128,0,64,64);
+  const t=new T3.CanvasTexture(c); t.generateMipmaps=false; t.minFilter=T3.LinearFilter; t.magFilter=T3.LinearFilter; return t;
+}
+// a batch of quads: rebuilt every frame (or filled once and kept, for the light that never moves)
+function Dyn(max,add,order){
+  this.max=max; this.n=0;
+  this.pos=new Float32Array(max*12); this.col=new Float32Array(max*16); this.uv=new Float32Array(max*8);
+  const idx=new Uint16Array(max*6); for(let i=0;i<max;i++){ const a=i*4, o=i*6; idx[o]=a; idx[o+1]=a+1; idx[o+2]=a+2; idx[o+3]=a; idx[o+4]=a+2; idx[o+5]=a+3; }
+  const g=new T3.BufferGeometry(); g.setIndex(new T3.BufferAttribute(idx,1));
+  const at=(arr,k)=>{ const a=new T3.BufferAttribute(arr,k); a.setUsage(35048); return a; }; // dynamic draw
+  g.setAttribute('position',this.pa=at(this.pos,3)); g.setAttribute('color',this.ca=at(this.col,4)); g.setAttribute('uv',this.ua=at(this.uv,2));
+  this.m=new T3.Mesh(g,new T3.MeshBasicMaterial({map:fxTex,vertexColors:true,transparent:true,depthWrite:false,blending:add?T3.AdditiveBlending:1}));
+  this.m.frustumCulled=false; this.m.renderOrder=order||0; this.g=g; scene.add(this.m);
+}
+// a quad round (x,y,z): (rx,ry,rz) is half its width, (ux,uy,uz) half its height; colour and alpha; a cell of the picture
+Dyn.prototype.q=function(x,y,z,rx,ry,rz,ux,uy,uz,r,g,b,a,cell){
+  if(this.n>=this.max||a<=0.003) return;
+  const i=this.n++, p=this.pos, o=i*12;
+  p[o]=x-rx-ux; p[o+1]=y-ry-uy; p[o+2]=z-rz-uz;   p[o+3]=x+rx-ux; p[o+4]=y+ry-uy; p[o+5]=z+rz-uz;
+  p[o+6]=x+rx+ux; p[o+7]=y+ry+uy; p[o+8]=z+rz+uz; p[o+9]=x-rx+ux; p[o+10]=y-ry+uy; p[o+11]=z-rz+uz;
+  const c=this.col; for(let j=i*16,e=j+16;j<e;j+=4){ c[j]=r; c[j+1]=g; c[j+2]=b; c[j+3]=a; }
+  const cl=cell||FX_SOFT, u=this.uv, m=i*8, u0=cl[0]/FXS[0], u1=(cl[0]+cl[2])/FXS[0], v0=1-(cl[1]+cl[3])/FXS[1], v1=1-cl[1]/FXS[1];
+  u[m]=u0; u[m+1]=v0; u[m+2]=u1; u[m+3]=v0; u[m+4]=u1; u[m+5]=v1; u[m+6]=u0; u[m+7]=v1;
+};
+// a quad facing the camera (it only slides along the hall, so "facing" is the same everywhere)
+let BB_UY=1, BB_UZ=0, BB_NY=0, BB_NZ=1;
+Dyn.prototype.bb=function(x,y,z,s,r,g,b,a,cell,sy){ const h=s*(sy||1); this.q(x,y,z,s,0,0,0,BB_UY*h,BB_UZ*h,r,g,b,a,cell); };
+// a quad lying on the floor, w across, d deep; turned by ang (0: its "up" points away from the camera)
+Dyn.prototype.fl=function(x,y,z,w,d,r,g,b,a,cell,ang){
+  if(!ang){ this.q(x,y,z,w,0,0,0,0,-d,r,g,b,a,cell); return; }
+  const cs=Math.cos(ang), sn=Math.sin(ang); this.q(x,y,z,w*cs,0,-w*sn,-d*sn,0,-d*cs,r,g,b,a,cell);
+};
+Dyn.prototype.end=function(keep){
+  const n=this.n; this.g.setDrawRange(0,n*6); this.m.visible=n>0;
+  if(n) for(const [a,k] of [[this.pa,12],[this.ca,16],[this.ua,8]]){ if(a.clearUpdateRanges){ a.clearUpdateRanges(); a.addUpdateRange(0,n*k); } a.needsUpdate=true; }
+  if(!keep) this.n=0;
+};
+// where Nine's eyes are in each frame of the sheet (her light blue pixels), so they can glow
+const EYES={};
+function findEyes(ctx){
+  let all; try{ all=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height); }catch(_){ return; } // read once
+  for(const k in INK.rects){ if(k[0]!=='n'||k[2]!=='_') continue; const r=INK.rects[k], d=new Uint8ClampedArray(r[2]*r[3]*4);
+    for(let y=0;y<r[3];y++) d.set(all.data.subarray(((r[1]+y)*all.width+r[0])*4,((r[1]+y)*all.width+r[0]+r[2])*4),y*r[2]*4);
+    // the scarf has the same light blue here and there: an eye is a small patch of it with the
+    // white catchlight just above
+    const eyes=[], at=(x,y)=>(y*r[2]+x)*4, white=(x,y)=>{ if(x<0||y<0||x>=r[2]||y>=r[3]) return false; const o=at(x,y); return d[o+3]>128&&d[o]>245&&d[o+1]>245&&d[o+2]>245; };
+    for(let y=0;y<r[3];y++) for(let x=0;x<r[2];x++){ const o=at(x,y);
+      if(d[o+3]<128||Math.abs(d[o]-0x9a)>16||Math.abs(d[o+1]-0xd6)>16||Math.abs(d[o+2]-0xff)>16) continue;
+      let e=null; for(const q of eyes) if(Math.abs(q.x/q.n-x)<3&&Math.abs(q.y/q.n-y)<3){ e=q; break; }
+      if(!e) eyes.push(e={x:0,y:0,n:0,lit:false}); e.x+=x; e.y+=y; e.n++;
+      for(let dy=1;dy<=3&&!e.lit;dy++) for(let dx=-2;dx<=2;dx++) if(white(x+dx,y-dy)){ e.lit=true; break; } }
+    EYES[k]=eyes.filter(e=>e.lit&&e.n<=4).map(e=>[e.x/e.n+0.5,e.y/e.n+0.5]);
+  }
+}
+
 function floorAt(x,z){
   if(x<0||x>=WX||z<0||z>=WZ) return false;
   const c=Math.floor(x/TILE), r=Math.floor(z/TILE);
@@ -115,6 +195,10 @@ function solid(c,r){ return c>=0&&c<COLS&&r>=0&&r<ROWS&&!HOLE_COLS.has(c)&&!cutS
 // 0: the near half is covered, 1: the far half, -1: turning
 function bridgeSide(b){ const t=((R.t+b.ph)%BR_CYC+BR_CYC)%BR_CYC;
   if(t<BR_STAY) return 0; if(t<BR_STAY+BR_TURN) return -1; if(t<2*BR_STAY+BR_TURN) return 1; return -1; }
+// how close a page is to turning: 0, rising to 1 in the last moment before it goes (the tremble and the rustle)
+function bridgeWarn(b){ const t=((R.t+b.ph)%BR_CYC+BR_CYC)%BR_CYC, W=0.45;
+  const left=t<BR_STAY?BR_STAY-t:(t>=BR_STAY+BR_TURN&&t<2*BR_STAY+BR_TURN)?2*BR_STAY+BR_TURN-t:99;
+  return left<W?1-left/W:0; }
 function bridgeAngle(b){ const t=((R.t+b.ph)%BR_CYC+BR_CYC)%BR_CYC, e=k=>k<0.5?2*k*k:1-2*(1-k)*(1-k);
   if(t<BR_STAY) return 0; if(t<BR_STAY+BR_TURN) return Math.PI*e((t-BR_STAY)/BR_TURN);
   if(t<2*BR_STAY+BR_TURN) return Math.PI; return Math.PI+Math.PI*e((t-2*BR_STAY-BR_TURN)/BR_TURN); }
@@ -197,14 +281,37 @@ function buildRoom(){
   cushion=new T3.Mesh(new T3.CylinderGeometry(17,19,7,22),new T3.MeshBasicMaterial({color:C('#3b5486')}));
   cushion.position.set(CP_X+10,3.5,286); scene.add(cushion);
   const ring=new T3.Mesh(new T3.CylinderGeometry(9,9,7.6,18),new T3.MeshBasicMaterial({color:C('#2a3a5e')})); cushion.add(ring);
-  // the glow round each lamp
-  const glow=new T3.MeshBasicMaterial({color:C('#ffb25a'),transparent:true,opacity:0.22,blending:T3.AdditiveBlending,depthWrite:false});
-  for(const l of LAMPS){ const m=new T3.Mesh(new T3.CylinderGeometry(26,26,1,20),glow); m.rotation.x=Math.PI/2; m.position.set(l[0],l[1]-2,3); scene.add(m); }
+  // (the glow round each lamp is soft light now: buildLight)
   // the moon, behind the bars
   const moon=new T3.Mesh(new T3.CylinderGeometry(7,7,1,16),new T3.MeshBasicMaterial({color:C('#f3ead8')}));
   moon.rotation.x=Math.PI/2; moon.position.set(WIN_X+12,hy1-14,-18); scene.add(moon);
 }
 function addGeo(g,mat,parent){ const m=new T3.Mesh(g.make(),mat); if(g.e.length) m.add(lines(g.e)); (parent||scene).add(m); return m; }
+// the light that never moves: soft glows round the lamps and the pools they make on the floor,
+// shade where the floor meets the walls and under the things that stand on it. Two batches, filled once.
+function buildLight(){
+  if(!fxTex) return;
+  const s=fxStat=new Dyn(160,false,1), a=fxStatAdd=new Dyn(64,true,3), F=FX_FADE;
+  // where the floor meets the back wall and the two ends: a little darker, so the room has corners
+  s.fl(WX/2,0.32,14,WX/2+40,14,0.03,0.02,0.05,0.55,F);
+  s.q(14,0.32,WZ/2,0,0,-WZ/2,-14,0,0,0.03,0.02,0.05,0.5,F); s.q(WX-14,0.32,WZ/2,0,0,WZ/2,14,0,0,0.03,0.02,0.05,0.5,F);
+  // under the things that stand on the floor (soft, darkest where they touch)
+  const blob=(x,z,w,d,k)=>s.fl(x,0.34,z,w,d,0.02,0.015,0.04,k);
+  blob(70,80,44,30,0.55); blob(150,46,14,9,0.5); blob(178,46,14,9,0.5);
+  blob(290,22,98,24,0.5); blob(955,30,92,34,0.42); blob(1475,22,24,16,0.5); blob(1640,24,62,22,0.5);
+  for(const lx of [887,1023]) for(const lz of [6,42]) blob(lx,lz,9,6,0.4);
+  s.end(true);
+  // lamps: a warm glow on the wall round each one, and a faint pool of light on the floor below
+  for(const l of LAMPS){
+    a.q(l[0],l[1]-2,2.5,40,0,0,0,40,0,1,0.64,0.32,0.55);
+    a.q(l[0],l[1]-14,2,118,0,0,0,96,0,0.6,0.36,0.16,0.24);
+    a.q(l[0],l[1]-70,1.8,46,0,0,0,80,0,0.5,0.3,0.13,0.14);   // the light running down the wall
+    a.fl(l[0],0.42,52,150,58,0.62,0.4,0.18,0.3);
+  }
+  // moonlight on the floor under the window
+  a.fl(WIN_X+10,0.43,40,46,32,0.32,0.4,0.7,0.12);
+  a.end(true);
+}
 function lines(arr){ const g=new T3.BufferGeometry(); g.setAttribute('position',new T3.BufferAttribute(new Float32Array(arr),3)); return new T3.LineSegments(g,edgeMat); }
 
 // the floor: boards on top, the edge of the boards and a dark drop where there is no floor next to it
@@ -253,11 +360,7 @@ function buildGate(gt){
     const cols=['#3a4f8f','#b8434a','#d9d2c0','#6b4fa0','#2f6d5a'], u=new Geo();
     let i=0; for(let z=13;z<len-6;z+=26,i++){
       const c=C(cols[i%cols.length]), hgt=GH-12-(i%3)*4, rt=i%2?10:11;
-      const cg=new T3.CylinderGeometry(rt-3,rt,hgt-6,8), pos=cg.attributes.position, nor=cg.attributes.normal, n=pos.count, col=new Float32Array(n*3);
-      for(let k=0;k<n;k++){ const lx=nor.getX(k), ly=nor.getY(k), lz=nor.getZ(k), f=Math.max(0.45,Math.min(1.15,0.78+0.32*lz-0.18*lx+0.25*ly)), stripe=((k%9)%2)?0.88:1;
-        col[k*3]=c.r*f*stripe; col[k*3+1]=c.g*f*stripe; col[k*3+2]=c.b*f*stripe; }
-      cg.setAttribute('color',new T3.BufferAttribute(col,3));
-      const um1=new T3.Mesh(cg,colMat); um1.position.set(0,6+(hgt-6)/2,z); m.add(um1);
+      u.cyl(0,6,z,rt,rt-3,hgt-6,8,c,true); // the folded cloth, in the same shape as the straps and handles
       u.box(-rt*0.62,hgt*0.55,z-rt*0.62,rt*0.62,hgt*0.55+2,z+rt*0.62,C('#e8e2d4'),null,false); // the strap
       u.box(-1.5,hgt,z-1.5,1.5,hgt+8,z+1.5,C('#3a2a1e'),null,false);          // shaft
       u.box(-1.5,hgt+5,z+1.5,1.5,hgt+8,z+7,C('#3a2a1e'),null,false);           // crook
@@ -311,11 +414,10 @@ function buildProps(){
   const flat=(name,x0,z0,x1,z1,y)=>{ const r=PR[name]; if(r) q.quad([x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],C('#ffffff'),r); };
   // Nine's corner: a rug, the bed, the empty bowl and the water bowl
   flat('rug',30,150,290,300,0.3);
-  const bed=new T3.Mesh(new T3.CylinderGeometry(30,32,9,24),new T3.MeshBasicMaterial({color:C('#5a4a78')})); bed.position.set(70,4.5,78); scene.add(bed);
-  const bedIn=new T3.Mesh(new T3.CylinderGeometry(21,21,9.6,20),new T3.MeshBasicMaterial({color:C('#7a6aa0')})); bedIn.position.set(70,5,78); scene.add(bedIn);
+  // (round things go into one shape with the rest: one draw call instead of one each)
+  p.cyl(70,0,78,32,30,9,24,C('#5a4a78')); p.cyl(70,0.2,78,21,21,9.6,20,C('#7a6aa0'));
   for(const [bx,col] of [[150,'#c75a4a'],[178,'#4a7ac7']]){
-    const bo=new T3.Mesh(new T3.CylinderGeometry(10,8,6,16),new T3.MeshBasicMaterial({color:C(col)})); bo.position.set(bx,3,44); scene.add(bo);
-    const bi=new T3.Mesh(new T3.CylinderGeometry(7,7,6.4,14),new T3.MeshBasicMaterial({color:C(bx===150?'#e8e2d6':'#9cc4e8')})); bi.position.set(bx,3.2,44); scene.add(bi);
+    p.cyl(bx,0,44,8,10,6,16,C(col)); p.cyl(bx,0,44,7,7,6.4,14,C(bx===150?'#e8e2d6':'#9cc4e8'));
   }
   // a low shelf with books, the photo of the two of you and a plant that needs water
   p.box(210,0,0,370,34,30,wood,null,true); p.box(214,4,30,366,6,30.5,dark,null,false);
@@ -365,9 +467,8 @@ function buildCat(){
   const mat=new T3.MeshBasicMaterial({map:sheetTex,transparent:true,alphaTest:0.5,depthWrite:true});
   const root=new T3.Mesh(); scene.add(root);
   const spr=new T3.Mesh(catGeo,mat); root.add(spr);
-  cat={root,spr};
-  shadow=new T3.Mesh(new T3.CylinderGeometry(15,15,0.5,18),new T3.MeshBasicMaterial({color:C('#000000'),transparent:true,opacity:0.38,depthWrite:false}));
-  shadow.scale.set(1,1,0.55); scene.add(shadow);
+  cat={root,spr,k,w,h,f};
+  // her shadow is a soft one now, drawn with the other soft things (drawFx)
 }
 function setFrame(name){
   const r=INK.rects[name]||INK.rects.n2_idle; if(cat.frame===name) return; cat.frame=name;
@@ -376,52 +477,71 @@ function setFrame(name){
 }
 
 // ---------------------------------------------------------------- little things flying about
+// Each kind: colour, gravity, drag, size, how it is drawn (add: glowing; sq: a hard little square), how long it lasts
 const PARTS=[], PKIND={
-  dust:{c:'#e2d4b8',g:-60,drag:3,s:6},  chip:{c:'#a06a3e',g:-900,drag:0.5,s:4},
-  spark:{c:'#ffd27a',g:-700,drag:0.8,s:2.4}, glow:{c:'#ffe9a8',g:40,drag:2,s:3.4}, puff:{c:'#d9d2ea',g:30,drag:4,s:7}
+  dust:{c:[0.89,0.83,0.72],a:0.7,g:-60,drag:3,s:6,life:0.6},  chip:{c:[0.63,0.42,0.24],a:1,g:-900,drag:0.5,s:3.4,sq:1,life:0.7},
+  spark:{c:[1,0.78,0.42],a:1,g:-700,drag:0.8,s:2.6,add:1,life:0.5}, glow:{c:[1,0.86,0.55],a:0.9,g:40,drag:2,s:4.2,add:1,life:0.8},
+  puff:{c:[0.85,0.82,0.92],a:0.55,g:30,drag:4,s:9,life:0.7}, blue:{c:[0.5,0.78,1],a:0.95,g:50,drag:2.2,s:4.4,add:1,life:0.9},
+  paper:{c:[0.93,0.9,0.84],a:1,g:-500,drag:1.6,s:3,sq:1,life:0.9}
 };
-let partGeo, partMat={};
-function buildParts(){
-  partGeo=new T3.BoxGeometry(1,1,1);
-  for(const k in PKIND) partMat[k]=new T3.MeshBasicMaterial({color:C(PKIND[k].c)});
-  for(let i=0;i<120;i++){ const m=new T3.Mesh(partGeo,partMat.dust); m.visible=false; scene.add(m); PARTS.push({m,life:0}); }
-}
+for(let i=0;i<160;i++) PARTS.push({life:0});
 let pNext=0;
-function emit(kind,x,y,z,n,sp,up){
-  if(!PARTS.length) return;
+function emit(kind,x,y,z,n,sp,up,ring){
   const K=PKIND[kind];
   for(let i=0;i<n;i++){
-    const p=PARTS[pNext=(pNext+1)%PARTS.length], a=Math.random()*TAU, v=(0.4+Math.random()*0.6)*(sp||80);
-    Object.assign(p,{k:K,x,y,z,vx:Math.cos(a)*v,vz:Math.sin(a)*v*0.7,vy:(up||60)*(0.5+Math.random()),life:0.35+Math.random()*0.45,max:0.8,s:K.s*(0.6+Math.random()*0.8)});
-    p.m.material=partMat[kind]; p.m.visible=true;
+    const p=PARTS[pNext=(pNext+1)%PARTS.length], a=ring?(i/n)*TAU+Math.random()*0.3:Math.random()*TAU, v=(ring?0.8+Math.random()*0.3:0.4+Math.random()*0.6)*(sp||80);
+    p.k=K; p.x=x; p.y=y; p.z=z; p.vx=Math.cos(a)*v; p.vz=Math.sin(a)*v*0.7; p.vy=(up||60)*(0.5+Math.random());
+    p.life=p.max=K.life*(0.55+Math.random()*0.6); p.s=K.s*(0.6+Math.random()*0.8); p.rot=Math.random()*TAU;
   }
 }
 function stepParts(dt){
   for(const p of PARTS){ if(p.life<=0) continue; p.life-=dt;
     const dr=Math.exp(-p.k.drag*dt); p.vx*=dr; p.vz*=dr; p.vy=p.vy*dr+p.k.g*dt;
-    p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
-    if(p.k!==PKIND.glow&&p.k!==PKIND.puff&&p.y<0.5&&floorAt(p.x,p.z)){ p.y=0.5; p.vy*=-0.3; p.vx*=0.6; p.vz*=0.6; }
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt; p.rot+=dt*(p.vx*0.05);
+    if(!p.k.add&&p.k!==PKIND.puff&&p.y<0.5&&floorAt(p.x,p.z)){ p.y=0.5; p.vy*=-0.3; p.vx*=0.6; p.vz*=0.6; }
   }
 }
 function drawParts(){
-  for(const p of PARTS){ if(p.life<=0){ p.m.visible=false; continue; }
-    const k=Math.min(1,p.life/0.3)*p.s; p.m.position.set(p.x,p.y,p.z); p.m.scale.set(k,k,k); p.m.rotation.set(p.x*0.1,p.z*0.1,0); }
+  for(const p of PARTS){ if(p.life<=0) continue;
+    const K=p.k, f=Math.min(1,p.life/(p.max*0.45)), s=p.s*(K.sq?1:0.55+0.45*f)*(K===PKIND.puff?1.6-0.6*f:1);
+    const b=K.add?fxAdd:fxDyn, a=K.a*f;
+    if(K.sq){ const cs=Math.cos(p.rot)*s*0.5, sn=Math.sin(p.rot)*s*0.5; b.q(p.x,p.y,p.z,cs,sn*BB_UY,sn*BB_UZ,-sn,cs*BB_UY,cs*BB_UZ,K.c[0],K.c[1],K.c[2],a,FX_SQ); }
+    else b.bb(p.x,p.y,p.z,s,K.c[0],K.c[1],K.c[2],a);
+  }
 }
+// dust in the lamp light: a few motes that drift where the camera is looking and show only near a lamp
+const MOTES=[]; for(let i=0;i<34;i++) MOTES.push({x:Math.random()*700,y:20+Math.random()*130,z:6+Math.random()*130,ph:Math.random()*TAU,sp:0.5+Math.random()});
+function drawMotes(dt){
+  const x0=R.camX-480;
+  for(const m of MOTES){
+    m.ph+=dt*m.sp; m.y+=dt*(3+2*Math.sin(m.ph*0.7)); m.x+=dt*4*Math.sin(m.ph*0.43); m.z+=dt*2*Math.cos(m.ph*0.31);
+    if(m.y>160){ m.y=18; }
+    let lx=((m.x-x0)%960+960)%960+x0; m.x=lx;
+    let near=0; for(const l of LAMPS){ const d=Math.abs(l[0]-lx); if(d<150) near=Math.max(near,1-d/150); }
+    const a=near*near*(0.35+0.3*Math.sin(m.ph*3.1))*(1-Math.max(0,(m.z-60)/80));
+    if(a>0.02) fxAdd.bb(lx,m.y,m.z,1.6,1,0.85,0.6,a);
+  }
+}
+// the camera shakes smoothly (two slow waves per side, not a new random place each frame)
 function shake(a){ R.shake=Math.max(R.shake||0,a); }
 function flash(col,ms){ const el=document.getElementById('flash'); if(!el) return; el.style.background=col; el.style.transition='none'; el.style.opacity='0.55';
   requestAnimationFrame(()=>{ el.style.transition='opacity '+(ms||250)+'ms ease-out'; el.style.opacity='0'; }); }
-// a sound, quieter the further it is from Nine
+// a sound, quieter the further it is from Nine, and from her left or right (sound.js pans it)
 function pref(name,alt){ return AU&&AU.fileBuf&&AU.fileBuf[name]?name:alt; }
-function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol||1; if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/700); if(v<0.05) return; } AU.play(name,v); }
+function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol||1; if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/700); if(v<0.05) return; }
+  const S=window.NEKO_ROOM_SOUND; if(S&&S.play) S.play(name,v,x===undefined?null:x-R.camX); else AU.play(name,v); }
+// a short buzz in the hand (Android; ui.js decides whether it is on)
+function buzz(p){ const U=window.NEKO_ROOM_UI; if(U&&U.buzz) U.buzz(p); }
 
 // ---------------------------------------------------------------- state
 const N={};
 function reset(full){
-  if(full){ R.lives=P.LIVES; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; }
-  Object.assign(N,{x:R.cp.x,z:R.cp.z,y:0,vx:0,vz:0,vy:0,ground:true,dir:0,walk:0,land:0,dead:0,blink:2,clear:false,idle:0,fade:0});
-  R.clearT=0; R.shake=0;
+  if(full){ R.lives=P.LIVES; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; R.playT=0; R.miss=0; }
+  Object.assign(N,{x:R.cp.x,z:R.cp.z,y:0,vx:0,vz:0,vy:0,ground:true,dir:0,walk:0,land:0,dead:0,blink:2,clear:false,idle:0,fade:0,sq:0,sqv:0,spawn:0,step:0,fallV:0});
+  R.clearT=0; R.shake=0; R.hitStop=0;
   for(const b of BRIDGES) b.last=bridgeSide(b);
-  cutSet.clear(); floorDirty=true;
+  // the floor is only built again if something was cut out of it
+  if(cutSet.size){ cutSet.clear(); floorDirty=true; }
   for(const gt of GATES){ gt.st='down'; gt.k=0; gt.zr=gt.z0; }
   Object.assign(SAW,{x:SAW.x0,z:SAW.z0,st:'idle',sink:0,up:0,spin:0,lastCut:'',head:Math.PI/2,stopT:0});
   R.camX=Math.max(330,Math.min(WX-330,N.x+20)); R.camLead=0; R.coyote=0;
@@ -432,10 +552,14 @@ function hud(lost){ P.updateLifeUI(R.lives,lost); }
 // says one line over the darkened screen (none when it was the last one: the game over says it)
 function die(why){
   if(N.dead) return; N.dead=0.0001; N.why=why;
-  R.lives=Math.max(0,R.lives-1); hud(true);
+  R.lives=Math.max(0,R.lives-1); R.miss=(R.miss||0)+1; hud(true);
   if(R.lives>0) P.showQuote(P.deathQuote(R.lives,why==='saw'?'robo':why==='fall'?'pit':null));
-  if(why==='fall'){ snd('death',0.8); return; }
+  const S=window.NEKO_ROOM_SOUND; if(S&&S.duck) S.duck();
+  if(why==='fall'){ snd('death',0.8); buzz([18,40,18]); return; }
+  // a hit: everything stops for a blink (hit stop), then the bump and the flash
+  R.hitStop=0.075; buzz([32,30,22]);
   snd('death'); shake(7); flash('#fff4e0',200); emit('puff',N.x,N.y+18,N.z,10,90,70);
+  if(why==='saw') emit('spark',N.x,N.y+10,N.z,10,140,160); else emit('paper',N.x,N.y+20,N.z,8,110,150);
 }
 const RESPAWN_WAIT=1.05;
 function gameOver(){
@@ -455,7 +579,9 @@ function hitsGate(x,z,y){
 
 function sim(dt){
   R.t+=dt;
-  stepParts(dt); R.shake=(R.shake||0)*Math.pow(0.004,dt);
+  stepParts(dt);
+  // the squash and stretch of Nine's body: a small spring, kicked by jumps and landings
+  N.sqv+=(-210*N.sq-17*N.sqv)*dt; N.sq+=N.sqv*dt; N.spawn=Math.max(0,N.spawn-dt*2.6);
   if(R.msg) return;
   if(N.clear){
     // through the door: it swings open, Nine walks into the light
@@ -463,15 +589,20 @@ function sim(dt){
     if(t0<0.45&&t>=0.45) snd('goal');
     if(t0<1.0&&t>=1.0){ snd('meow',0.7); flash('#bccbe8',600); }
     if(t>0.35){ N.dir=6; N.vz=-60; N.z+=N.vz*dt; N.walk+=60*dt; N.fade=Math.min(1,(t-0.35)/0.8); }
-    // as in the flat game the door leads straight on to the next stage's story; the prototype ends there
-    if(t0<1.7&&t>=1.7){ R.msg='story'; P.setHud(false); P.showStory(P.STAGE2.story,P.STAGE2,toTitle); }
+    // as in the flat game the door leads straight on to the next stage's story; the prototype ends
+    // there. On the way: how long it took and how many lives it cost (ui.js keeps the best)
+    if(t0<1.7&&t>=1.7){ R.msg='story'; P.setHud(false);
+      const U=window.NEKO_ROOM_UI, go=()=>P.showStory(P.STAGE2.story,P.STAGE2,toTitle);
+      if(U&&U.result) U.result({time:R.playT||0,miss:R.miss||0},go); else go(); }
     return;
   }
+  R.playT=(R.playT||0)+dt;
   if(N.dead){
     N.dead+=dt;
     if(N.why==='fall'){ N.vy-=GRAV*dt; N.y+=N.vy*dt; }
     if(R.lives<=0){ if(N.dead>0.9&&R.msg!=='over') gameOver(); return; }
-    if(N.dead>RESPAWN_WAIT){ P.hideQuote(); reset(false); snd('meow',0.45); emit('glow',N.x,14,N.z,10,60,50); }
+    // back on the cushion (or the bed): the eyes first, then the rest of her
+    if(N.dead>RESPAWN_WAIT){ P.hideQuote(); reset(false); N.spawn=1; N.sq=-0.5; snd('meow',0.45); emit('blue',N.x,14,N.z,12,70,50,true); emit('glow',N.x,8,N.z,6,40,40); }
     return;
   }
   // input
@@ -486,7 +617,7 @@ function sim(dt){
   if(R.input.jump){ R.jumpBuf=0.12; R.input.jump=false; }
   R.jumpBuf=Math.max(0,R.jumpBuf-dt);
   R.coyote=N.ground?COYOTE:Math.max(0,R.coyote-dt);
-  if(R.jumpBuf>0&&(N.ground||(R.coyote>0&&N.vy<=0&&N.y>-6))){ N.vy=JUMP; N.y=Math.max(N.y,0); N.ground=false; R.jumpBuf=0; R.coyote=0; N.cut=false; snd('jump'); emit('dust',N.x,1,N.z,3,40,20); }
+  if(R.jumpBuf>0&&(N.ground||(R.coyote>0&&N.vy<=0&&N.y>-6))){ N.vy=JUMP; N.y=Math.max(N.y,0); N.ground=false; R.jumpBuf=0; R.coyote=0; N.cut=false; snd('jump'); emit('dust',N.x,1,N.z,4,46,20,true); N.sqv=-11; }
   // letting go of JUMP early makes a lower hop
   if(!N.ground&&!N.cut&&N.vy>0&&!R.input.hold){ N.vy*=CUTK; N.cut=true; }
   // move, x then z, stopped by walls and upright gates; once below the floor the cat stays in its hole
@@ -504,19 +635,31 @@ function sim(dt){
   if(N.ground&&!onFloor){ N.ground=false; N.vy=0; }
   if(!N.ground){
     N.vy-=GRAV*(N.vy<0?FALLK:1)*dt; const py=N.y; N.y+=N.vy*dt;
-    if(N.vy<=0&&py>=0&&N.y<=0&&onFloor){ N.y=0; N.vy=0; N.ground=true; N.land=0.1; snd('land',0.7); emit('dust',N.x,1,N.z,5,60,25); }
+    if(N.vy<=0&&py>=0&&N.y<=0&&onFloor){
+      // the harder the landing, the bigger the squash, the puff and the sound
+      const hit=Math.min(1,-N.vy/520);
+      N.y=0; N.vy=0; N.ground=true; N.land=0.1; snd('land',0.45+0.35*hit); emit('dust',N.x,1,N.z,4+Math.round(hit*4),40+40*hit,22,true);
+      N.sqv=6+12*hit; if(hit>0.6) buzz(8); }
     if(N.y<-30){ die('fall'); }
   }
   N.land=Math.max(0,N.land-dt);
+  // paws: a soft step on each footfall of the walk (wood, stone in the entrance, paper on a calendar page)
+  const sp=Math.hypot(N.vx,N.vz), st=Math.floor(N.walk/14)%4;
+  if(N.ground&&sp>30&&st!==N.step&&(st===0||st===2)){ const S=window.NEKO_ROOM_SOUND; if(S&&S.paw) S.paw(HOLE_COLS.has(Math.floor(N.x/TILE))?'paper':N.x>=GENKAN_C*TILE?'stone':'wood',Math.min(1,sp/SPEED)); }
+  N.step=st;
   // the camera looks a little ahead of where Nine is walking
   R.camLead+=(Math.max(-70,Math.min(70,N.vx*0.4))-R.camLead)*(1-Math.exp(-2.5*dt));
   R.camX+=(Math.max(330,Math.min(WX-330,N.x+20+R.camLead))-R.camX)*(1-Math.exp(-7*dt));
   N.walk+=Math.hypot(N.vx,N.vz)*dt;
   N.idle=(N.ground&&Math.hypot(N.vx,N.vz)<10&&!R.input.x&&!R.input.z)?N.idle+dt:0;
-  // the bridges creak as they turn, when they are near
-  for(const b of BRIDGES){ const s=bridgeSide(b); if(s===-1&&b.last!==-1) snd('slide',0.55,(b.c0+b.c1+1)*TILE/2); b.last=s; }
+  // the bridges: a rustle just before a page turns (a warning you can hear), the page as it turns
+  for(const b of BRIDGES){ const s=bridgeSide(b), bx=(b.c0+b.c1+1)*TILE/2, S=window.NEKO_ROOM_SOUND, w=bridgeWarn(b);
+    if(w>0&&!b.warned){ b.warned=true; if(S&&S.rustle&&Math.abs(bx-N.x)<520) S.rustle(bx-R.camX,1-Math.abs(bx-N.x)/600); }
+    if(s===-1&&b.last!==-1){ b.warned=false; if(S&&S.flip) S.flip(bx-R.camX,Math.max(0.15,1-Math.abs(bx-N.x)/650)); else snd('slide',0.55,bx); }
+    b.last=s; }
   // checkpoint
-  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここからまた歩ける'); snd('checkpoint'); emit('glow',CP_X,10,30,14,70,60); }
+  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここからまた歩ける'); snd('checkpoint'); buzz(14); R.cpT=1;
+    emit('glow',CP_X+10,10,286,14,70,60); emit('blue',CP_X+10,8,286,14,90,40,true); }
   // gates
   for(const gt of GATES){
     if(gt.st==='down'){
@@ -524,7 +667,7 @@ function sim(dt){
       if(gt.kind==='near'&&N.x>gt.trig) go=true;
       if(gt.kind==='row'&&N.x>gt.trig){ go=true; const rc=Math.floor(N.z/TILE); gt.zr=Math.max(0,Math.min(WZ-gt.len,(rc-1)*TILE)); }
       if(gt.kind==='under'&&((N.ground&&Math.abs(N.x-gt.x)<GT/2+CR)||N.x>gt.x+60)) go=true;
-      if(go){ gt.st='up'; snd(gt.kind==='under'?pref('umbrella','shutter'):'shutter',0.9,gt.x); shake(gt.kind==='under'?5:2.5);
+      if(go){ gt.st='up'; snd(gt.kind==='under'?pref('umbrella','shutter'):'shutter',0.9,gt.x); shake(gt.kind==='under'?5:2.5); if(Math.abs(gt.x-N.x)<220) buzz(gt.kind==='under'?16:10);
         for(let z=gt.zr+10;z<gt.zr+gt.len;z+=24){ emit('dust',gt.x-GT/2-4,2,z,2,110,80); emit('dust',gt.x+GT/2+4,2,z,2,110,80); } }
     }
     if(gt.st==='up'&&gt.k<1){
@@ -554,13 +697,19 @@ function sim(dt){
 }
 
 // ---------------------------------------------------------------- drawing
-function draw(){
+const LED_IDLE=C('#2f5a3c'), LED_RUN=C('#5ab4ff'), LED_RED=C('#ff4a3a'), LED_DIM=C('#5a1a14'), CUSH_OFF=C('#3b5486'), CUSH_A=C('#6f93d8'), CUSH_B=C('#7fa3e8');
+const TRAIL=[]; for(let i=0;i<10;i++) TRAIL.push({x:0,y:0,z:0,a:0}); let trailI=0, trailT=0;
+function draw(dt){
+  dt=dt||1/60;
   if(floorDirty) buildFloor();
-  for(const b of BRIDGES) b.piv.rotation.x=-bridgeAngle(b); // lifts up like a page
+  const now=performance.now()/1000;
+  // the calendar pages lift like a page; just before one turns it trembles (a warning you can see)
+  for(const b of BRIDGES){ const w=bridgeWarn(b); b.piv.rotation.x=-bridgeAngle(b)-(w>0?Math.abs(Math.sin(now*47))*0.03*w:0); }
   for(const gt of GATES){ gt.mesh.position.z=gt.zr; gt.mesh.scale.y=Math.max(0.001,gt.k); gt.mesh.visible=gt.k>0.01; }
-  // saw: up on its edge, facing the way it runs; drawn whole, half of it hidden by a floor-coloured skirt
+  // the vacuum: facing the way it runs, its brush spinning, its light saying what it is doing
   const s=SAW; s.holder.position.set(s.x,0,s.z); s.holder.rotation.y=s.head-Math.PI/2; s.blade.rotation.y=-s.spin;
-  s.led.material.color.set(s.st==='idle'?'#2f5a3c':s.st==='stop'?(Math.floor(s.stopT*3)%2?'#ff4a3a':'#5a1a14'):'#5ab4ff');
+  const redOn=Math.floor(s.stopT*3)%2;
+  s.led.material.color.copy(s.st==='idle'?LED_IDLE:s.st==='stop'?(redOn?LED_RED:LED_DIM):LED_RUN);
   // cat
   const dead=N.dead>0;
   let pose='idle';
@@ -575,49 +724,95 @@ function draw(){
   cat.spr.rotation.x=-R.camTilt;
   cat.spr.rotation.z=dead&&N.why!=='fall'?Math.min(1,N.dead*4)*1.2:0;
   cat.root.visible=!(dead&&N.why!=='fall'&&N.dead>0.75&&Math.floor(N.dead*12)%2)&&N.fade<0.98;
-  const fk=1-N.fade*0.5; cat.spr.scale.set(fk,fk,fk);
+  // squash and stretch (a spring in sim), and a small pop when she comes back
+  const sq=Math.max(-0.9,Math.min(0.9,N.sq||0)), sp=N.spawn||0, fk=(1-N.fade*0.5)*(1-0.35*sp*sp), sx=fk*(1+0.14*sq), sy=fk*(1-0.14*sq);
+  cat.spr.scale.set(sx,sy,fk);
   doorPiv.rotation.y=-Math.min(1,R.clearT/0.45)*1.5;
-  cushion.material.color.set(R.cp.x>=CP_X?(Math.floor(R.t*2)%2?'#6f93d8':'#7fa3e8'):'#3b5486');
-  drawParts();
-  const fl=floorAt(N.x,N.z)&&N.y>=-2;
-  shadow.visible=fl; shadow.position.set(N.x,0.6,N.z+2); const sk=Math.max(0.4,1-Math.max(0,N.y)/120); shadow.scale.set(sk,1,0.55*sk);
-  // camera: follows along the hall, the whole depth of the room in view
-  const sh=R.shake||0, ox=(Math.random()-0.5)*sh, oy=(Math.random()-0.5)*sh;
+  cushion.material.color.copy(R.cp.x>=CP_X?(Math.floor(R.t*2)%2?CUSH_A:CUSH_B):CUSH_OFF);
+  if(fxDyn){
+    const D=fxDyn, A=fxAdd, ct=Math.cos(R.camTilt), st=Math.sin(R.camTilt);
+    // shadows: Nine's (smaller and lighter as she rises), the vacuum's
+    if(floorAt(N.x,N.z)&&N.y>=-2&&cat.root.visible){ const k=Math.max(0.4,1-Math.max(0,N.y)/120); D.fl(N.x,0.6,N.z+2,16*k*(1+0.12*sq),8.5*k,0.02,0.015,0.05,0.62*k); }
+    D.fl(s.x,0.55,s.z+3,s.R+8,(s.R+8)*0.6,0.02,0.015,0.05,0.5);
+    // the vacuum's light: a blue beam on the floor ahead while it runs; its little lamp glowing
+    const hx=Math.sin(s.head), hz=Math.cos(s.head), lx=s.x+hx*(s.R-8), lz=s.z+hz*(s.R-8);
+    if(s.st==='run'||s.st==='rise'){ A.fl(s.x+hx*(s.R+30),0.5,s.z+hz*(s.R+30),22,40,0.42,0.6,1,0.34*s.up,FX_SOFT,Math.atan2(-hx,-hz)); A.bb(lx,s.H+2,lz,7,0.4,0.75,1,0.8); }
+    else if(s.st==='stop'){ if(redOn){ A.bb(lx,s.H+2,lz,8,1,0.3,0.2,0.9); A.fl(s.x,0.5,s.z,40,26,1,0.2,0.12,0.12); } }
+    else A.bb(lx,s.H+2,lz,4,0.3,0.7,0.4,0.5);
+    // Nine's eyes glow blue in the dark (the sheet's eye pixels), brightest as she comes back;
+    // when she moves fast or jumps they leave a short trail
+    const ey=EYES[cat.frame];
+    if(ey&&ey.length&&cat.root.visible&&!dead&&N.fade<0.9){
+      const pulse=0.84+0.16*Math.sin(now*2.3), boost=1+1.6*sp; let cx=0, cy=0, cz=0;
+      for(const e of ey){
+        const ex=(e[0]-26)*cat.k*sx, ely=((40-e[1])*cat.k-cat.f)*sy;
+        const wx=N.x+ex, wy=N.y+ely*ct+st*1.6, wz=N.z-ely*st+ct*1.6;
+        A.bb(wx,wy,wz,3.4,0.55,0.86,1,0.95*pulse*boost); A.bb(wx,wy,wz,9,0.28,0.55,1,0.2*pulse*boost);
+        cx+=wx; cy+=wy; cz+=wz;
+      }
+      cx/=ey.length; cy/=ey.length; cz/=ey.length;
+      trailT+=dt; const fast=!N.ground||Math.hypot(N.vx,N.vz)>150;
+      if(fast&&trailT>1/40){ trailT=0; const t=TRAIL[trailI=(trailI+1)%TRAIL.length]; t.x=cx; t.y=cy; t.z=cz; t.a=0.5; }
+    }
+    for(const t of TRAIL){ if(t.a<=0) continue; t.a-=dt*2.4; A.bb(t.x,t.y,t.z,2.6+3*(0.5-t.a),0.45,0.75,1,Math.max(0,t.a)*0.7); }
+    // the checkpoint cushion, once reached: a cool glow round it, and a burst when it lights
+    if(R.cp.x>=CP_X){ const b=R.cpT||0; A.fl(CP_X+10,0.5,286,38+60*b,24+30*b,0.3,0.5,1,0.13+0.05*Math.sin(now*3)+0.3*b); }
+    // the open door: light from the corridor spills across the floor
+    if(N.clear){ const o=Math.min(1,R.clearT/0.45); A.fl(DOOR_X,0.5,56,34+22*o,62*o,0.72,0.82,1,0.5*o); A.q(DOOR_X,DOOR_H*0.5,-6,DOOR_W*0.62,0,0,0,DOOR_H*0.6,0,0.7,0.8,1,0.35*o); }
+    drawParts(); drawMotes(dt);
+    D.end(); A.end();
+    fxStatAdd.m.material.opacity=0.93+0.05*Math.sin(now*1.7)+0.02*Math.sin(now*13.1);
+  }
+  // camera: follows along the hall, the whole depth of the room in view; it shakes in smooth waves
+  const sh=R.shake||0, w1=now*41, w2=now*67;
+  const ox=sh*0.5*(0.62*Math.sin(w1)+0.38*Math.sin(w2*1.37+1.1)), oy=sh*0.5*(0.62*Math.sin(w1*1.13+2.3)+0.38*Math.sin(w2+0.4));
   cam.position.set(R.camX+ox,R.camH+oy,R.camD); cam.lookAt(R.camX+ox,26+oy,WZ*0.46);
   renderer.render(scene,cam);
   if(blit){ const cv=document.getElementById('view'); const c2=cv.getContext&&cv.getContext('2d'); if(c2) blit(c2,cv.width,cv.height); }
 }
 
+// the picture's sharpness: up to 2 pixels per screen point, less if the phone cannot keep up (PACE)
+const DPR_STEPS=[2,1.75,1.5,1.25,1];
 function size(){
-  const W=window.innerWidth||844, H=window.innerHeight||390, dpr=Math.min(2,window.devicePixelRatio||1);
-  if(!blit) renderer.setPixelRatio(dpr);
+  const W=window.innerWidth||844, H=window.innerHeight||390;
+  if(!blit) renderer.setPixelRatio(Math.min(PACE.dpr,window.devicePixelRatio||1));
   renderer.setSize(W,H,false);
   cam.aspect=W/H;
   // keep the whole floor in view: narrower screens step back
   const back=Math.max(1,1.9/cam.aspect);
   R.camH=470*back; R.camD=WZ+430*back; R.camTilt=Math.atan2(R.camH-26,R.camD-WZ*0.46);
+  BB_UY=Math.cos(R.camTilt); BB_UZ=-Math.sin(R.camTilt);
   cam.updateProjectionMatrix();
 }
 
+// the title: the flat at night behind the lettering. Nine sits by the front door, facing it,
+// and the camera drifts a little; play starts from the bed as before
+function titleScene(){
+  Object.assign(N,{x:DOOR_X-70,z:96,y:0,vx:0,vz:0,dir:6,idle:9,ground:true,dead:0,fade:0,clear:false,spawn:0,sq:0,sqv:0});
+  R.titleT=0;
+}
 function toTitle(){
-  R.msg='title'; P.setHud(false); reset(true); hud();
+  R.msg='title'; P.setHud(false); reset(true); hud(); titleScene();
   const el=document.getElementById('titleScreen'); if(el){ el.classList.remove('hide'); }
+  const U=window.NEKO_ROOM_UI; if(U&&U.onTitle) U.onTitle();
 }
 function startPlay(){
   R.msg=null; P.setHud(true); hud();
   if(AU&&AU.ready) AU.music('hall');
-  if(!R.hinted){ R.hinted=true; setTimeout(()=>toast(document.body.classList.contains('touch')?'左側で歩く　右側で跳ぶ':'矢印で歩く　スペースで跳ぶ'),600); }
+  const U=window.NEKO_ROOM_UI; if(U&&U.onPlay) U.onPlay();
+  if(!R.hinted){ R.hinted=true; setTimeout(()=>toast(document.body.classList.contains('touch')?(R.swap?'右側で歩く　左側で跳ぶ':'左側で歩く　右側で跳ぶ'):'矢印で歩く　スペースで跳ぶ'),600); }
 }
 // from the title: the prologue, then the stage's own story and its card, then play (js/main.js)
 R.start=function(){
   if(R.msg!=='title') return;
   if(AU){ if(!AU.ctx) AU.init(); AU.unlock(); AU.play('start'); }
+  const S=window.NEKO_ROOM_SOUND, U=window.NEKO_ROOM_UI; if(S&&S.init) S.init(); if(U&&U.onStart) U.onStart();
   const el=document.getElementById('titleScreen'); if(el) el.classList.add('hide');
   reset(true); hud(); R.msg='story';
   P.instant=true;
   P.showStory(P.PROLOGUE,null,()=>P.showStory(P.STAGE1.story,P.STAGE1,startPlay));
 };
-R.parts=PARTS; R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset;
+R.parts=PARTS; R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset; R.eyes=EYES;
 
 // ---------------------------------------------------------------- controls
 function controls(){
@@ -630,18 +825,27 @@ function controls(){
   window.addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ') R.input.hold=!!(keys.Space||keys.KeyZ||keys.KeyJ); upd(); });
   const ts=document.getElementById('titleScreen'); if(ts) ts.addEventListener('click',()=>R.start());
   P.wire(n=>snd(n));
-  // touch: a stick wherever the left half is pressed, JUMP on the right
+  // touch: a stick wherever one side is pressed, JUMP anywhere on the other (left-handed: swapped,
+  // R.swap from the settings). Buttons (pause and the sheets) are left to their own handlers.
   const base=document.getElementById('stickBase'), knob=document.getElementById('stickKnob'), jb=document.getElementById('jump');
   let sid=null, sx=0, sy=0; const jids=new Set();
   const show=(on,x,y)=>{ base.style.display=knob.style.display=on?'block':'none'; if(on){ base.style.left=sx+'px'; base.style.top=sy+'px'; knob.style.left=x+'px'; knob.style.top=y+'px'; } };
+  const jumpSide=x=>R.swap?x<=window.innerWidth*0.4:x>=window.innerWidth*0.6;
+  // once the right side has been used for a few jumps the button only shows its ring, so the floor
+  // under the thumb stays visible
+  R.jumps=0; try{ if(localStorage.getItem('nekonine.room1.learned')) document.body.classList.add('learned'); }catch(_){}
+  const release=()=>{ sid=null; jids.clear(); R.input.x=R.input.z=0; R.input.hold=false; show(false); jb.classList.remove('on'); };
+  R.releaseTouch=release;
   window.addEventListener('touchstart',e=>{ document.body.classList.add('touch');
     for(const t of e.changedTouches){
-      if(R.msg){ continue; }
-      // anywhere on the right reads as JUMP, not only the button
-      if(t.target===jb||t.clientX>=window.innerWidth*0.6){ jids.add(t.identifier); R.input.jump=true; R.input.hold=true; jb.style.background='rgba(243,234,216,.35)'; continue; }
-      if(sid===null){ sid=t.identifier; sx=t.clientX; sy=t.clientY; show(true,sx,sy); }
+      if(R.msg||R.paused) continue;
+      if(t.target&&t.target.closest&&t.target.closest('button,.sheet')) continue;
+      // anywhere on the jump side reads as JUMP, not only the button
+      if(t.target===jb||jumpSide(t.clientX)){ jids.add(t.identifier); R.input.jump=true; R.input.hold=true; jb.classList.add('on');
+        if(++R.jumps===6){ document.body.classList.add('learned'); try{ localStorage.setItem('nekonine.room1.learned','1'); }catch(_){} } continue; }
+      if(sid===null){ sid=t.identifier; sx=t.clientX; sy=t.clientY; show(true,sx,sy); R.moved=true; document.body.classList.add('moved'); }
     }
-    if(!R.msg&&e.cancelable) e.preventDefault();
+    if(!R.msg&&!R.paused&&e.cancelable&&!(e.target&&e.target.closest&&e.target.closest('button,.sheet'))) e.preventDefault();
   },{passive:false});
   window.addEventListener('touchmove',e=>{ for(const t of e.changedTouches) if(t.identifier===sid){
       let dx=t.clientX-sx, dy=t.clientY-sy; let l=Math.hypot(dx,dy); const M=44, DZ=7;
@@ -651,12 +855,51 @@ function controls(){
       // a round dead zone, then full speed a little before the rim
       const m=l<DZ?0:Math.min(1,(l-DZ)/(M*0.8-DZ));
       R.input.x=l>0?dx/l*m:0; R.input.z=l>0?dy/l*m:0; show(true,sx+dx,sy+dy); }
-    if(e.cancelable) e.preventDefault(); },{passive:false});
+    if(e.cancelable&&!(e.target&&e.target.closest&&e.target.closest('.sheet'))) e.preventDefault(); },{passive:false});
   const end=e=>{ for(const t of e.changedTouches){ if(t.identifier===sid){ sid=null; R.input.x=R.input.z=0; show(false); }
-      if(jids.delete(t.identifier)&&!jids.size){ R.input.hold=false; jb.style.background=''; } } };
+      if(jids.delete(t.identifier)&&!jids.size){ R.input.hold=false; jb.classList.remove('on'); } } };
   window.addEventListener('touchend',end); window.addEventListener('touchcancel',end);
   document.addEventListener('gesturestart',e=>e.preventDefault());
+  document.addEventListener('contextmenu',e=>e.preventDefault());
 }
+
+// ---------------------------------------------------------------- the frame
+// Each screen refresh the game steps in 1/120 s slices, then the picture is drawn. On screens faster
+// than 60 Hz only every other refresh is drawn (the game still steps each time), the title is drawn
+// at half that, and if the phone cannot keep up the picture gets fewer pixels (DPR_STEPS; it does not
+// go back up in the same visit). PACE.base: the quickest steady refresh seen (a median of 31 frames).
+const PACE={dpr:2,base:0,buf:[],skip:false,n:0,lastDraw:0,acc:0,cnt:0,winT:0,cool:2,pend:0};
+R.pace=PACE;
+function paceFrame(ms){
+  if(ms>0&&ms<80){ const b=PACE.buf; b.push(ms); if(b.length>=31){ b.sort((x,y)=>x-y); const m=b[15]; b.length=0; PACE.base=PACE.base?Math.min(PACE.base,m):m; PACE.skip=PACE.base<11; } }
+  PACE.n++;
+  return PACE.n%((PACE.skip?2:1)*(R.msg==='title'?2:1))===0;
+}
+function paceDrawn(now){
+  const d=now-PACE.lastDraw; PACE.lastDraw=now;
+  if(R.msg||R.paused||document.hidden||d>200||!PACE.base||blit){ PACE.acc=PACE.cnt=PACE.winT=0; return; }
+  if(PACE.cool>0){ PACE.cool-=d/1000; return; }
+  PACE.acc+=d; PACE.cnt++; PACE.winT+=d;
+  if(PACE.winT<2000) return;
+  const avg=PACE.acc/PACE.cnt, target=PACE.base*(PACE.skip?2:1);
+  PACE.acc=PACE.cnt=PACE.winT=0; PACE.avg=avg;
+  if(avg>target*1.3&&Math.min(PACE.dpr,window.devicePixelRatio||1)>1){ const i=DPR_STEPS.indexOf(PACE.dpr); if(i>=0&&i<DPR_STEPS.length-1){ PACE.dpr=DPR_STEPS[i+1]; size(); PACE.cool=3; } }
+}
+// what moves with real time even while the game stands still for a hit: the shake, the glow of the
+// cushion, the title's camera, the room's sounds
+function vis(dt){
+  R.shake=(R.shake||0)*Math.pow(0.004,dt);
+  R.cpT=Math.max(0,(R.cpT||0)-dt*1.4);
+  if(R.msg==='title'){ R.titleT=(R.titleT||0)+dt; R.camX=WX-330-80*(0.5-0.5*Math.cos(R.titleT*0.15)); }
+  const S=window.NEKO_ROOM_SOUND; if(S&&S.frame) S.frame(R,N,SAW,dt);
+}
+R.paused=false;
+R.setPaused=function(on){
+  on=!!on; if(on===R.paused) return;
+  R.paused=on; R.pauseDrawn=false; if(R.releaseTouch) R.releaseTouch(); R.input.jump=false;
+  const S=window.NEKO_ROOM_SOUND; if(S&&S.pause) S.pause(on);
+};
+R.toTitle=()=>{ R.setPaused(false); P.hideQuote(); if(AU&&AU.stopMusic) AU.stopMusic(1.2); toTitle(); };
 
 // ---------------------------------------------------------------- start
 function init(img,pimg){
@@ -677,14 +920,22 @@ function init(img,pimg){
   propMat=new T3.MeshBasicMaterial({map:propTex,vertexColors:true,alphaTest:0.5,side:2});
   propMat2=new T3.MeshBasicMaterial({map:propTex,vertexColors:true,side:2});
   edgeMat=new T3.LineBasicMaterial({color:C('#1a110a')});
-  buildRoom(); buildProps(); for(const gt of GATES) buildGate(gt); for(const b of BRIDGES) buildBridge(b); buildSaw(); buildCat(); buildParts();
-  reset(true); size(); hud(); R.msg='title';
+  try{ findEyes(cv.getContext('2d')); }catch(_){}
+  try{ fxTex=makeFxTex(); }catch(_){ fxTex=null; }
+  buildRoom(); buildProps(); for(const gt of GATES) buildGate(gt); for(const b of BRIDGES) buildBridge(b); buildSaw(); buildCat();
+  if(fxTex){ buildLight(); fxDyn=new Dyn(200,false,2); fxAdd=new Dyn(220,true,4); }
+  reset(true); size(); hud(); R.msg='title'; titleScene();
   window.addEventListener('resize',size);
   controls();
   R.ready=true;
   let last=null;
-  const loop=now=>{ requestAnimationFrame(loop); if(last===null) last=now; let dt=Math.min(0.05,(now-last)/1000); last=now;
-    while(dt>0){ const s=Math.min(dt,1/120); sim(s); dt-=s; } draw(); };
+  const loop=now=>{ requestAnimationFrame(loop); if(last===null) last=now; const ms=now-last; last=now;
+    const vdt=Math.min(0.05,ms/1000), drawNow=paceFrame(ms);
+    if(R.paused){ if(!R.pauseDrawn){ R.pauseDrawn=true; draw(0.0001); } return; }
+    let dt=vdt; if(R.hitStop>0){ const h=Math.min(R.hitStop,dt); R.hitStop-=h; dt-=h; }
+    while(dt>0){ const s=Math.min(dt,1/120); sim(s); dt-=s; }
+    vis(vdt); PACE.pend+=vdt;
+    if(drawNow){ draw(Math.min(0.1,PACE.pend)); PACE.pend=0; paceDrawn(now); } };
   requestAnimationFrame(loop);
 }
 const img=new Image(), pimg=new Image(); let n=0; const go=()=>{ if(++n===2) init(img,pimg); };

@@ -13,7 +13,7 @@ html{--serif:'Shippori Mincho','Hiragino Mincho ProN','Yu Mincho',serif;--displa
 html,body{margin:0;height:100%;background:#050407;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#f3ead8}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block}
 /* ---- the flat game's HUD, story, toast and game over (index.html), copied as they are ---- */
-#msg{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(118px,calc(env(safe-area-inset-right) + 118px));
+#msg{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(62px,calc(env(safe-area-inset-right) + 62px));
   padding:6px 10px;border-radius:999px;background:#0008;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;z-index:20}
 #lifeHud{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:20;
   padding:5px 7px;border-radius:10px;background:rgba(0,0,0,.42);pointer-events:none;backdrop-filter:blur(4px)}
@@ -24,7 +24,8 @@ html,body{margin:0;height:100%;background:#050407;overflow:hidden;touch-action:n
 #lifeHud.last .lifeCat:not(.lost){animation:heart 1s ease-in-out infinite}
 @keyframes heart{0%,100%{transform:scale(1)}15%{transform:scale(1.35)}30%{transform:scale(1)}}
 
-body.nohud #stickBase,body.nohud #stickKnob,body.nohud #jump,body.nohud #hint{opacity:0;pointer-events:none}
+body.nohud #stickBase,body.nohud #stickKnob,body.nohud #jump,body.nohud #hint,body.nohud #vig,body.nohud #lifeHud,body.nohud #msg{opacity:0;pointer-events:none}
+#lifeHud,#msg,#vig{transition:opacity .4s ease}
 #story{position:fixed;inset:0;z-index:40;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
   opacity:0;visibility:hidden;transition:opacity .6s ease,visibility .6s;padding:8vh 8vw;box-sizing:border-box;text-align:center}
 #story.show{opacity:1;visibility:visible}
@@ -83,7 +84,10 @@ body.nohud #stickBase,body.nohud #stickKnob,body.nohud #jump,body.nohud #hint{op
 #quote.on{background:rgba(0,0,0,.6)}
 #quote.on span{opacity:1;transition-delay:.12s}
 /* ---- title (the flat game's lettering, without its animated scene) ---- */
-#titleScreen{position:fixed;inset:0;z-index:50;background:#07080f;display:flex;align-items:center;cursor:pointer;transition:opacity .9s ease,visibility .9s ease}
+#titleScreen{position:fixed;inset:0;z-index:50;display:flex;align-items:center;cursor:pointer;transition:opacity .9s ease,visibility .9s ease;
+  background:linear-gradient(90deg,rgba(5,6,12,.97) 0%,rgba(5,6,12,.9) 28%,rgba(5,6,12,.55) 52%,rgba(5,6,12,.16) 78%,rgba(5,6,12,.1) 100%),linear-gradient(0deg,rgba(5,6,12,.6),rgba(5,6,12,0) 30%)}
+.titleBest{margin-top:14px;font:600 12px/1 var(--serif);letter-spacing:.16em;color:#b9b0d8;opacity:0;min-height:12px}
+#titleScreen .titleBest{animation:rise 1.4s ease 2s forwards}
 #titleScreen.hide{opacity:0;visibility:hidden;pointer-events:none}
 .titleText{margin-left:max(7vw,calc(env(safe-area-inset-left) + 24px));color:#efe6d6}
 .tagline{font:500 clamp(12px,1.9vw,17px)/1.6 var(--serif);letter-spacing:.14em;opacity:0}
@@ -106,10 +110,48 @@ body.nohud #stickBase,body.nohud #stickKnob,body.nohud #jump,body.nohud #hint{op
 /* ---- the prototype's own touch controls (it walks in eight ways) ---- */
 .touch-only{display:none}
 body.touch .touch-only{display:block}
-#stickBase{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(243,234,216,.35);background:rgba(243,234,216,.08);pointer-events:none;display:none}
-#stickKnob{position:fixed;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(243,234,216,.45);pointer-events:none;display:none}
-#jump{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:26px;width:88px;height:88px;border-radius:50%;border:1px solid #ffffff44;background:#ffffff22;color:#fff;font-size:17px;line-height:88px;text-align:center;font-weight:700}
-#hint{position:fixed;left:calc(24px + env(safe-area-inset-left));bottom:22px;font-size:12px;opacity:.55;pointer-events:none}
+#stickBase{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(243,234,216,.32);background:radial-gradient(circle,rgba(243,234,216,.02) 40%,rgba(243,234,216,.1) 100%);box-shadow:0 0 18px rgba(0,0,0,.35);pointer-events:none;display:none;z-index:12}
+#stickKnob{position:fixed;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(255,250,240,.62),rgba(243,234,216,.34));box-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:none;display:none;z-index:12}
+#jump{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;border:1px solid #ffffff44;background:#ffffff1c;color:#fff;font:700 15px/88px system-ui,-apple-system,sans-serif;letter-spacing:.06em;text-align:center;z-index:12;
+  transition:transform .08s ease,background-color .08s ease,opacity .5s ease;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+#jump.on{transform:scale(.92);background:rgba(243,234,216,.3)}
+body.learned #jump:not(.on){background:transparent;color:rgba(255,255,255,.4);border-color:rgba(255,255,255,.22)}
+body.swap #jump{right:auto;left:calc(22px + env(safe-area-inset-left))}
+#hint{position:fixed;left:calc(24px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));font:600 12px/1.4 var(--serif);letter-spacing:.08em;opacity:.6;pointer-events:none;z-index:12}
+body.swap #hint{left:auto;right:calc(24px + env(safe-area-inset-right))}
+body.moved #hint{opacity:0!important}
+/* the soft dark round the edges (drawn once; nothing redrawn per frame) */
+#vig{position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(ellipse 75% 70% at 50% 45%,rgba(0,0,0,0) 60%,rgba(4,3,10,.42) 100%)}
+/* pause, settings and the stage-clear card (the flat game's sheets) */
+#pauseBtn{position:fixed;top:max(6px,env(safe-area-inset-top));right:max(10px,calc(env(safe-area-inset-right) + 10px));width:44px;height:44px;padding:0;
+  border-radius:12px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.42);color:#fff;font:700 14px/1 system-ui;letter-spacing:-1px;z-index:60;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);touch-action:manipulation}
+#pauseBtn:active{transform:scale(.94);background:rgba(255,255,255,.16)}
+body.nohud #pauseBtn{opacity:0;pointer-events:none}
+.sheet{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;background:rgba(8,8,20,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);touch-action:manipulation}
+.sheet.show{display:flex}
+.sheet .box{min-width:min(86vw,320px);max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:18px 26px 16px;border-radius:16px;background:#17162c;border:1px solid #34305e;color:#efe9ff;display:flex;flex-direction:column;gap:8px}
+.sheet h2{margin:0 0 4px;font:italic 600 28px/1 var(--display);letter-spacing:.04em;background:linear-gradient(105deg,#8fd3ff,#8b7dff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.sheet button.item{background:none;border:0;min-height:40px;padding:6px 2px;text-align:left;color:#efe9ff;font:700 17px/1.2 var(--serif);letter-spacing:.14em;cursor:pointer}
+.sheet button.item:active,.sheet button.item:focus-visible{color:#9fdcff}
+.sheet label{display:grid;grid-template-columns:5.5em 1fr 2.6em;align-items:center;gap:10px;min-height:40px;font:600 14px/1 var(--serif);letter-spacing:.08em}
+.sheet input[type=range]{width:100%;accent-color:#7f9dff;height:28px}
+.sheet input[type=checkbox]{justify-self:start;width:24px;height:24px;margin:0;accent-color:#7f9dff}
+.sheet .val{font:600 12px/1 system-ui;opacity:.7;text-align:right}
+#result{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);opacity:0;visibility:hidden;transition:opacity .5s ease,visibility .5s;color:#fff;text-align:center}
+#result.show{opacity:1;visibility:visible}
+#result .rno{font:800 clamp(12px,1.8vw,15px)/1 system-ui;letter-spacing:.35em;opacity:.6}
+#result .rname{margin-top:8px;font:700 clamp(24px,5vw,40px)/1.1 var(--serif);letter-spacing:.12em}
+#result .rrule{width:min(50vw,280px);height:1px;margin:14px auto;background:linear-gradient(90deg,transparent,#fff,transparent);opacity:.6}
+#result .rrow{display:flex;justify-content:center;gap:22px;font:600 clamp(14px,2.2vw,18px)/1.9 var(--serif);letter-spacing:.14em}
+#result .rrow b{font:700 clamp(16px,2.6vw,21px)/1.7 system-ui;letter-spacing:.06em;min-width:4.5em;text-align:left}
+#result .rbest{margin-top:8px;font:600 12px/1.4 var(--serif);letter-spacing:.16em;color:#b3bdff;min-height:1.4em}
+#result .rbest.new{color:#9fdcff;text-shadow:0 0 12px rgba(120,190,255,.6)}
+#result .rtap{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));right:max(22px,env(safe-area-inset-right));font:600 11px system-ui;letter-spacing:.2em;opacity:.35}
+#result .rin{opacity:0;transform:translateY(8px);transition:opacity .8s ease,transform .8s ease}
+#result.show .rin{opacity:1;transform:none}
+#result.show .rin:nth-child(2){transition-delay:.15s}#result.show .rin:nth-child(3){transition-delay:.3s}#result.show .rin:nth-child(4){transition-delay:.55s}#result.show .rin:nth-child(5){transition-delay:.75s}#result.show .rin:nth-child(6){transition-delay:1s}
+#fps{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(6px,env(safe-area-inset-bottom));z-index:95;font:600 10px/1.3 ui-monospace,monospace;color:#9f9;background:#0008;padding:2px 5px;border-radius:4px;pointer-events:none;display:none}
+@media (prefers-reduced-motion:reduce){#titleScreen .tagline,#titleScreen .titleName,#titleScreen .titleSub,#titleScreen .titleMenu,#titleScreen .titleBest{animation-duration:.01s!important;animation-delay:0s!important}}
 #stickBase,#stickKnob,#jump,#hint{transition:opacity .5s ease}
 #turn{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#050407;font-size:18px;z-index:90}
 @media (orientation:portrait) and (pointer:coarse){ #turn{display:flex} }
@@ -117,8 +159,10 @@ body.touch .touch-only{display:block}
 </head>
 <body class="nohud">
 <canvas id="view"></canvas>
+<div id="vig"></div>
 <div id="lifeHud" aria-label="残機 9"><div id="lifeCats"></div></div>
 <div id="msg">STAGE 1</div>
+<button id="pauseBtn" type="button" aria-label="一時停止">❚❚</button>
 <div id="stickBase"></div><div id="stickKnob"></div>
 <div id="jump" class="touch-only">JUMP</div>
 <div id="hint" class="touch-only">左側を押して歩く</div>
@@ -147,8 +191,33 @@ body.touch .touch-only{display:block}
     <h1 class="titleName">Neko <em>Nine</em></h1>
     <div class="titleSub">ANOTHER SIDE　·　見下ろし試作</div>
     <div class="titleMenu"><button type="button" class="primary" id="startBtn">はじめから</button></div>
+    <div class="titleBest" id="titleBest"></div>
   </div>
 </div>
+<div id="result" aria-hidden="true"><div>
+  <div class="rin rno">STAGE 1</div>
+  <div class="rin rname">はじまりの廊下</div>
+  <div class="rin rrule"></div>
+  <div class="rin rrow"><span>タイム</span><b id="rTime"></b></div>
+  <div class="rin rrow"><span>ミス</span><b id="rMiss"></b></div>
+  <div class="rin rbest" id="rBest"></div>
+</div><div class="rtap">TAP ▶</div></div>
+<div id="pause" class="sheet" aria-hidden="true"><div class="box">
+  <h2>Pause</h2>
+  <button class="item" id="btnResume" type="button">つづける</button>
+  <button class="item" id="btnPauseSettings" type="button">設定</button>
+  <button class="item" id="btnQuit" type="button">タイトルへもどる</button>
+</div></div>
+<div id="settings" class="sheet" aria-hidden="true"><div class="box">
+  <h2>Settings</h2>
+  <label for="volMusic">BGM<input id="volMusic" type="range" min="0" max="100" step="5"><span class="val" id="volMusicV"></span></label>
+  <label for="volSe">効果音<input id="volSe" type="range" min="0" max="100" step="5"><span class="val" id="volSeV"></span></label>
+  <label for="swapControls">左右入替<input id="swapControls" type="checkbox"><span class="val"></span></label>
+  <label for="vibrate" id="vibrateRow">ふるえ<input id="vibrate" type="checkbox"><span class="val"></span></label>
+  <button class="item" id="btnFull" type="button" hidden>全画面にする</button>
+  <button class="item" id="btnSettingsClose" type="button">とじる</button>
+</div></div>
+<div id="fps"></div>
 <div id="turn">横にしてください</div>
 <script>window.NEKO_SE_BASE="../../audio/se/";</script>
 <script src="../../js/vendor/three.min.js"></script>
@@ -157,6 +226,8 @@ body.touch .touch-only{display:block}
 <script src="../../js/ink-stage1.js"></script>
 <script src="props.js"></script>
 <script src="present.js"></script>
+<script src="sound.js"></script>
 <script src="room1.js"></script>
+<script src="ui.js"></script>
 </body>
 </html>
