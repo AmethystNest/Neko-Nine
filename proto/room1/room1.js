@@ -9,11 +9,11 @@
 // so the light is worked out per corner and kept as the shapes' colours.
 (function(){
 'use strict';
-const T3=window.THREE, INK=window.NEKO_INK_STAGE1, AU=window.NEKO_AUDIO, PRO=window.NEKO_ROOM_PROPS;
+const T3=window.THREE, INK=window.NEKO_INK_STAGE1, AU=window.NEKO_AUDIO, PRO=window.NEKO_ROOM_PROPS, P=window.NEKO_PRESENT;
 // the game's recorded sounds sit two folders up from this page
 if(window.NEKO_SE_BASE&&window.fetch){ const f0=window.fetch.bind(window); window.fetch=(u,o)=>f0(typeof u==='string'&&u.indexOf('./audio/se/')===0?window.NEKO_SE_BASE+u.slice(11):u,o); }
 const TILE=40, COLS=46, ROWS=8, WX=COLS*TILE, WZ=ROWS*TILE, TAU=Math.PI*2;
-const SPEED=190, ACC=1260, FRIC=1380, TURNK=2.2, AIRK=0.55, JUMP=340, GRAV=1300, FALLK=1.3, CUTK=0.45, COYOTE=0.09, CR=12;
+const SPEED=190, ACC=1260, FRIC=1380, TURNK=2.2, AIRK=0.55, JUMP=470, GRAV=1500, FALLK=1.3, CUTK=0.45, COYOTE=0.09, CR=12;
 const WALLH=230, CP_X=20*TILE+20;
 // ---------------------------------------------------------------- the layout
 // holes: whole columns with no floor (the bridges and a gap to jump)
@@ -27,7 +27,7 @@ const GATES=[
   {x:27*TILE+20, z0:0, z1:3*TILE, kind:'row', trig:1010},
   {x:38*TILE+20, z0:0, z1:WZ, kind:'under'}
 ];
-const GT=14, GH=64, G_RISE=0.12;
+const GT=14, GH=84, G_RISE=0.12;
 // the robot vacuum: waits on its dock, wakes when Nine passes, steers after Nine (it never backs up),
 // and its battery runs out just short of the second calendar
 const SAW={x0:19*TILE+30, z0:40, wake:21*TILE, stop:28*TILE, sp:150, vxMin:60, R:26, H:12};
@@ -416,10 +416,8 @@ function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol||1; if(x!==undefi
 
 // ---------------------------------------------------------------- state
 const N={};
-// a few quiet lines on the way, once a run (no 、 or 。 in the game's own words)
-const BEATS=[{x:900,t:'君のつくえ　書類が山になったまま'},{x:1450,t:'玄関に君の靴がない'}];
 function reset(full){
-  if(full){ R.lives=9; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; R.runT=0; R.seen=new Set(); }
+  if(full){ R.lives=P.LIVES; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; }
   Object.assign(N,{x:R.cp.x,z:R.cp.z,y:0,vx:0,vz:0,vy:0,ground:true,dir:0,walk:0,land:0,dead:0,blink:2,clear:false,idle:0,fade:0});
   R.clearT=0; R.shake=0;
   for(const b of BRIDGES) b.last=bridgeSide(b);
@@ -428,12 +426,25 @@ function reset(full){
   Object.assign(SAW,{x:SAW.x0,z:SAW.z0,st:'idle',sink:0,up:0,spin:0,lastCut:'',head:Math.PI/2,stopT:0});
   R.camX=Math.max(330,Math.min(WX-330,N.x+20)); R.camLead=0; R.coyote=0;
 }
-function toast(s,t){ const el=document.getElementById('toast'); if(!el) return; el.textContent=s; el.classList.remove('off'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.add('off'),t||1400); }
-function hud(){ const el=document.getElementById('lives'); if(el) el.textContent=String(R.lives); }
+function toast(s){ P.toast(s); }
+function hud(lost){ P.updateLifeUI(R.lives,lost); }
+// a miss costs a life at once, as in the flat game: the cat at the end of the row goes, and Nine
+// says one line over the darkened screen (none when it was the last one: the game over says it)
 function die(why){
   if(N.dead) return; N.dead=0.0001; N.why=why;
+  R.lives=Math.max(0,R.lives-1); hud(true);
+  if(R.lives>0) P.showQuote(P.deathQuote(R.lives,why==='saw'?'robo':why==='fall'?'pit':null));
   if(why==='fall'){ snd('death',0.8); return; }
   snd('death'); shake(7); flash('#fff4e0',200); emit('puff',N.x,N.y+18,N.z,10,90,70);
+}
+const RESPAWN_WAIT=1.05;
+function gameOver(){
+  R.msg='over';
+  if(AU&&AU.ready){ AU.play('gameover'); if(AU.stopMusic) AU.stopMusic(2.5); }
+  P.showGameOver('STAGE 1'+(R.cp.x>=CP_X?' の道しるべから':' から'),()=>{
+    R.lives=P.LIVES; reset(false); hud();
+    R.msg='story'; P.showStory([],P.STAGE1,startPlay);
+  },name=>snd(name));
 }
 function gateBox(gt){ return {x0:gt.x-GT/2, x1:gt.x+GT/2, z0:gt.zr, z1:gt.zr+gt.len, h:GH*gt.k}; }
 function hitsGate(x,z,y){
@@ -452,22 +463,17 @@ function sim(dt){
     if(t0<0.45&&t>=0.45) snd('goal');
     if(t0<1.0&&t>=1.0){ snd('meow',0.7); flash('#bccbe8',600); }
     if(t>0.35){ N.dir=6; N.vz=-60; N.z+=N.vz*dt; N.walk+=60*dt; N.fade=Math.min(1,(t-0.35)/0.8); }
-    if(t0<1.6&&t>=1.6) showMsg('clear');
+    // as in the flat game the door leads straight on to the next stage's story; the prototype ends there
+    if(t0<1.7&&t>=1.7){ R.msg='story'; P.setHud(false); P.showStory(P.STAGE2.story,P.STAGE2,toTitle); }
     return;
   }
   if(N.dead){
     N.dead+=dt;
     if(N.why==='fall'){ N.vy-=GRAV*dt; N.y+=N.vy*dt; }
-    if(N.dead>1.0){
-      R.lives--; hud();
-      if(R.lives<=0){ toast('おしまい　はじめから',1800); snd('gameover'); reset(true); hud(); }
-      else { toast('あと '+R.lives,1100); reset(false); }
-      emit('glow',N.x,14,N.z,10,60,50);
-    }
+    if(R.lives<=0){ if(N.dead>0.9&&R.msg!=='over') gameOver(); return; }
+    if(N.dead>RESPAWN_WAIT){ P.hideQuote(); reset(false); snd('meow',0.45); emit('glow',N.x,14,N.z,10,60,50); }
     return;
   }
-  R.runT=(R.runT||0)+dt;
-  for(let i=0;i<BEATS.length;i++) if(N.x>=BEATS[i].x&&!(R.seen||(R.seen=new Set())).has(i)){ R.seen.add(i); toast(BEATS[i].t,2600); }
   // input
   let ix=R.input.x, iz=R.input.z; const il=Math.hypot(ix,iz); if(il>1){ ix/=il; iz/=il; }
   const tx=ix*SPEED, tz=iz*SPEED, ak=(N.ground?1:AIRK)*dt;
@@ -510,7 +516,7 @@ function sim(dt){
   // the bridges creak as they turn, when they are near
   for(const b of BRIDGES){ const s=bridgeSide(b); if(s===-1&&b.last!==-1) snd('slide',0.55,(b.c0+b.c1+1)*TILE/2); b.last=s; }
   // checkpoint
-  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここから'); snd('checkpoint'); emit('glow',CP_X,10,30,14,70,60); }
+  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここからまた歩ける'); snd('checkpoint'); emit('glow',CP_X,10,30,14,70,60); }
   // gates
   for(const gt of GATES){
     if(gt.st==='down'){
@@ -593,19 +599,23 @@ function size(){
   cam.updateProjectionMatrix();
 }
 
-function showMsg(kind){
-  R.msg=kind; const el=document.getElementById('msg'); if(!el) return;
-  el.classList.remove('off');
-  el.querySelector('h1').textContent=kind==='clear'?'そとへ':'はじまりの廊下';
-  el.querySelector('p').textContent=kind==='clear'?'扉の外は雨のにおいがした\n残りの命 '+R.lives+'　'+(R.runT||0).toFixed(1)+'秒':'君が帰ってこない夜が三日つづいた\nだから今度はぼくが君を探しにいく';
-  el.querySelector('.go').textContent=kind==='clear'?'もう一度':'はじめる';
+function toTitle(){
+  R.msg='title'; P.setHud(false); reset(true); hud();
+  const el=document.getElementById('titleScreen'); if(el){ el.classList.remove('hide'); }
 }
+function startPlay(){
+  R.msg=null; P.setHud(true); hud();
+  if(AU&&AU.ready) AU.music('hall');
+  if(!R.hinted){ R.hinted=true; setTimeout(()=>toast(document.body.classList.contains('touch')?'左側で歩く　右側で跳ぶ':'矢印で歩く　スペースで跳ぶ'),600); }
+}
+// from the title: the prologue, then the stage's own story and its card, then play (js/main.js)
 R.start=function(){
-  const el=document.getElementById('msg'); if(el) el.classList.add('off');
-  if(R.msg==='clear'){ reset(true); hud(); }
-  R.msg=null;
-  if(AU){ if(!AU.ctx) AU.init(); AU.unlock(); AU.music('hall'); AU.play('start'); }
-  if(!R.hinted){ R.hinted=true; toast(document.body.classList.contains('touch')?'左側で歩く　右側で跳ぶ':'矢印で歩く　スペースで跳ぶ',3200); }
+  if(R.msg!=='title') return;
+  if(AU){ if(!AU.ctx) AU.init(); AU.unlock(); AU.play('start'); }
+  const el=document.getElementById('titleScreen'); if(el) el.classList.add('hide');
+  reset(true); hud(); R.msg='story';
+  P.instant=true;
+  P.showStory(P.PROLOGUE,null,()=>P.showStory(P.STAGE1.story,P.STAGE1,startPlay));
 };
 R.parts=PARTS; R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset;
 
@@ -614,10 +624,12 @@ function controls(){
   const keys={};
   const upd=()=>{ R.input.x=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0); R.input.z=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0); };
   window.addEventListener('keydown',e=>{ if(e.repeat) return; keys[e.code]=true;
-    if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ'){ if(R.msg) R.start(); else { R.input.jump=true; R.input.hold=true; } e.preventDefault(); }
-    if(e.code==='Enter'&&R.msg) R.start(); upd(); });
+    if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ'||e.code==='Enter'){ e.preventDefault();
+      if(R.msg==='title') R.start(); else if(R.msg==='story') P.skipStory(); else if(!R.msg&&e.code!=='Enter'){ R.input.jump=true; R.input.hold=true; } }
+    upd(); });
   window.addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ') R.input.hold=!!(keys.Space||keys.KeyZ||keys.KeyJ); upd(); });
-  const msg=document.getElementById('msg'); if(msg) msg.addEventListener('click',()=>R.start());
+  const ts=document.getElementById('titleScreen'); if(ts) ts.addEventListener('click',()=>R.start());
+  P.wire(n=>snd(n));
   // touch: a stick wherever the left half is pressed, JUMP on the right
   const base=document.getElementById('stickBase'), knob=document.getElementById('stickKnob'), jb=document.getElementById('jump');
   let sid=null, sx=0, sy=0; const jids=new Set();
@@ -666,7 +678,7 @@ function init(img,pimg){
   propMat2=new T3.MeshBasicMaterial({map:propTex,vertexColors:true,side:2});
   edgeMat=new T3.LineBasicMaterial({color:C('#1a110a')});
   buildRoom(); buildProps(); for(const gt of GATES) buildGate(gt); for(const b of BRIDGES) buildBridge(b); buildSaw(); buildCat(); buildParts();
-  reset(true); size(); hud();
+  reset(true); size(); hud(); R.msg='title';
   window.addEventListener('resize',size);
   controls();
   R.ready=true;
