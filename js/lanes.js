@@ -567,7 +567,7 @@ const L={
     for(let x=-PADW;x<W+PADW;x+=bw) g.drawImage(I.base,x,G-bh,bw,bh);
     g.clearRect(634,162,100,92);
     const h=window.NEKO_INK_STAGE1.winHole;
-    g.drawImage(I.win,634-h[0]*2,162-h[1]*2,I.win.width*2,I.win.height*2);
+    if(!this.sol) g.drawImage(I.win,634-h[0]*2,162-h[1]*2,I.win.width*2,I.win.height*2);
   },
   hallLamps(W){ const out=[]; for(let x=455;x<W+PADW;x+=640) out.push(x); return out; },
   // a card on the wall: drawn at twice the size, with its cut edge, its thickness and its shadow on the wall
@@ -592,6 +592,7 @@ const L={
   },
   hallCards(W){
     const S=this.scene, T3=this.T3, ZB=ZW-34, I=this.inkS;
+    if(this.sol){ this.blkFixtures(W); return; }
     // the night behind the window, and the moon a little in front of it
     const sky=mkcv(240,200), kg=sky.getContext('2d'), gr=kg.createLinearGradient(0,0,0,200); gr.addColorStop(0,'#141634'); gr.addColorStop(1,'#33305e'); kg.fillStyle=gr; kg.fillRect(0,0,240,200);
     for(let i=0;i<70;i++){ kg.fillStyle='rgba(255,248,220,'+(0.35+hsh(i)*0.6)+')'; kg.fillRect(hsh(i*3.1)*240|0,hsh(i*7.7)*200|0,hsh(i*5.3)<0.2?2:1,hsh(i*5.3)<0.2?2:1); }
@@ -705,6 +706,7 @@ const L={
     // the floor, and none of them is a card)
     const popMat=this.mat({map:I?this.tex(I.gate):this.tex(this.popCv,false),transparent:true,alphaTest:0.5});
     const popEdge=this.mat({map:popMat.map,color:new T3.Color(CARD_EDGE),transparent:true,alphaTest:0.5});
+    const gateMats=this.sol?(()=>{ const sd=this.col('#4a2c18'), tp=this.col('#7a4c2b'); return [sd,sd,tp,sd,popMat,popMat]; })():null;
     const slitMat=this.mat({map:this.tex(this.slitCv,false),transparent:true,depthWrite:false});
     // a page: ruled paper on both faces, white along its cut sides
     if(!this.pageCv){
@@ -805,8 +807,9 @@ const L={
         for(const c of e.C){
           const l=c.lane, z=laneZ(l), d=l?ZM-ZW:ZF-ZM;
           const sl=new T3.Mesh(this.unitPlane,slitMat); sl.rotation.x=-Math.PI/2; sl.scale.set(e.w+16,d*0.55,1); sl.position.set(e.x+e.w/2,-G+0.8,z); sl.renderOrder=5; S.add(sl);
-          const m=new T3.Mesh(this.unitPlane,popMat), ed=new T3.Mesh(this.unitPlane,popEdge);
-          m.scale.set(e.w+2,e.h,1); ed.scale.copy(m.scale); m.renderOrder=8; ed.renderOrder=7; S.add(m); if(!I) S.add(ed);
+          // (version A made solid: the board has its thickness, its picture on both faces)
+          const m=this.sol?new T3.Mesh(this.unitBox,gateMats):new T3.Mesh(this.unitPlane,popMat), ed=new T3.Mesh(this.unitPlane,popEdge);
+          m.scale.set(e.w+2,e.h,this.sol?12:1); ed.scale.copy(m.scale); m.renderOrder=8; ed.renderOrder=7; S.add(m); if(!I) S.add(ed);
           this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const p=e.pose(l), r=e.h*Math.sin(p.a*Math.PI/2), sh=p.shake?Math.sin(w.t*70)*2:0;
             sl.position.x=e.x+e.w/2+sh; m.visible=ed.visible=r>0.5; if(!m.visible) return;
             const y=-G+r-e.h/2; m.position.set(e.x+e.w/2,y,z); ed.position.set(e.x+e.w/2,y+1.6,z-2.4); });
@@ -821,7 +824,8 @@ const L={
         const blocks=e.F.map(f=>{ const m=this.block(f.a,f.b-f.a,f.lane,T,0,undefined,theme); S.add(m); return m; });
         e.F.forEach((f,k)=>{ const m=blocks[k], z=m.position.z, base=m.position.y, full=f.b-f.a;
           this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const s=e.F[k]; m.visible=s.on!==false&&s.w>0.5; if(!m.visible) return; m.scale.x=s.w/full; m.position.set(s.x+s.w/2,base,z); }); });
-        if(I){
+        if(this.sol) this.blkSaw(e,i);
+        else if(I){
           // the saw blade: its centre over the cut, turning as it runs; it stops where the floor ends
           const fr=I.saw.map(cv=>this.bill(cv,{shadow:false}));
           this.dyn.push(w=>{ const e=w.ents[i]; if(!e) return; const k=e.st==='go'?Math.floor(e.snip*14)%3:0, z=laneZ(e.laneT());
@@ -906,6 +910,9 @@ const L={
     this.inkS=this.inkOn(w)?this.ink1:null;
     // the block version of stage 1 (js/lanes-blocks.js): the room and its things as lit 3D shapes
     this.blk=!!(this.inkS&&this.blkWall);
+    // or the drawn hallway (version A) with what stands in it made solid: the gates, the saw blade, the door
+    // and what hangs on the wall
+    this.sol=!!(this.inkS&&!this.blk&&this.blkSolid); this.lamps3=null;
     const T3=this.T3, R=this.R, theme=w.def.theme, T=R.TH[theme], W=w.W, hall=theme==='hall', home=theme==='home';
     const S=this.scene=new T3.Scene();
     this.laneTops=[[],[]]; this.laneLit=-1;
@@ -1015,7 +1022,7 @@ const L={
     }
     // sprites at their depth
     this.sprites=[];
-    if(w.goal&&hall){ if(this.blk) this.blkDoor(w); else { const m=this.bill(this.spr.door,{shadow:false}); this.at(m,w.goal.x,G,ZW+4); } }
+    if(w.goal&&hall){ if(this.blk||this.sol) this.blkDoor(w); else { const m=this.bill(this.spr.door,{shadow:false}); this.at(m,w.goal.x,G,ZW+4); } }
     for(const e of th.box){ const s=e.solids[0], m=this.bill(this.spr.box); this.at(m,s.x+s.w/2,s.y+s.h+2,laneZ(e.lane||0)); }
     if(th.robo){
       const e=th.robo, a=this.bill(this.spr.robo), b=this.bill(this.spr.roboLit);

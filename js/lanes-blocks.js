@@ -71,7 +71,7 @@ Geo.prototype.make=function(T3,lamps,o){
 };
 
 Object.assign(L,{
-  blkWall:true,
+  blkWall:false, blkSolid:true,
   bc(h){ const m=this.bcc||(this.bcc={}); return m[h]||(m[h]=new this.T3.Color(h)); },
   bmix(a,b,k){ return this.bc(a).clone().lerp(this.bc(b),k); },
   vmat(o){ return this.mat(Object.assign({vertexColors:true},o)); },
@@ -113,6 +113,14 @@ Object.assign(L,{
     wood.box((wx0+wx1)/2,-120,ZW+2,wx1-wx0,6,4,this.bc('#5a3820'),true);
     wood.box((wx0+wx1)/2,-(y0+14),ZW+8,wx1-wx0,28,16,this.bc('#3e2a1c'),true);
     S.add(this.bmesh(wall)); S.add(this.bmesh(wood));
+    this.blkFixtures(W);
+    this.floorMats=[0,1].map(l=>{ const m=this.vmat(); m.userData.base=new T3.Color(1,1,1); this.laneTops[l].push(m); return m; });
+  },
+  // what hangs on the hall's wall, in 3D: the window's frame with the night behind it, the photo in its
+  // frame and the lamps. Used by the block room, and on its own over the drawn wall of version A
+  blkFixtures(W){
+    const T3=this.T3, S=this.scene, I=this.inkS, hx0=634, hx1=734, hy0=162, hy1=254;
+    if(!this.lamps3){ this.bcc={}; this.blkEdge=null; this.lamps3=this.hallLamps(W).map(lx=>[lx,-200,ZW+40]); }
     // the window: the night behind, a deep frame, a sash and a sill
     {
       const sky=document.createElement('canvas'); sky.width=240; sky.height=200; const kg=sky.getContext('2d'), gr=kg.createLinearGradient(0,0,0,200);
@@ -152,7 +160,6 @@ Object.assign(L,{
         const b=new T3.Mesh(this.unitBox,bulb); b.scale.set(8,6,8); b.position.set(lx,-200,ZW+22); S.add(b);
       }
     }
-    this.floorMats=[0,1].map(l=>{ const m=this.vmat(); m.userData.base=new T3.Color(1,1,1); this.laneTops[l].push(m); return m; });
   },
   // ---------------------------------------------------------------- the floor
   // a stretch of floor: boards on top in three rows, a nosing along the front, boards down the front
