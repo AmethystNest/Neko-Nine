@@ -108,7 +108,7 @@ Geo.prototype.make=function(){
 // ---------------------------------------------------------------- the game
 const R={ ready:false, t:0, lives:9, cp:{x:2*TILE+20,z:4*TILE+20}, msg:'title', input:{x:0,z:0,jump:false,hold:false}, jumpBuf:0, coyote:0, camLead:0 };
 window.NEKO_ROOM=R;
-let doorPiv, cushion, renderer, scene, cam, blit=null, sheetTex, texMat, colMat, edgeMat, propTex, propMat, propMat2, floorMesh, floorMesh2, cutSet=new Set(), floorDirty=true;
+let auxTex=null, doorPiv, cushion, renderer, scene, cam, blit=null, sheetTex, texMat, colMat, edgeMat, propTex, propMat, propMat2, floorMesh, floorMesh2, cutSet=new Set(), floorDirty=true;
 // things that stand in Nine's way (x0,x1,z0,z1); low things on the floor are walked over
 const SOLIDS=[];
 const PS=PRO?PRO.size:[512,512], PR=PRO?PRO.rects:{};
@@ -183,6 +183,42 @@ function findEyes(ctx){
   }
 }
 
+// A second picture laid out like the sheet, made once from it: in red, a one-pixel rim round the
+// edge of Nine's dark fur on her top and sides (the light from behind her that keeps a black cat
+// readable on a dark floor; none under her feet), in green her whole shape (shown through things
+// that stand in front of her). The scarf ends: per frame, the back of her scarf (where its loose end
+// is tied), for the ribbon that flies behind her when she runs.
+const SCARF={};
+function makeAux(src){
+  let all; try{ all=src.getImageData(0,0,src.canvas.width,src.canvas.height); }catch(_){ return null; }
+  const W=all.width, H=all.height, d=all.data, c=document.createElement('canvas'); c.width=W; c.height=H;
+  const x2=c.getContext('2d'); if(!x2) return null; const out=x2.createImageData(W,H), o=out.data;
+  const op=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&d[(y*W+x)*4+3]>128;
+  const fur=(x,y)=>{ if(!op(x,y)) return false; const i=(y*W+x)*4; return d[i]+d[i+1]+d[i+2]<3*92; };
+  for(const k in INK.rects){ if(k[0]!=='n'||k[2]!=='_') continue; const r=INK.rects[k], feet=r[3]-INK.foot-2;
+    let sx=0, sy=0, sn=0, top=99;
+    for(let y=r[1];y<r[1]+r[3];y++) for(let x=r[0];x<r[0]+r[2];x++){
+      const i=(y*W+x)*4, ly=y-r[1];
+      if(op(x,y)){ o[i+1]=255; o[i+3]=255;
+        // the scarf's blue (not the eyes' lighter blue)
+        if(d[i+2]>200&&d[i]<110&&d[i+1]>95&&d[i+1]<175){ sx+=x-r[0]; sy+=ly; sn++; if(ly<top) top=ly; } continue; }
+      if(ly>=feet) continue;
+      if(fur(x,y+1)||fur(x-1,y)||fur(x+1,y)){ o[i]=255; o[i+3]=255; }
+    }
+    if(sn) SCARF[k]=[sx/sn,Math.min(top+1.5,sy/sn)];
+  }
+  x2.putImageData(out,0,0);
+  const t=new T3.CanvasTexture(c); t.magFilter=T3.NearestFilter; t.minFilter=T3.LinearFilter; t.generateMipmaps=false; return t;
+}
+// a material that shows one channel of the aux picture as a flat colour (0: the rim, 1: the shape)
+function auxMat(ch,col,op,extra){
+  const m=new T3.MeshBasicMaterial(Object.assign({map:auxTex,color:col,transparent:true,opacity:op,depthWrite:false},extra||{}));
+  const sw=ch?'g':'r';
+  m.onBeforeCompile=sh=>{ sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',
+    '#ifdef USE_MAP\n vec4 auxT=texture2D(map,vMapUv); if(auxT.'+sw+'<0.5) discard;\n#endif'); };
+  m.customProgramCacheKey=()=>'aux'+ch;
+  return m;
+}
 function floorAt(x,z){
   if(x<0||x>=WX||z<0||z>=WZ) return false;
   const c=Math.floor(x/TILE), r=Math.floor(z/TILE);
@@ -460,6 +496,9 @@ function hitsProp(x,z){
 }
 
 // Nine: the eight-way sprite from the stage 1 sheet, standing up toward the camera, with a shadow
+// She stands upright (not leaning back toward the camera): leaning, her head went into the wall
+// and the furniture behind her and her ears were cut off. Stretched by 1/cos(tilt), so she looks
+// as tall as before.
 let cat, catGeo, shadow;
 function buildCat(){
   const k=1.3, w=52*k, h=40*k, f=INK.foot*k;
@@ -468,6 +507,12 @@ function buildCat(){
   const root=new T3.Mesh(); scene.add(root);
   const spr=new T3.Mesh(catGeo,mat); root.add(spr);
   cat={root,spr,k,w,h,f};
+  if(auxTex){
+    // the rim: drawn after the soft light, just behind her plane
+    cat.rim=new T3.Mesh(catGeo,auxMat(0,C('#aabfff'),0.7)); cat.rim.position.z=-0.05; cat.rim.renderOrder=5; spr.add(cat.rim);
+    // her shape where something stands in front of her: only where the depth there is nearer
+    cat.sil=new T3.Mesh(catGeo,auxMat(1,C('#7f9fe8'),0.42,{depthFunc:6})); cat.sil.position.z=2.5; cat.sil.renderOrder=9; spr.add(cat.sil);
+  }
   // her shadow is a soft one now, drawn with the other soft things (drawFx)
 }
 function setFrame(name){
@@ -482,7 +527,8 @@ const PARTS=[], PKIND={
   dust:{c:[0.89,0.83,0.72],a:0.7,g:-60,drag:3,s:6,life:0.6},  chip:{c:[0.63,0.42,0.24],a:1,g:-900,drag:0.5,s:3.4,sq:1,life:0.7},
   spark:{c:[1,0.78,0.42],a:1,g:-700,drag:0.8,s:2.6,add:1,life:0.5}, glow:{c:[1,0.86,0.55],a:0.9,g:40,drag:2,s:4.2,add:1,life:0.8},
   puff:{c:[0.85,0.82,0.92],a:0.55,g:30,drag:4,s:9,life:0.7}, blue:{c:[0.5,0.78,1],a:0.95,g:50,drag:2.2,s:4.4,add:1,life:0.9},
-  paper:{c:[0.93,0.9,0.84],a:1,g:-500,drag:1.6,s:3,sq:1,life:0.9}
+  paper:{c:[0.93,0.9,0.84],a:1,g:-500,drag:1.6,s:3,sq:1,life:0.9},
+  step:{c:[0.8,0.74,0.66],a:0.38,g:20,drag:5,s:5,life:0.45}
 };
 for(let i=0;i<160;i++) PARTS.push({life:0});
 let pNext=0;
@@ -651,7 +697,9 @@ function sim(dt){
   N.land=Math.max(0,N.land-dt);
   // paws: a soft step on each footfall of the walk (wood, stone in the entrance, paper on a calendar page)
   const sp=Math.hypot(N.vx,N.vz), st=Math.floor(N.walk/14)%4;
-  if(N.ground&&sp>30&&st!==N.step&&(st===0||st===2)){ const S=window.NEKO_ROOM_SOUND; if(S&&S.paw) S.paw(surfaceAt(N.x),Math.min(1,sp/SPEED)); }
+  if(N.ground&&sp>30&&st!==N.step&&(st===0||st===2)){ const S=window.NEKO_ROOM_SOUND; if(S&&S.paw) S.paw(surfaceAt(N.x),Math.min(1,sp/SPEED));
+    // running, a little dust kicked up behind each step (not off paper)
+    if(sp>150&&surfaceAt(N.x)!=='paper') emit('step',N.x-N.vx*0.05,1.5,N.z+1,1,18,12); }
   N.step=st;
   // the camera looks a little ahead of where Nine is walking
   R.camLead+=(Math.max(-70,Math.min(70,N.vx*0.4))-R.camLead)*(1-Math.exp(-2.5*dt));
@@ -703,6 +751,32 @@ function sim(dt){
 }
 
 // ---------------------------------------------------------------- drawing
+// how much lamp light falls where Nine stands: 0 in the dark between the lamps, about 1 in a pool
+function lampLight(x,z){ let k=0; for(const l of LAMPS){ const d=Math.hypot((x-l[0])/170,(z-52)/120); if(d<1) k+=(1-d)*1.4; } return k; }
+// the loose end of her scarf: a short ribbon tied at the back of the scarf. The wind of her running
+// and falling blows it back (with a wave running down it); standing, it hangs straight down out of
+// sight behind her. Drawn just behind her (in front when she faces away), so her body hides the
+// part that crosses it.
+let ribA=0; const ribD=[0,-1,0];
+function drawScarf(D,dt,sx,sy,ct,st,dead){
+  const sc=SCARF[cat.frame], show=!dead&&cat.root.visible&&N.fade<0.5&&!(N.spawn>0.3);
+  ribA+=((show?1:0)-ribA)*Math.min(1,dt*8);
+  if(!sc||ribA<0.03) return;
+  const away=N.dir>=5&&N.dir<=7, ax=N.x+(sc[0]-26)*cat.k*sx, ay=N.y+((40-sc[1])*cat.k-cat.f)*sy/ct, az=N.z+(away?0.8:-0.6);
+  let wx=-N.vx, wy=-N.vy*0.4-45, wz=-N.vz; const wl=Math.hypot(wx,wy,wz)||1, kk=Math.min(1,dt*10);
+  ribD[0]+=(wx/wl-ribD[0])*kk; ribD[1]+=(wy/wl-ribD[1])*kk; ribD[2]+=(wz/wl-ribD[2])*kk;
+  const fl=Math.min(1,Math.hypot(N.vx,N.vz,N.vy*0.5)/180);
+  let px=ax, py=ay, pz=az;
+  for(let i=0;i<3;i++){
+    const wave=Math.sin(R.t*17-i*1.25)*0.55*fl*(0.45+0.3*i), dy=ribD[1]+wave, n=Math.hypot(ribD[0],dy,ribD[2])||1;
+    const L=4.6-i*0.4, qx=px+ribD[0]/n*L, qy=Math.max(N.y+1,py+dy/n*L), qz=pz+ribD[2]/n*L;
+    const ux=(qx-px)/2, uy=(qy-py)/2, uz=(qz-pz)/2;
+    let rx=uy*ct-uz*st, ry=-ux*ct, rz=ux*st; const rl=Math.hypot(rx,ry,rz)||1, w=(2.3-i*0.5)/rl; rx*=w; ry*=w; rz*=w;
+    const sh=i%2?0.8:1;
+    D.q((px+qx)/2,(py+qy)/2,(pz+qz)/2,rx,ry,rz,ux*1.2,uy*1.2,uz*1.2,0.24*sh,0.52*sh,0.94*sh,ribA,FX_SQ);
+    px=qx; py=qy; pz=qz;
+  }
+}
 const LED_IDLE=C('#2f5a3c'), LED_RUN=C('#5ab4ff'), LED_RED=C('#ff4a3a'), LED_DIM=C('#5a1a14'), CUSH_OFF=C('#3b5486'), CUSH_A=C('#6f93d8'), CUSH_B=C('#7fa3e8');
 const TRAIL=[]; for(let i=0;i<10;i++) TRAIL.push({x:0,y:0,z:0,a:0}); let trailI=0, trailT=0;
 function draw(dt){
@@ -727,18 +801,28 @@ function draw(dt){
   if(dead) pose=N.why==='fall'?'fall':'rise';
   setFrame('n'+N.dir+'_'+pose);
   cat.root.position.set(N.x,N.y,N.z);
-  cat.spr.rotation.x=-R.camTilt;
+  cat.spr.rotation.x=0;
   cat.spr.rotation.z=dead&&N.why!=='fall'?Math.min(1,N.dead*4)*1.2:0;
   cat.root.visible=!(dead&&N.why!=='fall'&&N.dead>0.75&&Math.floor(N.dead*12)%2)&&N.fade<0.98;
   // squash and stretch (a spring in sim), and a small pop when she comes back
   const sq=Math.max(-0.9,Math.min(0.9,N.sq||0)), sp=N.spawn||0, fk=(1-N.fade*0.5)*(1-0.35*sp*sp), sx=fk*(1+0.14*sq), sy=fk*(1-0.14*sq);
-  cat.spr.scale.set(sx,sy,fk);
+  const ct0=Math.cos(R.camTilt); cat.spr.scale.set(sx,sy/ct0,fk);
+  // her rim: strongest in the dark between the lamps, faint in their light; brighter as she comes back
+  const lit=lampLight(N.x,N.z);
+  if(cat.rim) cat.rim.material.opacity=Math.min(1,(0.8-0.5*Math.min(1,lit)+0.5*sp)*(1-N.fade)*(dead?0.5:1));
   doorPiv.rotation.y=-Math.min(1,R.clearT/0.45)*1.5;
   cushion.material.color.copy(R.cp.x>=CP_X?(Math.floor(R.t*2)%2?CUSH_A:CUSH_B):CUSH_OFF);
   if(fxDyn){
     const D=fxDyn, A=fxAdd, ct=Math.cos(R.camTilt), st=Math.sin(R.camTilt);
     // shadows: Nine's (smaller and lighter as she rises), the vacuum's
-    if(floorAt(N.x,N.z)&&N.y>=-2&&cat.root.visible){ const k=Math.max(0.4,1-Math.max(0,N.y)/120); D.fl(N.x,0.6,N.z+2,16*k*(1+0.12*sq),8.5*k,0.02,0.015,0.05,0.62*k); }
+    if(floorAt(N.x,N.z)&&N.y>=-2&&cat.root.visible){ const k=Math.max(0.4,1-Math.max(0,N.y)/120); D.fl(N.x,0.6,N.z+2,16*k*(1+0.12*sq),8.5*k,0.02,0.015,0.05,0.62*k);
+      // a lamp near her throws her shadow long across the floor, away from it
+      let bf=0, bx=0, bz=0;
+      for(const l of LAMPS){ const dx=N.x-l[0], dz=N.z-8, f=Math.max(0,1-Math.abs(dx)/250)*Math.max(0,1-dz/330); if(f>bf){ bf=f; bx=dx; bz=dz; } }
+      if(bf>0.04){ const d=Math.hypot(bx,bz)||1, ux=bx/d, uz=bz/d, L=Math.min(70,12+0.34*d)+N.y*0.3;
+        D.fl(N.x+ux*L*0.5,0.59,N.z+uz*L*0.5,6.5*k,L*0.55,0.02,0.015,0.05,0.34*bf*bf*k,FX_SOFT,Math.atan2(-ux,-uz)); }
+      // in the dark, a little of her eyes' blue on the floor round her paws
+      const dk=1-Math.min(1,lit); if(dk>0.05) A.fl(N.x,0.47,N.z+3,25*k,13*k,0.16,0.28,0.62,0.2*dk*k*(1-N.fade)); }
     D.fl(s.x,0.55,s.z+3,s.R+8,(s.R+8)*0.6,0.02,0.015,0.05,0.5);
     // the vacuum's light: a blue beam on the floor ahead while it runs; its little lamp glowing
     const hx=Math.sin(s.head), hz=Math.cos(s.head), lx=s.x+hx*(s.R-8), lz=s.z+hz*(s.R-8);
@@ -752,7 +836,7 @@ function draw(dt){
       const pulse=0.84+0.16*Math.sin(now*2.3), boost=1+1.6*sp; let cx=0, cy=0, cz=0;
       for(const e of ey){
         const ex=(e[0]-26)*cat.k*sx, ely=((40-e[1])*cat.k-cat.f)*sy;
-        const wx=N.x+ex, wy=N.y+ely*ct+st*1.6, wz=N.z-ely*st+ct*1.6;
+        const wx=N.x+ex, wy=N.y+ely/ct+st*1.6, wz=N.z+ct*1.6;
         A.bb(wx,wy,wz,3.4,0.55,0.86,1,0.95*pulse*boost); A.bb(wx,wy,wz,9,0.28,0.55,1,0.2*pulse*boost);
         cx+=wx; cy+=wy; cz+=wz;
       }
@@ -760,6 +844,7 @@ function draw(dt){
       trailT+=dt; const fast=!N.ground||Math.hypot(N.vx,N.vz)>150;
       if(fast&&trailT>1/40){ trailT=0; const t=TRAIL[trailI=(trailI+1)%TRAIL.length]; t.x=cx; t.y=cy; t.z=cz; t.a=0.5; }
     }
+    drawScarf(D,dt,sx,sy,ct,st,dead);
     for(const t of TRAIL){ if(t.a<=0) continue; t.a-=dt*2.4; A.bb(t.x,t.y,t.z,2.6+3*(0.5-t.a),0.45,0.75,1,Math.max(0,t.a)*0.7); }
     // the checkpoint cushion, once reached: a cool glow round it, and a burst when it lights
     if(R.cp.x>=CP_X){ const b=R.cpT||0; A.fl(CP_X+10,0.5,286,38+60*b,24+30*b,0.3,0.5,1,0.13+0.05*Math.sin(now*3)+0.3*b); }
@@ -818,6 +903,11 @@ R.start=function(){
   P.instant=true;
   P.showStory(P.PROLOGUE,null,()=>P.showStory(P.STAGE1.story,P.STAGE1,startPlay));
 };
+// where a point of the room is on the screen, in CSS pixels (tests and screenshots)
+R.project=(x,y,z)=>{ cam.updateMatrixWorld(); const m=cam.matrixWorldInverse.elements, p=cam.projectionMatrix.elements;
+  const vx=m[0]*x+m[4]*y+m[8]*z+m[12], vy=m[1]*x+m[5]*y+m[9]*z+m[13], vz=m[2]*x+m[6]*y+m[10]*z+m[14], vw=m[3]*x+m[7]*y+m[11]*z+m[15];
+  const cx=p[0]*vx+p[4]*vy+p[8]*vz+p[12]*vw, cy=p[1]*vx+p[5]*vy+p[9]*vz+p[13]*vw, cw=p[3]*vx+p[7]*vy+p[11]*vz+p[15]*vw;
+  return [(cx/cw*0.5+0.5)*(window.innerWidth||844),(0.5-cy/cw*0.5)*(window.innerHeight||390)]; };
 R.parts=PARTS; R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset; R.eyes=EYES;
 
 // ---------------------------------------------------------------- controls
@@ -927,6 +1017,7 @@ function init(img,pimg){
   propMat2=new T3.MeshBasicMaterial({map:propTex,vertexColors:true,side:2});
   edgeMat=new T3.LineBasicMaterial({color:C('#1a110a')});
   try{ findEyes(cv.getContext('2d')); }catch(_){}
+  try{ auxTex=makeAux(cv.getContext('2d')); }catch(_){ auxTex=null; }
   try{ fxTex=makeFxTex(); }catch(_){ fxTex=null; }
   buildRoom(); buildProps(); for(const gt of GATES) buildGate(gt); for(const b of BRIDGES) buildBridge(b); buildSaw(); buildCat();
   if(fxTex){ buildLight(); fxDyn=new Dyn(200,false,2); fxAdd=new Dyn(220,true,4); }
