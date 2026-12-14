@@ -117,8 +117,32 @@ S.loop=function(id,n,vol,dx,rate,filter){
   if(rate) o.s.playbackRate.setTargetAtTime(rate,ctx.currentTime,0.1);
   if(o.f&&filter) o.f.frequency.setTargetAtTime(filter,ctx.currentTime,0.2);
 };
+// made sounds: a beep (a reversing truck, a crossing's bell, a timer), and noise beds (a machine's
+// hum, running water, wind), asked for each frame like the loops
+S.tone=function(f,dur,vol,type,f2,dx){
+  if(!S.ready||ctx.state!=='running'||paused) return;
+  try{ const t=ctx.currentTime, o=ctx.createOscillator(), g=ctx.createGain(); o.type=type||'square'; o.frequency.setValueAtTime(f,t);
+    if(f2) o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol||0.04),t+0.006); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    const p=panner(0); o.connect(g); if(p){ p.pan.value=clamp((dx||0)/420,-0.75,0.75); g.connect(p); p.connect(room); } else g.connect(room);
+    o.start(t); o.stop(t+dur+0.03); }catch(_){}
+};
+let NB=null;
+function noiseBuffer(){ if(NB) return NB; const n=ctx.sampleRate*2, b=ctx.createBuffer(1,n,ctx.sampleRate), d=b.getChannelData(0); let last=0;
+  for(let i=0;i<n;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=w*0.6+last*3.2; } return NB=b; }
+S.hum=function(id,vol,f,o){
+  if(!S.ready||ctx.state!=='running') return; o=o||{};
+  let L=LOOPS[id];
+  if(!L){ try{ const s=ctx.createBufferSource(); s.buffer=noiseBuffer(); s.loop=true; const fl=ctx.createBiquadFilter(); fl.type=o.type||'bandpass'; fl.frequency.value=f; fl.Q.value=o.q||0.9;
+      const g=ctx.createGain(); g.gain.value=0.0001; s.connect(fl); fl.connect(g); g.connect(amb); let osc=null;
+      if(o.osc){ osc=ctx.createOscillator(); osc.type='sawtooth'; osc.frequency.value=o.osc; const og=ctx.createGain(); og.gain.value=o.oscV||0.12; const of=ctx.createBiquadFilter(); of.type='lowpass'; of.frequency.value=o.osc*4; osc.connect(of); of.connect(og); og.connect(g); osc.start(); }
+      s.start(0,Math.random()*1.5); L=LOOPS[id]={s,g,f:fl,p:null,x:{g:1},seen:0,osc}; }catch(_){ return; } }
+  L.seen=ctx.currentTime;
+  L.g.gain.setTargetAtTime(Math.max(0.0001,paused?vol*0.4:vol),ctx.currentTime,o.k||0.15);
+  if(f) L.f.frequency.setTargetAtTime(f,ctx.currentTime,0.2);
+};
 function sweep(){ const t=ctx.currentTime;
-  for(const id in LOOPS){ const o=LOOPS[id]; if(t-o.seen>0.25){ try{ o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0.0001,t,0.12); o.s.stop(t+0.8); }catch(_){} delete LOOPS[id]; } } }
+  for(const id in LOOPS){ const o=LOOPS[id]; if(t-o.seen>0.25){ try{ o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0.0001,t,0.12); o.s.stop(t+0.8); if(o.osc) o.osc.stop(t+0.8); }catch(_){} delete LOOPS[id]; } } }
 // the stage's own sounds that go on: rain at the window or all round, as its look says
 let stageDef=null;
 S.stage=function(def){ stageDef=def; };

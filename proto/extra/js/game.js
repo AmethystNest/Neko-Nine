@@ -221,6 +221,15 @@ function setFrame(name){
   const uv=catGeo.attributes.uv; uv.setXY(0,u0,v1); uv.setXY(1,u1,v1); uv.setXY(2,u0,v0); uv.setXY(3,u1,v0); uv.needsUpdate=true;
 }
 
+// another Nine-shaped sprite (the shadow that follows her): its own frames, its own colour
+NX.catClone=function(col,parent){
+  const geo=catGeo.clone(), m=new T.MeshBasicMaterial({map:sheetTex,transparent:true,alphaTest:0.5,color:new T.Color(col===undefined?0x050308:col),fog:false});
+  const mesh=new T.Mesh(geo,m); (parent||scene).add(mesh); let cur='';
+  return {mesh,geo,mat:m,k:cat.k,f:cat.f,set(name){ const r=INK.rects[name]||INK.rects.n2_idle; if(cur===name) return; cur=name;
+    const u0=r[0]/SHEET[0], u1=(r[0]+r[2])/SHEET[0], v0=1-(r[1]+r[3])/SHEET[1], v1=1-r[1]/SHEET[1], uv=geo.attributes.uv;
+    uv.setXY(0,u0,v1); uv.setXY(1,u1,v1); uv.setXY(2,u0,v0); uv.setXY(3,u1,v0); uv.needsUpdate=true; },
+    eyes(name){ return EYES[name]; }, tilt:()=>R.camTilt};
+};
 // ---------------------------------------------------------------- small helpers the traps use too
 function shake(a){ if(R.calm) return; R.shake=Math.max(R.shake||0,a); }
 function flash(col,a){ const c=GX.lin(col), k=R.calm?0.3:(a||1); R.flash=[c[0]*k*0.6,c[1]*k*0.6,c[2]*k*0.6]; }

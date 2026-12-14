@@ -206,4 +206,64 @@ KIT.lightSwitch=function(K,x,y){ K.B.box(GX.plain('switch','#e8e4dc'),x-3,y-4,0,
 KIT.clock=function(K,x,y,r){ const B=K.B; B.cyl(GX.plain('clockface','#f0ead8'),x,0,0,r,r,2,16,{rot:0}); };
 // stairs of boxes, for things to climb: from (x0,z0), each step w wide, h higher
 KIT.steps=function(K,mat,x0,z0,z1,n,w,h){ for(let i=0;i<n;i++) K.box(mat,x0+i*w,0,z0,x0+(i+1)*w,(i+1)*h,z1,{solid:true}); };
+
+// ================================================================ outside, the works, the station
+// a building's face along the back (z=0): its wall up to h, a grid of windows (some lit, warm or
+// cool, a few flickering), a ledge per floor. o.mat, o.win [w,h], o.floors [y,...], o.gap, o.lit
+KIT.facade=function(K,x0,x1,h,o){
+  o=o||{}; const B=K.S, m=o.mat||GX.mat('facade:brick','bricks',['#6a4a3c','#3a2c26'],40,{});
+  B.quad(m,[x0,0,0],[x1,0,0],[x1,h,0],[x0,h,0],{ao:[0.6,0.6,1,1]});
+  B.quad(o.capMat||m,[x0,h,0],[x1,h,0],[x1,h,-20],[x0,h,-20],{tint:[0.5,0.5,0.55]});
+  const ww=(o.win||[22,30])[0], wh=(o.win||[22,30])[1], gap=o.gap||64, ys=o.floors||[70,150];
+  let sd=Math.floor(x0*7+h*3)+(o.seed||0); const r=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
+  const glass=GX.plain('winglass','#141a26',{shiny:90,spec:0.6});
+  for(const y of ys){ K.S.box(GX.plain('ledge','#5a5a5e'),x0,y-4,0,x1,y,5,{ao:1});
+    for(let x=x0+gap/2;x<x1-ww;x+=gap){ if(o.skip&&o.skip(x,y)) continue; const lit=r()<(o.lit===undefined?0.35:o.lit), warm=r()<0.72;
+      K.S.box(GX.plain('winframe2','#2a2a30'),x-2,y+6,0,x+ww+2,y+wh+10,2,{ao:1});
+      if(lit){ const c=warm?'#ffd28a':'#a8d0ff'; K.S.box(GX.plain('winlit:'+c,c,{glow:1.35}),x,y+8,0,x+ww,y+wh+8,2.4,{ao:1});
+        K.glow(x+ww/2,y+8+wh/2,6,ww*1.4,c,0.13,{flick:r()<0.1?0.6:0});
+        if(r()<0.5) K.S.box(GX.plain('curtain2:'+(warm?'w':'c'),warm?'#c89a5a':'#6a8aa8',{glow:0.7}),x,y+8,0,x+ww*0.35,y+wh+8,2.8,{ao:1}); }
+      else K.S.box(glass,x,y+8,0,x+ww,y+wh+8,2.4,{ao:1});
+      if(o.ac&&r()<o.ac) KIT.ac(K,x+ww/2,y-2); } }
+};
+KIT.ac=function(K,x,y){ const B=K.B; B.box(GX.plain('acbox','#c8c8c0',{shiny:20}),x-14,y-20,0,x+14,y,14,{ao:1});
+  const r=GX.decal('acgrill',20,14,(c,W,H)=>{ c.fillStyle='#3a3a3a'; c.fillRect(0,0,W,H); c.strokeStyle='#888'; c.beginPath(); c.arc(W/2,H/2,6,0,7); c.stroke(); for(let i=0;i<W;i+=3){ c.fillStyle='#555'; c.fillRect(i,0,1,H); } });
+  B.quad(GX.decalMat('lit'),[x-10,y-18,14.2],[x+10,y-18,14.2],[x+10,y-4,14.2],[x-10,y-4,14.2],{uv:r}); };
+KIT.pipe=function(K,x0,x1,y,z,r,col){ K.B.box(GX.plain('pipe:'+(col||'#6a6e74'),col||'#6a6e74',{shiny:50,spec:0.3}),x0,y-r,z-r,x1,y+r,z+r,{ao:1}); };
+// a street lamp at the back (its pool of light on the ground)
+KIT.streetLamp=function(K,x,z,o){ o=o||{}; const B=K.B, h=o.h||150, col=o.col||'#ffb45a';
+  K.box(GX.plain('lamppost','#3a3c42',{shiny:30}),x-3,0,z-3,x+3,h,z+3,{solid:true});
+  B.box(GX.plain('lamppost','#3a3c42',{shiny:30}),x-2,h-4,z,x+2,h,z+34,{ao:1}); B.box(GX.plain('lamphead','#2a2c30'),x-8,h-10,z+26,x+8,h-4,z+44,{ao:1});
+  B.box(GX.plain('lampglass:'+col,col,{glow:2}),x-6,h-11,z+28,x+6,h-10,z+42,{ao:1});
+  K.light(x,h-20,z+36,col,o.i||5200,o.range||460,{flick:o.flick||0});
+  K.glow(x,h-12,z+35,20,col,0.55,{flick:o.flick||0}); K.glow(x,0.6,z+40,o.pool||110,col,0.1,{flat:true,d:(o.pool||110)*0.6});
+  if(o.cone!==false) K.glow(x,h*0.5,z+36,o.pool||100,col,0.035,{up:true,h:h*0.5,cell:GX.FX.CONE}); };
+// a neon sign on a wall: its letters glowing, a coloured light
+KIT.neon=function(K,x,y,text,col,o){ o=o||{}; const w=o.w||text.length*16+16, h=o.h||28;
+  const r=GX.decal('neon:'+text+col,w,h,(c,W,H)=>{ c.fillStyle='rgba(0,0,0,0)'; c.clearRect(0,0,W,H); c.font='bold '+Math.round(H*0.62)+'px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    c.shadowColor=col; c.shadowBlur=4; c.fillStyle='#fff'; c.fillText(text,W/2,H/2+1); c.strokeStyle=col; c.lineWidth=2; c.strokeRect(2,2,W-4,H-4); });
+  K.B.box(GX.plain('neonback','#16161c'),x-w/2-3,y-h/2-3,0,x+w/2+3,y+h/2+3,3,{ao:1});
+  K.B.quad(GX.decalMat('glow0'),[x-w/2,y-h/2,3.3],[x+w/2,y-h/2,3.3],[x+w/2,y+h/2,3.3],[x-w/2,y+h/2,3.3],{uv:r,tint:GX.lin(col).map(v=>v*1.6+0.4)});
+  K.glow(x,y,8,w*0.8,col,0.2,{flick:o.flick||0}); K.light(x,y,30,col,o.i||1400,300,{flick:o.flick||0});
+  K.glow(x,0.6,40,w*0.6,col,0.07,{flat:true,d:30}); };
+KIT.vending=function(K,x,z,o){ o=o||{}; const B=K.B, col=o.col||'#d84040', w=44, d=36, h=86;
+  K.box(GX.plain('vendbody:'+col,col,{shiny:40,spec:0.3}),x-w/2,0,z,x+w/2,h,z+d,{solid:true});
+  const r=GX.decal('vendfront'+col,36,56,(c,W,H)=>{ c.fillStyle='#e8f0ff'; c.fillRect(0,0,W,H); for(let row=0;row<3;row++) for(let i=0;i<5;i++){ c.fillStyle=['#e04040','#40a0e0','#f0c040','#60c060','#f08040'][(i+row*2)%5]; c.fillRect(3+i*6.6,5+row*15,4,9); }
+    c.fillStyle='#202830'; c.fillRect(0,H-12,W,12); c.fillStyle='#f0e040'; c.fillRect(W-10,H-9,6,5); });
+  B.quad(GX.decalMat('glow0'),[x-w/2+4,30,z+d+0.3],[x+w/2-8,30,z+d+0.3],[x+w/2-8,h-6,z+d+0.3],[x-w/2+4,h-6,z+d+0.3],{uv:r,tint:[1.35,1.4,1.5]});
+  K.light(x,50,z+d+26,'#dfe8ff',o.i||1700,240,{}); K.glow(x,48,z+d+4,40,'#dfe8ff',0.16); K.glow(x,0.6,z+d+30,50,'#dfe8ff',0.1,{flat:true,d:30}); };
+KIT.crate=function(K,x0,z0,x1,z1,h,o){ o=o||{}; K.box(o.mat||GX.mat('crate','vboards',['#8a6a44'],40,{}),x0,0,z0,x1,h,z1,{solid:true,sfc:'wood',uo:[x0*0.1,z0*0.1]}); };
+KIT.drum=function(K,x,z,col){ K.B.cyl(GX.plain('drum:'+(col||'#3a5a8a'),col||'#3a5a8a',{shiny:40}),x,0,z,13,13,40,12,{}); K.B.cyl(GX.plain('drumring','#2a2a30'),x,24,z,13.4,13.4,2,12,{open:true}); K.solid(x-13,z-13,x+13,z+13,40,{sfc:'metal'}); };
+KIT.bag=function(K,x,z,s){ s=s||1; K.B.cyl(GX.plain('trashbag','#1e2228',{shiny:60,spec:0.4}),x,0,z,12*s,7*s,16*s,7,{}); K.B.cyl(GX.plain('trashbag','#1e2228',{shiny:60,spec:0.4}),x,16*s,z,4*s,1*s,4*s,5,{}); };
+KIT.cone=function(K,x,z){ K.B.cyl(GX.plain('tcone','#f06020',{shiny:20}),x,0,z,7,1.5,22,8,{}); K.B.cyl(GX.plain('tconew','#f0f0f0'),x,9,z,5.2,4.2,4,8,{open:true}); K.B.box(GX.plain('tconebase','#1a1a1a'),x-8,0,z-8,x+8,2,z+8,{ao:1}); };
+KIT.barrier=function(K,x0,x1,z,o){ o=o||{}; const h=o.h||30; K.box(GX.mat('hazard','hazard',[{}],40,{}),x0,h-10,z-2,x1,h,z+2,{solid:false});
+  for(const x of [x0+3,x1-3]) K.box(GX.plain('barleg','#e8e8e8'),x-2,0,z-6,x+2,h-10,z+6,{solid:false}); K.solid(x0,z-4,x1,z+4,h); };
+KIT.railing=function(K,x0,x1,z,h,col){ const m=GX.plain('railing:'+(col||'#6a7078'),col||'#6a7078',{shiny:40}); K.B.box(m,x0,h-3,z-1.5,x1,h,z+1.5,{ao:1});
+  for(let x=x0;x<=x1;x+=24) K.B.box(m,x-1.2,0,z-1.2,x+1.2,h,z+1.2,{ao:1}); K.solid(x0,z-3,x1,z+3,h+40); };
+// a puddle: an uneven dark shape that shines (one of four shapes, by where it is)
+KIT.puddle=function(K,x,z,w,d){ const v=Math.abs(Math.round(x*3+z*7))%4;
+  const r=GX.decal('puddle'+v,64,40,(c,W,H)=>{ c.clearRect(0,0,W,H); c.fillStyle='#10141c'; let sd=v*977+13; const rn=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
+    for(let i=0;i<7;i++){ c.beginPath(); c.ellipse(W*(0.22+rn()*0.56),H*(0.3+rn()*0.4),W*(0.12+rn()*0.16),H*(0.16+rn()*0.18),0,0,7); c.fill(); } });
+  K.S.quad(GX.decalMat('wet'),[x-w,0.25,z+d],[x+w,0.25,z+d],[x+w,0.25,z-d],[x-w,0.25,z-d],{uv:r}); };
+KIT.manhole=function(K,x,z){ K.S.cyl(GX.mat('manhole','grate',['#4a4a4e',{hole:'#2a2a2c'}],20,{}),x,0,z,15,15,0.3,14,{}); };
 })();

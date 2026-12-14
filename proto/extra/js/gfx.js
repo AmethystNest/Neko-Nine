@@ -191,6 +191,7 @@ GX.decalMat=function(kind){ const key='decal:'+kind; if(MAT[key]) return MAT[key
   let m;
   if(kind==='glow') m=new T.MeshBasicMaterial({map:decTex(),vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false});
   else if(kind==='lit') m=new T.MeshLambertMaterial({map:decTex(),vertexColors:true,alphaTest:0.5,side:T.DoubleSide});
+  else if(kind==='wet') m=new T.MeshPhongMaterial({map:decTex(),vertexColors:true,alphaTest:0.5,shininess:110,specular:new T.Color(0.32,0.36,0.42)});
   else m=new T.MeshBasicMaterial({map:decTex(),vertexColors:true,alphaTest:0.5,side:T.DoubleSide});
   m.userData.size=40; m.userData.decal=true; MAT[key]=m; return m; };
 GX.decalsDone=function(){ if(DEC.tex) decTex(); };
