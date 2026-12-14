@@ -91,7 +91,8 @@ function disposeStage(){
 }
 function buildStage(idx){
   disposeStage();
-  const def=NX.STAGES[idx]; W.def=def; W.idx=idx;
+  // a stage by its number, or a scene of its own (the ending's room), built the same way
+  const def=typeof idx==='object'?idx:NX.STAGES[idx]; W.def=def; W.idx=typeof idx==='object'?NX.STAGES.length:idx;
   W.cols=def.map[0].length; W.rows=def.map.length; W.WX=W.cols*TILE; W.WZ=W.rows*TILE;
   W.cell=new Uint8Array(W.cols*W.rows); W.kind=new Array(W.cols*W.rows); W.own=new Uint8Array(W.cols*W.rows);
   W.cut.clear(); W.solids.length=0; W.dyn.length=0; W.gims.length=0; W.glows.length=0; W.motes.length=0; W.looks.length=0; W.mem.length=0; W.cpObj.length=0; W.extra.length=0;
@@ -285,6 +286,7 @@ function sim(dt){
   R.t+=dt; GX.stepParts(dt);
   N.sqv+=(-210*N.sq-17*N.sqv)*dt; N.sq+=N.sqv*dt; N.spawn=Math.max(0,N.spawn-dt*2.6);
   if(R.msg==='title'){ titleSim(dt); return; }
+  if(R.msg==='ending'){ if(NX.endingSim) NX.endingSim(dt); return; }
   if(R.msg) return;
   // the traps move first (so what Nine stands on is where it is now)
   W.dyn.length=0;
@@ -452,7 +454,7 @@ function drawNine(dt,now){
   setFrame('n'+N.dir+'_'+pose);
   cat.root.position.set(N.x,N.y,N.z);
   cat.spr.rotation.z=dead&&!N.fallDeath?Math.min(1,N.dead*4)*1.2:0;
-  cat.root.visible=!(dead&&!N.fallDeath&&N.dead>0.75&&Math.floor(N.dead*12)%2)&&N.fade<0.98&&R.msg!=='ending';
+  cat.root.visible=!(dead&&!N.fallDeath&&N.dead>0.75&&Math.floor(N.dead*12)%2)&&N.fade<0.98&&(R.msg!=='ending'||R.endCat);
   const sq=Math.max(-0.9,Math.min(0.9,N.sq||0)), sp=N.spawn||0, fk=(1-N.fade*0.5)*(1-0.35*sp*sp), sx=fk*(1+0.14*sq), sy=fk*(1-0.14*sq);
   const ct=Math.cos(R.camTilt), st=Math.sin(R.camTilt); cat.spr.scale.set(sx,sy/ct,fk);
   // her light: what falls where she stands, never quite black (she is a black cat on a dark floor)
@@ -498,7 +500,7 @@ function draw(dt){
   // checkpoints: unlit, a dim mark; lit, a cool glow (and a burst as it lights)
   for(const c of W.cps){ const b=c.lit&&R.cp&&R.cp.i===W.cps.indexOf(c)?(R.cpT||0):0;
     if(c.lit) A.fl(c.x,0.6,c.z,36+60*b,22+30*b,0.35,0.6,1.3,0.16+0.06*Math.sin(now*3)+0.4*b); else A.fl(c.x,0.6,c.z,22,13,0.5,0.45,0.35,0.08+0.04*Math.sin(now*2)); }
-  if(R.msg!=='ending') drawNine(dt,now);
+  if(R.msg!=='ending'||R.endCat) drawNine(dt,now);
   GX.drawParts(D,A);
   GX.drawRain(A,dt,R.camX,R.camZ,W.def&&W.def.look.rainTint);
   D.end(); A.end();
@@ -578,7 +580,7 @@ function titleSim(dt){
   R.camX=camClampX(N.x)-60+60*Math.sin(R.titleT*0.12); R.camZ=lookZ(N.z); R.camY=0;
 }
 function toTitle(){
-  R.msg='title'; P().setHud(false); R.fade=0;
+  R.msg='title'; P().setHud(false); R.fade=0; R.endCat=false; if(renderer) size();
   enterStage(0,{title:true}); const t=W.def.titleSpot||{x:W.goal.x-70,z:96,dir:6};
   Object.assign(N,{x:t.x,z:t.z,y:0,dir:t.dir,idle:9,ground:true,dead:0,fade:0,clear:false});
   R.titleT=0; R.camX=camClampX(N.x)-60;
@@ -735,7 +737,7 @@ function init(img){
   if(q.has('stage')){ const i=Math.max(1,Math.min(NX.STAGES.length,+q.get('stage')||1))-1; NX.noSave=true; R.lives=9; R.run={stage:i,lives:9,deaths:0,time:0};
     const el=document.getElementById('titleScreen'); if(el){ el.classList.add('hide'); }
     enterStage(i,{cp:q.has('cp')?+q.get('cp'):undefined}); startPlay(); }
-  else if(q.has('ending')&&NX.startEnding){ R.run={stage:10,lives:3,deaths:+q.get('ending')||0,time:600}; R.lives=3; const el=document.getElementById('titleScreen'); if(el) el.classList.add('hide'); enterStage(NX.STAGES.length-1); NX.startEnding(); }
+  else if(q.has('ending')&&NX.startEnding){ NX.noSave=true; const lv=Math.max(1,Math.min(9,+(q.get('lives')||9))); R.run={stage:10,lives:lv,deaths:+q.get('ending')||0,time:+(q.get('time')||1260)}; R.lives=lv; const el=document.getElementById('titleScreen'); if(el) el.classList.add('hide'); NX.startEnding(); }
   else toTitle();
   let last=null;
   const loop=now=>{ requestAnimationFrame(loop); if(last===null) last=now; const ms=now-last; last=now;
