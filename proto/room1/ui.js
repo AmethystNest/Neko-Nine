@@ -5,6 +5,8 @@
 (function(){
 'use strict';
 const R=window.NEKO_ROOM, AU=window.NEKO_AUDIO, $=id=>document.getElementById(id);
+// the menus' sounds (sound.js: a wooden detent, a spring catch, cloth and catch, a page)
+const ui=n=>{ const S=window.NEKO_ROOM_SOUND; if(S&&S.ui) S.ui(n); };
 if(!R) return;
 const KEY='nekonine.room1.settings', BEST='nekonine.room1.best';
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -35,8 +37,10 @@ function fillSettings(){
 }
 $('volMusic').addEventListener('input',e=>{ S.music=+e.target.value; $('volMusicV').textContent=S.music; apply(); save(); });
 $('volSe').addEventListener('input',e=>{ S.se=+e.target.value; $('volSeV').textContent=S.se; apply(); save(); });
-$('swapControls').addEventListener('change',e=>{ S.swap=e.target.checked; apply(); save(); });
-$('vibrate').addEventListener('change',e=>{ S.vib=e.target.checked; save(); if(S.vib) buzz(20); });
+$('swapControls').addEventListener('change',e=>{ S.swap=e.target.checked; apply(); save(); ui('ui-tap'); });
+$('vibrate').addEventListener('change',e=>{ S.vib=e.target.checked; save(); ui('ui-tap'); if(S.vib) buzz(20); });
+// the sound slider: one tick when let go, at the new level
+$('volSe').addEventListener('change',()=>ui('ui-tap'));
 apply();
 
 // ---- a buzz in the hand (Android Chrome; iPhone has no way for a page to do it)
@@ -62,16 +66,16 @@ function wake(on){
 // ---- pause
 function sheet(id,on){ const el=$(id); el.classList.toggle('show',on); el.setAttribute('aria-hidden',on?'false':'true'); }
 function playing(){ return R.ready&&!R.msg; }
-function openPause(){ if(!playing()||R.paused) return; R.setPaused(true); sheet('pause',true); }
-function resume(){ sheet('settings',false); sheet('pause',false); R.setPaused(false);
+function openPause(){ if(!playing()||R.paused) return; R.setPaused(true); sheet('pause',true); if(!document.hidden) ui('ui-open'); }
+function resume(){ sheet('settings',false); sheet('pause',false); R.setPaused(false); ui('ui-close');
   // iPhone can leave the sound stopped after a call or the lock screen; a tap is allowed to start it again
   if(AU&&AU.ctx&&AU.ctx.state!=='running'){ try{ const p=AU.ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(_){} } }
 const tap=(id,fn)=>$(id).addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); fn(); });
 tap('pauseBtn',()=>{ if(R.paused) resume(); else openPause(); });
 tap('btnResume',resume);
-tap('btnPauseSettings',()=>{ fillSettings(); sheet('pause',false); sheet('settings',true); });
-tap('btnSettingsClose',()=>{ sheet('settings',false); if(R.paused) sheet('pause',true); });
-tap('btnQuit',()=>{ sheet('settings',false); sheet('pause',false); wake(false); R.toTitle(); });
+tap('btnPauseSettings',()=>{ fillSettings(); sheet('pause',false); sheet('settings',true); ui('ui-tap'); });
+tap('btnSettingsClose',()=>{ sheet('settings',false); if(R.paused) sheet('pause',true); ui('ui-close'); });
+tap('btnQuit',()=>{ sheet('settings',false); sheet('pause',false); wake(false); ui('ui-close'); R.toTitle(); });
 // tapping the dark round a sheet does nothing (no accidental resume); keys: Escape or P
 window.addEventListener('keydown',e=>{ if(e.code==='Escape'||e.code==='KeyP'){ if(R.paused) resume(); else openPause(); } });
 // leaving the app (home, a call, the notification shade) pauses; so does the back gesture on Android
@@ -97,8 +101,8 @@ function result(r,then){
   const t0=performance.now(); let done=false, timer=0;
   const go=()=>{ if(done) return; done=true; clearTimeout(timer); el.removeEventListener('pointerdown',onTap); window.removeEventListener('keydown',onKey);
     el.classList.remove('show'); el.setAttribute('aria-hidden','true'); setTimeout(then,350); };
-  const onTap=e=>{ e.preventDefault(); if(performance.now()-t0>900) go(); };
-  const onKey=e=>{ if((e.code==='Space'||e.code==='Enter')&&performance.now()-t0>900) go(); };
+  const onTap=e=>{ e.preventDefault(); if(performance.now()-t0>900){ ui('ui-page'); go(); } };
+  const onKey=e=>{ if((e.code==='Space'||e.code==='Enter')&&performance.now()-t0>900){ ui('ui-page'); go(); } };
   el.addEventListener('pointerdown',onTap); window.addEventListener('keydown',onKey);
   timer=setTimeout(go,7000);
   buzz([12,60,12]);

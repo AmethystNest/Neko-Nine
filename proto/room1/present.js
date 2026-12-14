@@ -162,7 +162,7 @@ function retryPressed(au){
   },3900));
 }
 function wire(au){
-  const st=$('story'); if(st) st.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); skipStory(); });
+  const st=$('story'); if(st) st.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); au&&au('page'); skipStory(); });
   const rb=$('retryBtn');
   if(rb){ rb.addEventListener('pointerdown',e=>e.stopPropagation(),true); rb.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); retryPressed(au); }); }
 }

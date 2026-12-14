@@ -527,9 +527,15 @@ function shake(a){ R.shake=Math.max(R.shake||0,a); }
 function flash(col,ms){ const el=document.getElementById('flash'); if(!el) return; el.style.background=col; el.style.transition='none'; el.style.opacity='0.55';
   requestAnimationFrame(()=>{ el.style.transition='opacity '+(ms||250)+'ms ease-out'; el.style.opacity='0'; }); }
 // a sound, quieter the further it is from Nine, and from her left or right (sound.js pans it)
-function pref(name,alt){ return AU&&AU.fileBuf&&AU.fileBuf[name]?name:alt; }
 function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol||1; if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/700); if(v<0.05) return; }
   const S=window.NEKO_ROOM_SOUND; if(S&&S.play) S.play(name,v,x===undefined?null:x-R.camX); else AU.play(name,v); }
+// the room's own sounds (sound.js, recorded with Lumina SFX): quieter the further they are from
+// Nine, and from her left or right; the menus' sounds
+function rsnd(name,vol,x){ const S=window.NEKO_ROOM_SOUND; if(!S||!S.sfx) return; let v=vol===undefined?1:vol;
+  if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/700); if(v<0.05) return; } S.sfx(name,v,x===undefined?null:x-R.camX); }
+function ui(name){ const S=window.NEKO_ROOM_SOUND; if(S&&S.ui) S.ui(name); }
+// what is under Nine's paws: a calendar page over a gap, the entrance's stone, or the wood floor
+function surfaceAt(x){ return HOLE_COLS.has(Math.floor(x/TILE))?'paper':x>=GENKAN_C*TILE?'stone':'wood'; }
 // a short buzz in the hand (Android; ui.js decides whether it is on)
 function buzz(p){ const U=window.NEKO_ROOM_UI; if(U&&U.buzz) U.buzz(p); }
 
@@ -568,7 +574,7 @@ function gameOver(){
   P.showGameOver('STAGE 1'+(R.cp.x>=CP_X?' の道しるべから':' から'),()=>{
     R.lives=P.LIVES; reset(false); hud();
     R.msg='story'; P.showStory([],P.STAGE1,startPlay);
-  },name=>snd(name));
+  },name=>name==='retry'?ui('ui-start'):snd(name));
 }
 function gateBox(gt){ return {x0:gt.x-GT/2, x1:gt.x+GT/2, z0:gt.zr, z1:gt.zr+gt.len, h:GH*gt.k}; }
 function hitsGate(x,z,y){
@@ -586,7 +592,6 @@ function sim(dt){
   if(N.clear){
     // through the door: it swings open, Nine walks into the light
     const t0=R.clearT; R.clearT+=dt; const t=R.clearT;
-    if(t0<0.45&&t>=0.45) snd('goal');
     if(t0<1.0&&t>=1.0){ snd('meow',0.7); flash('#bccbe8',600); }
     if(t>0.35){ N.dir=6; N.vz=-60; N.z+=N.vz*dt; N.walk+=60*dt; N.fade=Math.min(1,(t-0.35)/0.8); }
     // as in the flat game the door leads straight on to the next stage's story; the prototype ends
@@ -601,8 +606,9 @@ function sim(dt){
     N.dead+=dt;
     if(N.why==='fall'){ N.vy-=GRAV*dt; N.y+=N.vy*dt; }
     if(R.lives<=0){ if(N.dead>0.9&&R.msg!=='over') gameOver(); return; }
+    if(N.dead-dt<RESPAWN_WAIT-0.5&&N.dead>=RESPAWN_WAIT-0.5) rsnd('respawn',0.9);
     // back on the cushion (or the bed): the eyes first, then the rest of her
-    if(N.dead>RESPAWN_WAIT){ P.hideQuote(); reset(false); N.spawn=1; N.sq=-0.5; snd('meow',0.45); emit('blue',N.x,14,N.z,12,70,50,true); emit('glow',N.x,8,N.z,6,40,40); }
+    if(N.dead>RESPAWN_WAIT){ P.hideQuote(); reset(false); N.spawn=1; N.sq=-0.5; snd('meow',0.32); emit('blue',N.x,14,N.z,12,70,50,true); emit('glow',N.x,8,N.z,6,40,40); }
     return;
   }
   // input
@@ -638,14 +644,14 @@ function sim(dt){
     if(N.vy<=0&&py>=0&&N.y<=0&&onFloor){
       // the harder the landing, the bigger the squash, the puff and the sound
       const hit=Math.min(1,-N.vy/520);
-      N.y=0; N.vy=0; N.ground=true; N.land=0.1; snd('land',0.45+0.35*hit); emit('dust',N.x,1,N.z,4+Math.round(hit*4),40+40*hit,22,true);
+      N.y=0; N.vy=0; N.ground=true; N.land=0.1; { const S=window.NEKO_ROOM_SOUND; if(S&&S.land) S.land(surfaceAt(N.x),hit); } emit('dust',N.x,1,N.z,4+Math.round(hit*4),40+40*hit,22,true);
       N.sqv=6+12*hit; if(hit>0.6) buzz(8); }
     if(N.y<-30){ die('fall'); }
   }
   N.land=Math.max(0,N.land-dt);
   // paws: a soft step on each footfall of the walk (wood, stone in the entrance, paper on a calendar page)
   const sp=Math.hypot(N.vx,N.vz), st=Math.floor(N.walk/14)%4;
-  if(N.ground&&sp>30&&st!==N.step&&(st===0||st===2)){ const S=window.NEKO_ROOM_SOUND; if(S&&S.paw) S.paw(HOLE_COLS.has(Math.floor(N.x/TILE))?'paper':N.x>=GENKAN_C*TILE?'stone':'wood',Math.min(1,sp/SPEED)); }
+  if(N.ground&&sp>30&&st!==N.step&&(st===0||st===2)){ const S=window.NEKO_ROOM_SOUND; if(S&&S.paw) S.paw(surfaceAt(N.x),Math.min(1,sp/SPEED)); }
   N.step=st;
   // the camera looks a little ahead of where Nine is walking
   R.camLead+=(Math.max(-70,Math.min(70,N.vx*0.4))-R.camLead)*(1-Math.exp(-2.5*dt));
@@ -658,7 +664,7 @@ function sim(dt){
     if(s===-1&&b.last!==-1){ b.warned=false; if(S&&S.flip) S.flip(bx-R.camX,Math.max(0.15,1-Math.abs(bx-N.x)/650)); else snd('slide',0.55,bx); }
     b.last=s; }
   // checkpoint
-  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここからまた歩ける'); snd('checkpoint'); buzz(14); R.cpT=1;
+  if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここからまた歩ける'); rsnd('cushion',1,CP_X+10); buzz(14); R.cpT=1;
     emit('glow',CP_X+10,10,286,14,70,60); emit('blue',CP_X+10,8,286,14,90,40,true); }
   // gates
   for(const gt of GATES){
@@ -667,7 +673,7 @@ function sim(dt){
       if(gt.kind==='near'&&N.x>gt.trig) go=true;
       if(gt.kind==='row'&&N.x>gt.trig){ go=true; const rc=Math.floor(N.z/TILE); gt.zr=Math.max(0,Math.min(WZ-gt.len,(rc-1)*TILE)); }
       if(gt.kind==='under'&&((N.ground&&Math.abs(N.x-gt.x)<GT/2+CR)||N.x>gt.x+60)) go=true;
-      if(go){ gt.st='up'; snd(gt.kind==='under'?pref('umbrella','shutter'):'shutter',0.9,gt.x); shake(gt.kind==='under'?5:2.5); if(Math.abs(gt.x-N.x)<220) buzz(gt.kind==='under'?16:10);
+      if(go){ gt.st='up'; rsnd(gt.kind==='under'?'umbrella-pop':'binder-up',1,gt.x); shake(gt.kind==='under'?5:2.5); if(Math.abs(gt.x-N.x)<220) buzz(gt.kind==='under'?16:10);
         for(let z=gt.zr+10;z<gt.zr+gt.len;z+=24){ emit('dust',gt.x-GT/2-4,2,z,2,110,80); emit('dust',gt.x+GT/2+4,2,z,2,110,80); } }
     }
     if(gt.st==='up'&&gt.k<1){
@@ -678,8 +684,8 @@ function sim(dt){
   }
   // saw
   // the robot vacuum: its timer wakes it as Nine goes by; it backs off the dock and comes after Nine
-  if(SAW.st==='idle'&&N.x>SAW.wake){ SAW.st='rise'; snd(pref('notify','warn')); shake(3); emit('glow',SAW.x,14,SAW.z,8,50,40); }
-  if(SAW.st==='rise'){ SAW.up=Math.min(1,SAW.up+dt/0.35); SAW.z+=60*dt; if(SAW.up>=1){ SAW.st='run'; snd(pref('hydraulic','wallmove'),0.5); } }
+  if(SAW.st==='idle'&&N.x>SAW.wake){ SAW.st='rise'; shake(3); emit('glow',SAW.x,14,SAW.z,8,50,40); }
+  if(SAW.st==='rise'){ SAW.up=Math.min(1,SAW.up+dt/0.35); SAW.z+=60*dt; if(SAW.up>=1) SAW.st='run'; }
   if(SAW.st==='run'){
     const ox=SAW.x, oz=SAW.z;
     const ax=N.x-SAW.x, az=N.z-SAW.z, al=Math.hypot(ax,az)||1;
@@ -687,13 +693,13 @@ function sim(dt){
     SAW.head=Math.atan2(SAW.x-ox,SAW.z-oz);
     if(Math.random()<dt*14) emit('dust',SAW.x-SAW.R*0.8,2,SAW.z,1,30,20);
     // its battery runs out here, and it blinks red where it stands
-    if(SAW.x>=SAW.stop){ SAW.st='stop'; SAW.stopT=0; snd(pref('alarm','warn'),0.7,SAW.x); emit('puff',SAW.x,10,SAW.z,6,40,30); }
+    if(SAW.x>=SAW.stop){ SAW.st='stop'; SAW.stopT=0; emit('puff',SAW.x,10,SAW.z,6,40,30); }
   }
   if(SAW.st==='stop') SAW.stopT+=dt;
   if(SAW.st==='run'||SAW.st==='rise') SAW.spin+=dt*18;
   if(SAW.st==='run'&&Math.hypot(N.x-SAW.x,N.z-SAW.z)<SAW.R+CR-3&&N.y<SAW.H+2){ die('saw'); N.vy=300; }
   // door
-  if(Math.abs(N.x-DOOR_X)<DOOR_W/2-6&&N.z<CR+14&&N.ground){ N.clear=true; R.clearT=0; N.vx=N.vz=0; snd('door'); }
+  if(Math.abs(N.x-DOOR_X)<DOOR_W/2-6&&N.z<CR+14&&N.ground){ N.clear=true; R.clearT=0; N.vx=N.vz=0; rsnd('door-open'); if(AU&&AU.stopMusic) AU.stopMusic(1.8); }
 }
 
 // ---------------------------------------------------------------- drawing
@@ -805,8 +811,8 @@ function startPlay(){
 // from the title: the prologue, then the stage's own story and its card, then play (js/main.js)
 R.start=function(){
   if(R.msg!=='title') return;
-  if(AU){ if(!AU.ctx) AU.init(); AU.unlock(); AU.play('start'); }
-  const S=window.NEKO_ROOM_SOUND, U=window.NEKO_ROOM_UI; if(S&&S.init) S.init(); if(U&&U.onStart) U.onStart();
+  if(AU){ if(!AU.ctx) AU.init(); AU.unlock(); }
+  const S=window.NEKO_ROOM_SOUND, U=window.NEKO_ROOM_UI; if(S&&S.init) S.init(); ui('ui-start'); if(U&&U.onStart) U.onStart();
   const el=document.getElementById('titleScreen'); if(el) el.classList.add('hide');
   reset(true); hud(); R.msg='story';
   P.instant=true;
@@ -820,11 +826,11 @@ function controls(){
   const upd=()=>{ R.input.x=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0); R.input.z=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0); };
   window.addEventListener('keydown',e=>{ if(e.repeat) return; keys[e.code]=true;
     if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ'||e.code==='Enter'){ e.preventDefault();
-      if(R.msg==='title') R.start(); else if(R.msg==='story') P.skipStory(); else if(!R.msg&&e.code!=='Enter'){ R.input.jump=true; R.input.hold=true; } }
+      if(R.msg==='title') R.start(); else if(R.msg==='story'){ ui('ui-page'); P.skipStory(); } else if(!R.msg&&e.code!=='Enter'){ R.input.jump=true; R.input.hold=true; } }
     upd(); });
   window.addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ') R.input.hold=!!(keys.Space||keys.KeyZ||keys.KeyJ); upd(); });
   const ts=document.getElementById('titleScreen'); if(ts) ts.addEventListener('click',()=>R.start());
-  P.wire(n=>snd(n));
+  P.wire(n=>n==='page'?ui('ui-page'):n==='retry'?ui('ui-start'):snd(n));
   // touch: a stick wherever one side is pressed, JUMP anywhere on the other (left-handed: swapped,
   // R.swap from the settings). Buttons (pause and the sheets) are left to their own handlers.
   const base=document.getElementById('stickBase'), knob=document.getElementById('stickKnob'), jb=document.getElementById('jump');

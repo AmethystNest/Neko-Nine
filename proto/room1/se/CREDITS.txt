@@ -1,0 +1,46 @@
+These sounds were rendered from Lumina SFX v1.5.0 recipes (https://github.com/LuminaBench/lumina-sfx)
+by proto/room1/tools/make_sounds.py. Lumina Open Game Audio License 1.0: they may ship inside the game;
+they may not be passed on as a sound pack. The recordings the recipes start from:
+
+08-24-rain-car-windscreen by DanielHren (CC0-1.0) https://freesound.org/people/DanielHren/sounds/750219/
+  used in: rain-window
+2 SEAT BELT CLICKS.wav by metrostock99 (CC0-1.0) https://freesound.org/people/metrostock99/sounds/345064/
+  used in: umbrella-pop
+A paper bag filled with tea 1 by fthgurdy (CC0-1.0) https://freesound.org/people/fthgurdy/sounds/377634/
+  used in: page-shiver
+Door_Unlatch_1 by SignatureSoundsOrg (CC0-1.0) https://freesound.org/people/SignatureSoundsOrg/sounds/872999/
+  used in: door-open
+Fabric Flapping by IENBA (CC0-1.0) https://freesound.org/people/IENBA/sounds/701647/
+  used in: umbrella-pop
+Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav by Nox_Sound (CC0-1.0) https://freesound.org/people/Nox_Sound/sounds/495390/
+  used in: binder-up, cushion, respawn
+Footsteps on wood floor by IENBA (CC0-1.0) https://freesound.org/people/IENBA/sounds/485421/
+  used in: land-wood, paw-wood-1, paw-wood-2, paw-wood-3, paw-wood-4
+Keyboard typing by Breviceps (CC0-1.0) https://freesound.org/people/Breviceps/sounds/447909/
+  used in: respawn
+Kitchen cupboard door creak open by ApeinCave (CC0-1.0) https://freesound.org/people/ApeinCave/sounds/855584/
+  used in: door-open
+Leather by Vendarro (CC0-1.0) https://freesound.org/people/Vendarro/sounds/399540/
+  used in: umbrella-pop
+Light Rain by soundrecorder7 (CC0-1.0) https://freesound.org/people/soundrecorder7/sounds/167034/
+  used in: rain-out
+Light Switch ON / OFF by FillSoko (CC0-1.0) https://freesound.org/people/FillSoko/sounds/257958/
+  used in: ui-close, ui-tap
+Light Switch On Off.flac by qubodup (CC0-1.0) https://freesound.org/people/qubodup/sounds/183994/
+  used in: vac-start
+Page Flip by qubodup (CC0-1.0) https://freesound.org/people/qubodup/sounds/442858/
+  used in: land-paper, page-turn, paw-paper-1, paw-paper-2, ui-page, ui-start
+Pulling a lever.mp3 by A_Kuha (CC0-1.0) https://freesound.org/people/A_Kuha/sounds/676412/
+  used in: binder-up
+SWITCH BUTTON PRESSING.wav by EricsSoundschmiede (CC0-1.0) https://freesound.org/people/EricsSoundschmiede/sounds/457411/
+  used in: ui-open
+Walking on wet asphalt by SpinOpel (CC0-1.0) https://freesound.org/people/SpinOpel/sounds/835102/
+  used in: land-stone, land-wood, paw-stone-1, paw-stone-2, paw-stone-3, paw-wood-1, paw-wood-2, paw-wood-3, paw-wood-4
+buchklapp by opriema (CC0-1.0) https://freesound.org/people/opriema/sounds/749741/
+  used in: binder-up, land-paper, page-turn, paw-paper-1, paw-paper-2, ui-page
+concrete_17a_boots_walk.wav by sturmankin (CC0-1.0) https://freesound.org/people/sturmankin/sounds/272253/
+  used in: land-stone, paw-stone-1, paw-stone-2, paw-stone-3
+flag.wav by GeorgeHopkins (CC0-1.0) https://freesound.org/people/GeorgeHopkins/sounds/448975/
+  used in: umbrella-pop
+table fan.wav by Cambra (CC0-1.0) https://freesound.org/people/Cambra/sounds/102710/
+  used in: vac-loop
