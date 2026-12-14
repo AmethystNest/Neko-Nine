@@ -84,3 +84,4 @@ GitHub に push するかプルリクエストを出すと、`.github/workflows/
 ## 効果音のクレジット
 `audio/se/` の効果音は [Lumina SFX](https://github.com/LuminaBench/lumina-sfx) v1.5.0 のレシピから書き出したものです（Lumina Open Game Audio License 1.0。ゲームへの同梱は可、クレジット表記は任意）。
 元になった録音はすべて CC0 です。このフォルダの音を効果音集として再配布することはライセンスで禁止されています。
+見下ろし試作の部屋の効果音（`proto/room1/se/`）も同じく Lumina SFX v1.5.0 のレシピから書き出したものです（出典は `proto/room1/se/CREDITS.txt`）。
