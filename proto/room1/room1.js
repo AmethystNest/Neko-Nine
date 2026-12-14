@@ -235,9 +235,20 @@ function bridgeSide(b){ const t=((R.t+b.ph)%BR_CYC+BR_CYC)%BR_CYC;
 function bridgeWarn(b){ const t=((R.t+b.ph)%BR_CYC+BR_CYC)%BR_CYC, W=0.45;
   const left=t<BR_STAY?BR_STAY-t:(t>=BR_STAY+BR_TURN&&t<2*BR_STAY+BR_TURN)?2*BR_STAY+BR_TURN-t:99;
   return left<W?1-left/W:0; }
+// where a page is in its cycle: resting (u -1) on the near half (side 0) or the far one (1), and how
+// long since it landed; or turning, how far through (u 0..1), over to the far half (fwd 1) or back
+const BPH={u:-1,since:0,side:0,fwd:1};
+function bridgePhase(b){ const t=((R.t+b.ph)%BR_CYC+BR_CYC)%BR_CYC, p=BPH;
+  if(t<BR_STAY){ p.u=-1; p.since=t; p.side=0; }
+  else if(t<BR_STAY+BR_TURN){ p.u=(t-BR_STAY)/BR_TURN; p.fwd=1; }
+  else if(t<2*BR_STAY+BR_TURN){ p.u=-1; p.since=t-BR_STAY-BR_TURN; p.side=1; }
+  else { p.u=(t-2*BR_STAY-BR_TURN)/BR_TURN; p.fwd=-1; }
+  return p; }
+// the page's turn (look only): over the rings to the far half, and later back over them the same way
+// it came (a page turned and turned back, always in sight above the floor)
 function bridgeAngle(b){ const t=((R.t+b.ph)%BR_CYC+BR_CYC)%BR_CYC, e=k=>k<0.5?2*k*k:1-2*(1-k)*(1-k);
   if(t<BR_STAY) return 0; if(t<BR_STAY+BR_TURN) return Math.PI*e((t-BR_STAY)/BR_TURN);
-  if(t<2*BR_STAY+BR_TURN) return Math.PI; return Math.PI+Math.PI*e((t-2*BR_STAY-BR_TURN)/BR_TURN); }
+  if(t<2*BR_STAY+BR_TURN) return Math.PI; return Math.PI*(1-e((t-2*BR_STAY-BR_TURN)/BR_TURN)); }
 
 // ---------------------------------------------------------------- scene
 function sheetUV(name){ return INK.rects[name]; }
@@ -344,8 +355,11 @@ function buildLight(){
     a.q(l[0],l[1]-70,1.8,46,0,0,0,80,0,0.5,0.3,0.13,0.14);   // the light running down the wall
     a.fl(l[0],0.42,52,150,58,0.62,0.4,0.18,0.3);
   }
-  // moonlight on the floor under the window
+  // moonlight on the floor under the window, and the shaft of it falling from the window
   a.fl(WIN_X+10,0.43,40,46,32,0.32,0.4,0.7,0.12);
+  a.q(WIN_X+8,103,23,27,0,0,1.7,-40,19.6,0.42,0.52,0.9,0.085); a.q(WIN_X+10,45,51,30,0,0,1.7,-40,19.6,0.42,0.52,0.9,0.055);
+  // the corridor's light under the front door: a thin cool line, and a little spread on the floor
+  a.fl(DOOR_X,0.46,3,DOOR_W/2-3,2.6,0.62,0.72,1,0.5); a.fl(DOOR_X,0.45,9,DOOR_W/2+14,13,0.42,0.52,0.9,0.16);
   a.end(true);
 }
 function lines(arr){ const g=new T3.BufferGeometry(); g.setAttribute('position',new T3.BufferAttribute(new Float32Array(arr),3)); return new T3.LineSegments(g,edgeMat); }
@@ -381,49 +395,94 @@ function buildFloor(){
   floorMesh=addGeo(g,texMat); floorMesh2=addGeo(g2,propMat); floorMesh.add(new T3.Mesh(gs.make(),colMat)); floorDirty=false;
 }
 
-// gates: planks on a pole, rising out of a slot
-// gates: your work binders, standing up out of the floor; in the entrance, umbrellas
+// gates: your work binders, standing up out of the floor's slot, their spines toward the front of
+// the room (one binder per 40 of the slot; never lower than the hit box); in the entrance, the
+// umbrellas, shooting up tip first out of their rail and springing open at the top. They rise out of
+// the floor (moved up, not stretched): the floor hides what is still below it.
+const BINDER_COLS=['#2c4a86','#22252c','#8a2e2c'];
 function buildGate(gt){
-  const g=new Geo(PS), len=gt.kind==='row'?3*TILE:gt.z1-gt.z0, um=gt.kind==='under';
-  const tx=um?PR.umbrella:PR.binder, edge=[tx[0]+1,tx[1]+60,2,2], top=[tx[0]+2,tx[1]+1,8,8];
-  for(let z=0;z<len;z+=TILE){
-    const za=z, zb=Math.min(len,z+TILE), side=[tx[0],tx[1],tx[2]*(zb-za)/TILE,tx[3]];
-    g.box(-GT/2,0,za,GT/2,um?8:GH,zb,C('#ffffff'),[edge,edge,side,side,um?[tx[0]+6,tx[1]+2,2,2]:top,edge]);
-  }
-  if(!um) g.box(-GT/2-1,0,-1,GT/2+1,4,len+1,C('#2a2420'),null,true); // the slot's lip
-  const m=addGeo(g,propMat); m.position.set(gt.x,0,gt.z0); gt.mesh=m; gt.len=len;
-  if(um){ // the folded umbrellas themselves, standing tip-down in the rack (look only, the hit box is the rack's)
-    const cols=['#3a4f8f','#b8434a','#d9d2c0','#6b4fa0','#2f6d5a'], u=new Geo();
-    let i=0; for(let z=13;z<len-6;z+=26,i++){
-      const c=C(cols[i%cols.length]), hgt=GH-12-(i%3)*4, rt=i%2?10:11;
-      u.cyl(0,6,z,rt,rt-3,hgt-6,8,c,true); // the folded cloth, in the same shape as the straps and handles
-      u.box(-rt*0.62,hgt*0.55,z-rt*0.62,rt*0.62,hgt*0.55+2,z+rt*0.62,C('#e8e2d4'),null,false); // the strap
-      u.box(-1.5,hgt,z-1.5,1.5,hgt+8,z+1.5,C('#3a2a1e'),null,false);          // shaft
-      u.box(-1.5,hgt+5,z+1.5,1.5,hgt+8,z+7,C('#3a2a1e'),null,false);           // crook
-      u.box(-1.5,hgt+1,z+5,1.5,hgt+8,z+8,C('#3a2a1e'),null,false);
+  const len=gt.kind==='row'?3*TILE:gt.z1-gt.z0, um=gt.kind==='under';
+  gt.len=len; gt.open=0;
+  const m=new T3.Mesh(); m.position.set(gt.x,0,gt.z0); scene.add(m); gt.mesh=m;
+  if(!um){
+    const sp=new Geo(PS), cv=new Geo(), tx=PR.binder; let tallest=0;
+    for(let z=0,i=0;z<len;z+=TILE,i++){
+      const za=z+0.8, zb=Math.min(len,z+TILE)-0.8, v=(Math.round(gt.x/TILE)+i)%3, h=GH+[3,0,5][(i+v)%3], cc=C(BINDER_COLS[v]);
+      tallest=Math.max(tallest,h);
+      // the cover (two boards and the spine's back), the pages' edge on top between the boards
+      cv.box(-GT/2,0,za,GT/2,h,zb,cc,null,false,[5]);
+      cv.quad([-GT/2+1.6,h+0.15,zb-0.6],[GT/2-1.6,h+0.15,zb-0.6],[GT/2-1.6,h+0.15,za+0.6],[-GT/2+1.6,h+0.15,za+0.6],C('#e9e1cf'));
+      // the spine: label and finger hole (front, and the back for a camera on the other side)
+      const s=[tx[0]+v*13,tx[1],12,64];
+      sp.quad([-GT/2,0,zb+0.15],[GT/2,0,zb+0.15],[GT/2,h,zb+0.15],[-GT/2,h,zb+0.15],C('#ffffff'),s);
+      sp.quad([GT/2,0,za-0.15],[-GT/2,0,za-0.15],[-GT/2,h,za-0.15],[GT/2,h,za-0.15],C('#ffffff'),s);
     }
-    addGeo(u,colMat,m);
+    addGeo(cv,colMat,m); addGeo(sp,propMat,m); gt.sink=tallest+4;
+    return;
   }
+  // the umbrellas: a low rack, and folded umbrellas standing in it handle down, their metal tips up
+  // (look only, the hit box is the rack's). Waiting, they sit just below the floor; as Nine comes near,
+  // the tips come up out of the rail and rattle (gt.peek)
+  const g=new Geo(PS), tx=PR.umbrella, edge=[tx[0]+1,tx[1]+60,2,2];
+  for(let z=0;z<len;z+=TILE){ const za=z, zb=Math.min(len,z+TILE), side=[tx[0],tx[1],tx[2]*(zb-za)/TILE,tx[3]];
+    g.box(-GT/2,0,za,GT/2,8,zb,C('#ffffff'),[edge,edge,side,side,[tx[0]+6,tx[1]+2,2,2],edge]); }
+  addGeo(g,propMat,m);
+  const cols=['#3a4f8f','#b8434a','#d9d2c0','#6b4fa0','#2f6d5a'], u=new Geo(), cl=new Geo(), cn=new Geo(), piv=[], fold=[];
+  const wood=C('#a8784a'), steel=C('#c9ccd6'), strap=C('#e8e2d4');
+  let i=0; for(let z=13;z<len-6;z+=26,i++){
+    const c=C(cols[i%cols.length]), hgt=GH-10-(i%3)*2.5, rt=i%2?8.5:9.5;
+    u.box(-1.5,1,z-1.5,1.5,15,z+1.5,wood,null,false); u.box(-1.5,1,z+1.5,1.5,4,z+6.5,wood,null,false); u.box(-1.5,1,z+4,1.5,8,z+6.5,wood,null,false); // the handle's crook
+    u.box(-0.8,15,z-0.8,0.8,hgt,z+0.8,C('#55585f'),null,false);              // the shaft
+    u.box(-0.9,hgt,z-0.9,0.9,hgt+7,z+0.9,steel,null,false);                  // the tip
+    // the folded cloth (a long cone from above the handle to the tip) and its strap: thinner as it opens
+    const f0=cl.p.length/3; cl.cyl(0,17,z,rt,1.4,hgt-16,8,c,true);
+    cl.box(-rt*0.55,hgt*0.5,z-rt*0.55,rt*0.55,hgt*0.5+2.2,z+rt*0.55,strap,null,false); fold.push([f0,cl.p.length/3,z]);
+    // its canopy, sprung open at the top (no wider than the hit box with a cat in it): eight panels round the tip
+    const n0=cn.p.length/3; cn.cyl(0,hgt-4,z,12.5,1.2,7,8,c.clone().multiplyScalar(1.12),true); piv.push([n0,cn.p.length/3,hgt+3,z]);
+  }
+  addGeo(u,colMat,m);
+  const fm=addGeo(cl,colMat,m), cm=addGeo(cn,colMat,m); cm.visible=false;
+  gt.canopy={m:cm,base:cm.geometry.attributes.position.array.slice(),piv,fm,fbase:fm.geometry.attributes.position.array.slice(),fold};
+  gt.sink=GH;   // the tips then come up with the hit box's top
 }
-// bridges: a thick plank that turns over round the middle of the room
+// the canopies open (0..1, with a little overshoot): each scaled round its own tip; the folded cloth
+// thins to the shaft as it goes into the canopy
+function setCanopy(gt,o){
+  const c=gt.canopy; if(!c||c.o===o) return; c.o=o; c.m.visible=o>0.02;
+  if(c.m.visible){ const pos=c.m.geometry.attributes.position, a=pos.array, b=c.base, w=Math.max(0.05,o), hgt=Math.max(0.3,Math.min(1.15,o));
+    for(const [i0,i1,ty,tz] of c.piv) for(let i=i0;i<i1;i++){ const k=i*3; a[k]=b[k]*w; a[k+1]=ty+(b[k+1]-ty)*hgt; a[k+2]=tz+(b[k+2]-tz)*w; }
+    pos.needsUpdate=true; }
+  const fp=c.fm.geometry.attributes.position, fa=fp.array, fb=c.fbase, r=1-0.85*Math.min(1,Math.max(0,o));
+  for(const [i0,i1,tz] of c.fold) for(let i=i0;i<i1;i++){ const k=i*3; fa[k]=fb[k]*r; fa[k+2]=tz+(fb[k+2]-tz)*r; }
+  fp.needsUpdate=true; c.fm.visible=r>0.2;
+}
 // bridges: a page of the desk calendar, as big as the gap, turning over on its rings; the three
-// nights you did not come home are crossed out
+// nights you did not come home are crossed out. In three parts from the rings to the free edge, each
+// hanging on the one before, so the page bends as it goes (the free edge lags, then settles), and
+// lifts a little at its edge just before it turns. Its back is the lined back of the page.
+const PAGE_CUT=[0,0.36,0.7,1], PAGE_T=4;
 function buildBridge(b){
-  const g=new Geo(PS), x0=b.c0*TILE, x1=(b.c1+1)*TILE, hw=(x1-x0)/2, L=WZ/2;
-  const top=hw*2>=190?PR.cal1:PR.cal2, back=PR.calback, paper=C('#ffffff');
-  g.quad([-hw,5,L],[hw,5,L],[hw,5,0],[-hw,5,0],paper,top);
-  g.quad([-hw,-5,0],[hw,-5,0],[hw,-5,L],[-hw,-5,L],C('#ffffff'),back);
-  const ed=[back[0]+20,back[1]+20,4,4];
-  g.box(-hw,-5,L-1,hw,5,L,C('#cfc6b6'),ed,false,[1,4,5]);
-  g.box(-hw-1,-5,0,-hw,5,L,C('#bdb3a2'),ed,false,[4,5]); g.box(hw,-5,0,hw+1,5,L,C('#bdb3a2'),ed,false,[4,5]);
-  const piv=new T3.Mesh(); piv.position.set((x0+x1)/2,-5,WZ/2); scene.add(piv);
-  piv.add(new T3.Mesh(g.make(),propMat2));
+  const x0=b.c0*TILE, x1=(b.c1+1)*TILE, hw=(x1-x0)/2, L=WZ/2;
+  const top=hw*2>=190?PR.cal1:PR.cal2, back=PR.calback, ed=[back[0]+20,back[1]+20,4,4];
+  const mat=propMat2.clone(); b.mat=mat;
+  const piv=new T3.Mesh(); piv.position.set((x0+x1)/2,-PAGE_T/2,WZ/2); scene.add(piv); const h=PAGE_T/2;
+  let parent=piv; b.parts=[];
+  for(let i=0;i<3;i++){
+    const za=PAGE_CUT[i]*L, zb=PAGE_CUT[i+1]*L, d=zb-za, g=new Geo(PS);
+    const tu=[top[0],top[1]+top[3]*PAGE_CUT[i],top[2],top[3]*(PAGE_CUT[i+1]-PAGE_CUT[i])];
+    const bu=[back[0],back[1]+back[3]*(1-PAGE_CUT[i+1]),back[2],back[3]*(PAGE_CUT[i+1]-PAGE_CUT[i])];
+    g.quad([-hw,h,d],[hw,h,d],[hw,h,0],[-hw,h,0],C('#ffffff'),tu,false);
+    g.quad([-hw,-h,0],[hw,-h,0],[hw,-h,d],[-hw,-h,d],C('#e4ddd0'),bu,false);
+    g.box(-hw-1,-h,0,-hw,h,d,C('#cfc6b6'),ed,false,[0,1,4,5]); g.box(hw,-h,0,hw+1,h,d,C('#cfc6b6'),ed,false,[0,1,4,5]);
+    if(i===2) g.box(-hw,-h,d-1,hw,h,d,C('#d8d0c0'),ed,false,[1,4,5]);
+    const part=new T3.Mesh(); part.position.z=i?PAGE_CUT[i]*L-PAGE_CUT[i-1]*L:0; parent.add(part);
+    part.add(new T3.Mesh(g.make(),mat)); b.parts.push(part); parent=part;
+  }
   // the wire rings along the turning line
-  const hg=new Geo(); for(let x=-hw+8;x<hw-4;x+=14) hg.box(x,-7,-4,x+5,7,4,C('#c3c8d2'),null,true);
+  const hg=new Geo(); for(let x=-hw+8;x<hw-4;x+=14) hg.box(x,-h-3,-4,x+5,h+3,4,C('#c3c8d2'),null,true);
   addGeo(hg,colMat,piv);
-  b.piv=piv;
+  b.piv=piv; b.hw=hw;
 }
-// the saw: steel with teeth and a brass hub, standing up across the floor, cut off at the floor line
 // the robot vacuum: a low round body, its top from the props sheet, a light that says what it is
 // doing and a side brush that spins; its dock stands against the wall
 function buildSaw(){
@@ -431,7 +490,7 @@ function buildSaw(){
   const body=new T3.Mesh(new T3.CylinderGeometry(RR,RR,SAW.H-2,28),new T3.MeshBasicMaterial({color:C('#2c2e36')}));
   body.position.y=(SAW.H-2)/2+1; holder.add(body);
   const band=new T3.Mesh(new T3.CylinderGeometry(RR+0.6,RR+0.6,3,28),new T3.MeshBasicMaterial({color:C('#4a4e5c')})); band.position.y=4; holder.add(band);
-  const tg=new Geo(PS), V=PR.vac; tg.quad([-RR,SAW.H,RR],[RR,SAW.H,RR],[RR,SAW.H,-RR],[-RR,SAW.H,-RR],C('#ffffff'),[V[0]+1,V[1]+1,V[2]-2,V[3]-2],false);
+  const tg=new Geo(PS), V=PR.vac; tg.quad([-RR,SAW.H,-RR],[-RR,SAW.H,RR],[RR,SAW.H,RR],[RR,SAW.H,-RR],C('#ffffff'),[V[0]+1,V[1]+1,V[2]-2,V[3]-2],false);
   addGeo(tg,propMat,holder);
   const led=new T3.Mesh(new T3.BoxGeometry(6,2,3),new T3.MeshBasicMaterial({color:C('#3a3c44')})); led.position.set(RR-8,SAW.H+0.6,0); holder.add(led);
   const brush=new T3.Mesh(); brush.position.set(RR-6,1.5,RR-8); holder.add(brush);
@@ -528,7 +587,8 @@ const PARTS=[], PKIND={
   spark:{c:[1,0.78,0.42],a:1,g:-700,drag:0.8,s:2.6,add:1,life:0.5}, glow:{c:[1,0.86,0.55],a:0.9,g:40,drag:2,s:4.2,add:1,life:0.8},
   puff:{c:[0.85,0.82,0.92],a:0.55,g:30,drag:4,s:9,life:0.7}, blue:{c:[0.5,0.78,1],a:0.95,g:50,drag:2.2,s:4.4,add:1,life:0.9},
   paper:{c:[0.93,0.9,0.84],a:1,g:-500,drag:1.6,s:3,sq:1,life:0.9},
-  step:{c:[0.8,0.74,0.66],a:0.38,g:20,drag:5,s:5,life:0.45}
+  step:{c:[0.8,0.74,0.66],a:0.38,g:20,drag:5,s:5,life:0.45},
+  drop:{c:[0.62,0.78,1],a:0.85,g:-800,drag:0.6,s:2.2,sq:1,add:1,life:0.6}
 };
 for(let i=0;i<160;i++) PARTS.push({life:0});
 let pNext=0;
@@ -596,6 +656,8 @@ function reset(full){
   if(cutSet.size){ cutSet.clear(); floorDirty=true; }
   for(const gt of GATES){ gt.st='down'; gt.k=0; gt.zr=gt.z0; }
   Object.assign(SAW,{x:SAW.x0,z:SAW.z0,st:'idle',sink:0,up:0,spin:0,lastCut:'',head:Math.PI/2,stopT:0});
+  for(const p of VTRACK) p.t=-99;
+  for(const gt of GATES) gt.peek=0;
   R.camX=Math.max(330,Math.min(WX-330,N.x+20)); R.camLead=0; R.coyote=0;
 }
 function toast(s){ P.toast(s); }
@@ -710,6 +772,8 @@ function sim(dt){
   for(const b of BRIDGES){ const s=bridgeSide(b), bx=(b.c0+b.c1+1)*TILE/2, S=window.NEKO_ROOM_SOUND, w=bridgeWarn(b);
     if(w>0&&!b.warned){ b.warned=true; if(S&&S.rustle&&Math.abs(bx-N.x)<520) S.rustle(bx-R.camX,1-Math.abs(bx-N.x)/600); }
     if(s===-1&&b.last!==-1){ b.warned=false; if(S&&S.flip) S.flip(bx-R.camX,Math.max(0.15,1-Math.abs(bx-N.x)/650)); else snd('slide',0.55,bx); }
+    if(s!==-1&&b.last===-1&&Math.abs(bx-N.x)<700){ const ze=s===0?WZ-8:8;
+      for(let x=b.c0*TILE+14;x<(b.c1+1)*TILE-8;x+=26) emit('puff',x,2,ze,1,40,16); }
     b.last=s; }
   // checkpoint
   if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここからまた歩ける'); rsnd('cushion',1,CP_X+10); buzz(14); R.cpT=1;
@@ -730,9 +794,8 @@ function sim(dt){
       if(N.x+CR>b.x0&&N.x-CR<b.x1&&N.z+CR>b.z0&&N.z-CR<b.z1&&N.y<b.h){ die('gate'); N.vy=260; }
     }
   }
-  // saw
   // the robot vacuum: its timer wakes it as Nine goes by; it backs off the dock and comes after Nine
-  if(SAW.st==='idle'&&N.x>SAW.wake){ SAW.st='rise'; shake(3); emit('glow',SAW.x,14,SAW.z,8,50,40); }
+  if(SAW.st==='idle'&&N.x>SAW.wake){ SAW.st='rise'; shake(3); emit('glow',SAW.x,14,SAW.z,8,50,40); emit('blue',SAW.x,3,SAW.z,16,140,6,true); }
   if(SAW.st==='rise'){ SAW.up=Math.min(1,SAW.up+dt/0.35); SAW.z+=60*dt; if(SAW.up>=1) SAW.st='run'; }
   if(SAW.st==='run'){
     const ox=SAW.x, oz=SAW.z;
@@ -779,13 +842,38 @@ function drawScarf(D,dt,sx,sy,ct,st,dead){
 }
 const LED_IDLE=C('#2f5a3c'), LED_RUN=C('#5ab4ff'), LED_RED=C('#ff4a3a'), LED_DIM=C('#5a1a14'), CUSH_OFF=C('#3b5486'), CUSH_A=C('#6f93d8'), CUSH_B=C('#7fa3e8');
 const TRAIL=[]; for(let i=0;i<10;i++) TRAIL.push({x:0,y:0,z:0,a:0}); let trailI=0, trailT=0;
+const VTRACK=[]; for(let i=0;i<44;i++) VTRACK.push({x:0,z:0,a:0,t:-99}); let vtI=0;
+const EYE_IDLE=[0.3,0.75,0.45], EYE_RUN=[0.45,0.85,1], EYE_RED=[1,0.3,0.2], EYE_DIM=[0.4,0.08,0.06];
 function draw(dt){
   dt=dt||1/60;
   if(floorDirty) buildFloor();
   const now=performance.now()/1000;
-  // the calendar pages lift like a page; just before one turns it trembles (a warning you can see)
-  for(const b of BRIDGES){ const w=bridgeWarn(b); b.piv.rotation.x=-bridgeAngle(b)-(w>0?Math.abs(Math.sin(now*47))*0.03*w:0); }
-  for(const gt of GATES){ gt.mesh.position.z=gt.zr; gt.mesh.scale.y=Math.max(0.001,gt.k); gt.mesh.visible=gt.k>0.01; }
+  // the pages: turning, the free edge trails behind (as much as the page's speed, never past the
+  // floor) and bounces a little once down; just before a turn its edge lifts and shivers (a warning
+  // you can see). ls: the way of turning that lifts the page off the half it lies on (or is leaving)
+  for(const b of BRIDGES){
+    const w=bridgeWarn(b), th=bridgeAngle(b), ph=bridgePhase(b), ls=ph.u>=0?-ph.fwd:(ph.side?1:-1);
+    b.piv.rotation.x=-th+(w>0?ls*Math.abs(Math.sin(now*47))*0.012*w:0);
+    let off=0, w1=0, w2=0;
+    if(ph.u>=0){ const v=ph.u<0.5?2*ph.u:2*(1-ph.u); off=-ls*Math.min(0.85*v,0.9*th,0.9*(Math.PI-th)); }
+    else { if(ph.since<0.4) off=ls*0.2*Math.sin(ph.since*26)*Math.exp(-ph.since*9);
+      if(w>0){ w1=ls*0.06*w; w2=ls*0.3*w*(0.8+0.2*Math.sin(now*33)); } }
+    b.parts[1].rotation.x=0.4*off+w1; b.parts[2].rotation.x=0.6*off+w2;
+    // lit from the lamps behind: darker standing up (its face is toward us, away from the light)
+    b.mat.color.setScalar(0.72+0.28*Math.abs(Math.cos(th)));
+  }
+  // the binders and umbrellas come up out of the floor; the umbrellas then spring open
+  for(const gt of GATES){ const k=gt.k, pk=gt.peek||0;
+    gt.mesh.position.z=gt.zr; gt.mesh.position.y=(pk*(12+1.5*Math.sin(now*37)+1.1*Math.sin(now*23.3))-gt.sink)*(1-k); gt.mesh.visible=k>0.01||pk>0.02;
+    if(gt.canopy){ if(gt.st==='down') gt.open=0; else if(k>=1) gt.open=Math.min(1,gt.open+dt/0.17);
+      const o=gt.open, e=o<=0?0:1+2.70158*Math.pow(o-1,3)+1.70158*Math.pow(o-1,2); setCanopy(gt,e);
+      if(o>=1&&!gt.popped){ gt.popped=true; for(let z=gt.zr+13;z<gt.zr+gt.len-6;z+=26) emit('drop',gt.x,GH-6,z,3,80,90); } if(o<=0) gt.popped=false; }
+    else if(k>=1&&!gt.burst){ gt.burst=true; for(let z=gt.zr+8;z<gt.zr+gt.len;z+=16) emit('paper',gt.x,GH,z,2,60,150); }
+    if(gt.st==='down') gt.burst=false; }
+  // what is about to happen, for a cat who looks: the umbrellas' handles come up out of their rail
+  // and rattle as she comes near it (gt.peek), paper stirs in a binder's slot (below, drawFx)
+  for(const gt of GATES){ if(gt.kind!=='under') continue; const d=gt.x-GT/2-2-(N.x+CR);
+    const want=gt.st==='down'&&!N.dead&&!R.msg&&d>-30&&d<130?Math.min(1,1.5*(1-d/130)):0; gt.peek=(gt.peek||0)+(want-(gt.peek||0))*Math.min(1,dt*7); }
   // the vacuum: facing the way it runs, its brush spinning, its light saying what it is doing
   const s=SAW; s.holder.position.set(s.x,0,s.z); s.holder.rotation.y=s.head-Math.PI/2; s.blade.rotation.y=-s.spin;
   const redOn=Math.floor(s.stopT*3)%2;
@@ -829,6 +917,28 @@ function draw(dt){
     if(s.st==='run'||s.st==='rise'){ A.fl(s.x+hx*(s.R+30),0.5,s.z+hz*(s.R+30),22,40,0.42,0.6,1,0.34*s.up,FX_SOFT,Math.atan2(-hx,-hz)); A.bb(lx,s.H+2,lz,7,0.4,0.75,1,0.8); }
     else if(s.st==='stop'){ if(redOn){ A.bb(lx,s.H+2,lz,8,1,0.3,0.2,0.9); A.fl(s.x,0.5,s.z,40,26,1,0.2,0.12,0.12); } }
     else A.bb(lx,s.H+2,lz,4,0.3,0.7,0.4,0.5);
+    // its eyes on its front edge: slits while it sleeps on the dock, opening as it wakes; a blink now
+    // and then; red and blinking when its battery is out
+    { const ec=s.st==='idle'?EYE_IDLE:s.st==='stop'?(redOn?EYE_RED:EYE_DIM):EYE_RUN, bl=(R.t%2.9)<0.09;
+      const op=s.st==='idle'?0.28:s.st==='rise'?0.28+0.72*s.up:bl?0.2:1, ea=s.st==='idle'?0.55:1;
+      for(const sg of [-1,1]){ const a=s.head+sg*0.4, ex=s.x+Math.sin(a)*(s.R+0.9), ez=s.z+Math.cos(a)*(s.R+0.9);
+        A.bb(ex,s.H-4,ez,2.3,ec[0],ec[1],ec[2],ea,FX_SOFT,op); A.bb(ex,s.H-4,ez,6.5,ec[0],ec[1],ec[2],0.22*ea); } }
+    // its track: the floor it has just cleaned is a little brighter for a few seconds
+    if((s.st==='run'||s.st==='rise')&&!R.paused){ const l=VTRACK[vtI]; if(Math.hypot(s.x-l.x,s.z-l.z)>9){ const p=VTRACK[vtI=(vtI+1)%VTRACK.length]; p.x=s.x; p.z=s.z; p.t=R.t; p.a=Math.atan2(-hx,-hz); } }
+    for(const p of VTRACK){ const age=R.t-p.t; if(age<0||age>5) continue; const f=1-age/5;
+      A.fl(p.x,0.44,p.z,s.R*0.78,8,0.3,0.36,0.52,0.1*f*f,FX_SOFT,p.a); }
+    // paper stirring in a binder's slot as Nine comes near it (and a little light from under the floor)
+    for(const gt of GATES){ if(gt.kind==='under'||gt.st!=='down'||N.dead||R.msg) continue; const d=gt.trig-N.x;
+      if(d<=0||d>=150) continue; const k=1-d/150;
+      let za=gt.z0, zb=gt.z1; if(gt.kind==='row'){ const rc=Math.floor(N.z/TILE); za=Math.max(0,Math.min(WZ-gt.len,(rc-1)*TILE)); zb=za+gt.len; }
+      A.fl(gt.x,0.45,(za+zb)/2,GT/2+3,(zb-za)/2+2,1,0.72,0.42,0.42*k*(0.75+0.25*Math.sin(now*11)));
+      if(Math.random()<dt*16*k) emit('paper',gt.x+(Math.random()-0.5)*GT,1,za+Math.random()*(zb-za),1,24,60+70*k); }
+    // rain beyond the window, and in the doorway once the door is open
+    for(let i=0;i<7;i++){ const y=173-((now*210+i*23.7)%60); if(y<121||y>171) continue;
+      A.q(WIN_X-24+i*8+2.5*Math.sin(i*7.1),y,-19,0.45,0,0,-0.8,4.5,0,0.55,0.66,0.95,0.42); }
+    if(N.clear){ const o=Math.min(1,R.clearT/0.45);
+      for(let i=0;i<9;i++){ const y=DOOR_H-((now*260+i*31.3)%(DOOR_H+12)); if(y<4) continue;
+        A.q(DOOR_X-24+i*6+3*Math.sin(i*5.3),y,-22,0.35,0,0,-1,6,0,0.6,0.72,1,0.35*o); } }
     // Nine's eyes glow blue in the dark (the sheet's eye pixels), brightest as she comes back;
     // when she moves fast or jumps they leave a short trail
     const ey=EYES[cat.frame];
@@ -1020,7 +1130,7 @@ function init(img,pimg){
   try{ auxTex=makeAux(cv.getContext('2d')); }catch(_){ auxTex=null; }
   try{ fxTex=makeFxTex(); }catch(_){ fxTex=null; }
   buildRoom(); buildProps(); for(const gt of GATES) buildGate(gt); for(const b of BRIDGES) buildBridge(b); buildSaw(); buildCat();
-  if(fxTex){ buildLight(); fxDyn=new Dyn(200,false,2); fxAdd=new Dyn(220,true,4); }
+  if(fxTex){ buildLight(); fxDyn=new Dyn(240,false,2); fxAdd=new Dyn(320,true,4); }
   reset(true); size(); hud(); R.msg='title'; titleScene();
   window.addEventListener('resize',size);
   controls();
