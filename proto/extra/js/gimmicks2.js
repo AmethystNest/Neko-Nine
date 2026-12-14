@@ -488,7 +488,7 @@ G.pendulum={
 // ================================================================ a spring pad (and spikes above it)
 G.spring={
   make(d,K){ const g={d,sq:0};
-    g.m=part(K,b=>{ b.cyl(GX.plain('springbase','#3a3c42'),0,0,0,15,15,3,12,{}); b.cyl(GX.plain('coil','#c8ccd4',{shiny:80,spec:0.6}),0,3,0,10,10,6,10,{open:true}); b.cyl(GX.plain('springtop','#e04030',{shiny:40}),0,9,0,15,15,3,12,{}); },{cast:true});
+    g.m=part(K,b=>{ b.cyl(GX.plain('springbase','#3a3c42'),0,0,0,15,15,2,12,{}); b.cyl(GX.plain('coil','#c8ccd4',{shiny:80,spec:0.6}),0,2,0,10,10,4,10,{open:true}); b.cyl(GX.plain('springtop','#e04030',{shiny:40}),0,6,0,15,15,2,12,{}); },{cast:true});
     g.m.position.set(d.x,0,d.z);
     if(d.ceil){ const c=d.ceil; K.B.box(GX.plain('ceilbeam','#3a2a1e'),c.x0,c.y,c.z0,c.x1,c.y+14,c.z1,{ao:1});
       for(let x=c.x0+6;x<c.x1;x+=12) for(let z=c.z0+6;z<c.z1;z+=12) K.B.cyl(GX.plain('spike','#c8ccd4',{shiny:90,spec:0.7}),x,c.y-14,z,0.3,4,14,4,{}); }
@@ -498,7 +498,7 @@ G.spring={
     if(n.ground&&!n.dead&&n.y>=-1&&Math.hypot(n.x-d.x,n.z-d.z)<16&&n.y<14){ n.vy=d.power||640; n.ground=false; n.on=null; n.cut=true; n.y+=1; g.sq=1; F().snd('spring',1,d.x); GX.emit('dust',d.x,2,d.z,6,60,20,true); }
     if(d.ceil){ const c=d.ceil; if(n.x>c.x0&&n.x<c.x1&&n.z>c.z0&&n.z<c.z1&&n.y+NX.K.BODY>c.y-14&&!n.dead) NX.die('spike',{vy:-200,parts:'spark'}); }
     g.sq=Math.max(0,g.sq-dt*4);
-    g.boxes=[{x0:d.x-15,x1:d.x+15,z0:d.z-15,z1:d.z+15,y0:0,y1:6+6*(1-g.sq),sfc:'metal'}];
+    g.boxes=[{x0:d.x-15,x1:d.x+15,z0:d.z-15,z1:d.z+15,y0:0,y1:3+5*(1-g.sq),sfc:'metal'}];
   },
   draw(g){ g.m.scale.y=1-0.5*Math.sin(g.sq*Math.PI)*g.sq; }
 };
@@ -530,7 +530,7 @@ G.shadow={
     if(R().t-g.buf[0][4]>=lag*0.98){ const p=g.buf[0]; const ox=g.sx===undefined?p[0]:g.sx, oz=g.sz===undefined?p[2]:g.sz;
       g.sx=p[0]; g.sy=p[1]; g.sz=p[2]; g.dir=p[3]; g.sp=Math.hypot(g.sx-ox,g.sz-oz)/dt; g.on=true; }
     if(d.until!==undefined&&n.x>d.until) g.gone=true;
-    g.fade=Math.min(1,(g.fade||0)+dt*(g.on&&!g.gone?1.5:-2));
+    g.fade=clamp((g.fade||0)+dt*(g.on&&!g.gone?1.5:-2),0,1);
     if(g.on&&g.fade>0.6&&Math.hypot(n.x-g.sx,n.z-g.sz)<NX.K.CR*1.4&&Math.abs(n.y-g.sy)<20) NX.die('shadow',{vy:300,parts:'shadow'});
   },
   draw(g,dt,D,A,now){ const c=g.cl; if(!g.on||g.fade<=0.01){ c.mesh.visible=false; return; }
