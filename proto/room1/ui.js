@@ -75,7 +75,10 @@ window.addEventListener('pageshow',wakeSound);
 // ---- pause
 function sheet(id,on){ const el=$(id); el.classList.toggle('show',on); el.setAttribute('aria-hidden',on?'false':'true'); }
 function playing(){ return R.ready&&!R.msg; }
-function openPause(){ if(!playing()||R.paused) return; R.setPaused(true); sheet('pause',true); if(!document.hidden) ui('ui-open'); }
+// the pause sheet says where you are: the stage, the time so far, the misses
+function openPause(){ if(!playing()||R.paused) return; R.setPaused(true);
+  const pi=$('pauseInfo'); if(pi) pi.textContent='STAGE 1　はじまりの廊下　'+fmt(R.playT||0)+'　'+(R.miss?'ミス '+R.miss:'ノーミス');
+  sheet('pause',true); if(!document.hidden) ui('ui-open'); }
 function resume(){ sheet('settings',false); sheet('pause',false); R.setPaused(false); ui('ui-close'); wakeSound(); }
 const tap=(id,fn)=>$(id).addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); fn(); });
 tap('pauseBtn',()=>{ if(R.paused) resume(); else openPause(); });

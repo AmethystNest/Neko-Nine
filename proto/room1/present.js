@@ -43,7 +43,12 @@ const RETRY_QUOTES=[
   "止まりさえしなければ\nどんなにゆっくりでも進めばいいんだ"
 ];
 const FALL_GAG=["次回作　鳥で","まだ猫です","鳥の企画通った？","羽だけでも先に実装して","もう飛べる気がしてきた","飛べませんでした"];
-const TRAP_QUOTES={robo:["ゴミじゃないです　猫です","お掃除ロボに吸われかけた"], pit:["おまえが避けるんかい","そこは受け止めてよ","床にも回避性能あるの？"]};
+// robo and pit are the flat game's; the room's own traps have their own (binders, umbrellas, a page
+// that turned away under her)
+const TRAP_QUOTES={robo:["ゴミじゃないです　猫です","お掃除ロボに吸われかけた"], pit:["おまえが避けるんかい","そこは受け止めてよ","床にも回避性能あるの？"],
+  binder:["君の仕事　ぼくより重い？","書類の角は凶器","締め切りに轢かれた"],
+  umbrella:["家の中で傘を開くと縁起が悪いんだよ","傘立てが反抗期"],
+  page:["めくるの早いって","カレンダーに置いていかれた","おまえが避けるんかい"]};
 // js/stages.js: the prologue, stage 1 and the stage that follows it
 const PROLOGUE=['猫には九つの命があるという','だから君はぼくを「ナイン」と呼んだ','「長生きしてね」って笑いながら'];
 const STAGE1={no:'STAGE 1',name:'はじまりの廊下',story:['君が帰ってこない夜が三日つづいた','だから今度はぼくが君を探しにいく']};
@@ -59,13 +64,14 @@ let fallGag=0;
 let ICON='';
 function icon(){ if(!ICON&&window.NEKO_SPRITES){ try{ ICON=window.NEKO_SPRITES.build().icon; }catch(_){ ICON=''; } } return ICON; }
 
-// what Nine says right after a miss (key: 'robo' for the vacuum, 'pit' for a fall, null otherwise)
+// what Nine says right after a miss (key: 'robo' the vacuum, 'pit' a fall, 'page' a fall where a
+// calendar page turned away, 'binder', 'umbrella'; null otherwise). Falls also get the bird gags, in order.
 function deathQuote(lives,key){
   const c=COUNT_QUOTES[lives];
   if(c&&Math.random()<COUNT_QUOTE_RATE) return c[Math.floor(Math.random()*c.length)];
-  const gagLeft=key==='pit'&&fallGag<FALL_GAG.length;
+  const gagLeft=(key==='pit'||key==='page')&&fallGag<FALL_GAG.length;
   if(key&&(TRAP_QUOTES[key]||gagLeft)&&Math.random()<TRAP_QUOTE_RATE){
-    if(key==='pit'&&fallGag<FALL_GAG.length&&Math.random()>=0.5) return FALL_GAG[fallGag++];
+    if(gagLeft&&Math.random()>=0.5) return FALL_GAG[fallGag++];
     return (trapBags[key]||(trapBags[key]=bag(TRAP_QUOTES[key])))();
   }
   return nextDeathQuote();

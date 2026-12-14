@@ -138,6 +138,7 @@ body.nohud #pauseBtn{opacity:0;pointer-events:none}
 .sheet input[type=checkbox]{justify-self:start;width:24px;height:24px;margin:0;accent-color:#7f9dff}
 .sheet .val{font:600 12px/1 system-ui;opacity:.7;text-align:right}
 .sheet .note{font:600 11px/1.5 var(--serif);letter-spacing:.08em;opacity:.6;margin-top:-2px}
+.sheet .pinfo{font:600 12px/1.6 var(--serif);letter-spacing:.12em;opacity:.72;margin:-4px 0 4px;white-space:nowrap}
 @media (max-height:420px){.sheet .box{gap:5px;padding:14px 24px 12px}.sheet label,.sheet button.item{min-height:36px}}
 #result{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);opacity:0;visibility:hidden;transition:opacity .5s ease,visibility .5s;color:#fff;text-align:center}
 #result.show{opacity:1;visibility:visible}
@@ -206,6 +207,7 @@ body.nohud #pauseBtn{opacity:0;pointer-events:none}
 </div><div class="rtap">TAP ▶</div></div>
 <div id="pause" class="sheet" aria-hidden="true"><div class="box">
   <h2>Pause</h2>
+  <div class="pinfo" id="pauseInfo"></div>
   <button class="item" id="btnResume" type="button">つづける</button>
   <button class="item" id="btnPauseSettings" type="button">設定</button>
   <button class="item" id="btnQuit" type="button">タイトルへもどる</button>

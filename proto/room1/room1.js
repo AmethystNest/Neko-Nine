@@ -590,7 +590,8 @@ const PARTS=[], PKIND={
   puff:{c:[0.85,0.82,0.92],a:0.55,g:30,drag:4,s:9,life:0.7}, blue:{c:[0.5,0.78,1],a:0.95,g:50,drag:2.2,s:4.4,add:1,life:0.9},
   paper:{c:[0.93,0.9,0.84],a:1,g:-500,drag:1.6,s:3,sq:1,life:0.9},
   step:{c:[0.8,0.74,0.66],a:0.38,g:20,drag:5,s:5,life:0.45},
-  drop:{c:[0.62,0.78,1],a:0.85,g:-800,drag:0.6,s:2.2,sq:1,add:1,life:0.6}
+  drop:{c:[0.62,0.78,1],a:0.85,g:-800,drag:0.6,s:2.2,sq:1,add:1,life:0.6},
+  air:{c:[0.82,0.8,0.9],a:0.26,g:12,drag:5,s:12,life:0.5}
 };
 for(let i=0;i<160;i++) PARTS.push({life:0});
 let pNext=0;
@@ -606,12 +607,12 @@ function stepParts(dt){
   for(const p of PARTS){ if(p.life<=0) continue; p.life-=dt;
     const dr=Math.exp(-p.k.drag*dt); p.vx*=dr; p.vz*=dr; p.vy=p.vy*dr+p.k.g*dt;
     p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt; p.rot+=dt*(p.vx*0.05);
-    if(!p.k.add&&p.k!==PKIND.puff&&p.y<0.5&&floorAt(p.x,p.z)){ p.y=0.5; p.vy*=-0.3; p.vx*=0.6; p.vz*=0.6; }
+    if(!p.k.add&&p.k!==PKIND.puff&&p.k!==PKIND.air&&p.y<0.5&&floorAt(p.x,p.z)){ p.y=0.5; p.vy*=-0.3; p.vx*=0.6; p.vz*=0.6; }
   }
 }
 function drawParts(){
   for(const p of PARTS){ if(p.life<=0) continue;
-    const K=p.k, f=Math.min(1,p.life/(p.max*0.45)), s=p.s*(K.sq?1:0.55+0.45*f)*(K===PKIND.puff?1.6-0.6*f:1);
+    const K=p.k, f=Math.min(1,p.life/(p.max*0.45)), s=p.s*(K.sq?1:0.55+0.45*f)*(K===PKIND.puff||K===PKIND.air?1.6-0.6*f:1);
     const b=K.add?fxAdd:fxDyn, a=K.a*f;
     if(K.sq){ const cs=Math.cos(p.rot)*s*0.5, sn=Math.sin(p.rot)*s*0.5; b.q(p.x,p.y,p.z,cs,sn*BB_UY,sn*BB_UZ,-sn,cs*BB_UY,cs*BB_UZ,K.c[0],K.c[1],K.c[2],a,FX_SQ); }
     else b.bb(p.x,p.y,p.z,s,K.c[0],K.c[1],K.c[2],a);
@@ -656,8 +657,12 @@ function bump(x,y,z,sp){
 
 // ---------------------------------------------------------------- state
 const N={};
+// the things of the flat that say where you went: Nine says a word about each the first time she
+// stands still by it (once a game; walking past says nothing)
+const LOOKS=[{x:164,w:46,t:'ごはんのお皿　三日前のまま'},{x:248,w:44,t:'写真の君は　笑ってる'},{x:955,w:78,t:'パソコン　つけっぱなしだよ'},
+  {x:1613,w:46,t:'鍵のお皿も　からっぽ'},{x:1740,w:56,t:'手紙が　三日ぶん'}];
 function reset(full){
-  if(full){ R.lives=P.LIVES; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; R.playT=0; R.miss=0; }
+  if(full){ R.lives=P.LIVES; R.cp={x:2*TILE+20,z:4*TILE+20}; R.t=0; R.playT=0; R.miss=0; for(const l of LOOKS) l.seen=false; }
   Object.assign(N,{x:R.cp.x,z:R.cp.z,y:0,vx:0,vz:0,vy:0,ground:true,dir:0,walk:0,land:0,dead:0,blink:2,clear:false,idle:0,fade:0,sq:0,sqv:0,spawn:0,step:0,fallV:0});
   R.clearT=0; R.shake=0; R.hitStop=0;
   for(const b of BRIDGES) b.last=bridgeSide(b);
@@ -676,13 +681,14 @@ function hud(lost){ P.updateLifeUI(R.lives,lost); }
 function die(why){
   if(N.dead) return; N.dead=0.0001; N.why=why;
   R.lives=Math.max(0,R.lives-1); R.miss=(R.miss||0)+1; hud(true);
-  if(R.lives>0) P.showQuote(P.deathQuote(R.lives,why==='saw'?'robo':why==='fall'?'pit':null));
+  const atPage=why==='fall'&&BRIDGES.some(b=>{ const c=Math.floor(N.x/TILE); return c>=b.c0&&c<=b.c1; });
+  if(R.lives>0) P.showQuote(P.deathQuote(R.lives,why==='saw'?'robo':why==='fall'?(atPage?'page':'pit'):why));
   const S=window.NEKO_ROOM_SOUND; if(S&&S.duck) S.duck();
   if(why==='fall'){ snd('death',0.8); buzz([18,40,18]); return; }
   // a hit: everything stops for a blink (hit stop), then the bump and the flash
   R.hitStop=0.075; buzz([32,30,22]);
   snd('death'); shake(7); flash('#fff4e0',200); emit('puff',N.x,N.y+18,N.z,10,90,70);
-  if(why==='saw') emit('spark',N.x,N.y+10,N.z,10,140,160); else emit('paper',N.x,N.y+20,N.z,8,110,150);
+  if(why==='saw') emit('spark',N.x,N.y+10,N.z,10,140,160); else if(why==='umbrella') emit('drop',N.x,N.y+24,N.z,10,120,160); else emit('paper',N.x,N.y+20,N.z,8,110,150);
 }
 const RESPAWN_WAIT=1.05;
 function gameOver(){
@@ -779,12 +785,13 @@ function sim(dt){
   R.camZ+=(lookZ(N.z)-R.camZ)*(1-Math.exp(-3*dt));
   N.walk+=Math.hypot(N.vx,N.vz)*dt;
   N.idle=(N.ground&&Math.hypot(N.vx,N.vz)<10&&!R.input.x&&!R.input.z)?N.idle+dt:0;
+  if(N.idle>0.7&&N.z<140) for(const l of LOOKS) if(!l.seen&&Math.abs(N.x-l.x)<l.w){ l.seen=true; toast(l.t); break; }
   // the bridges: a rustle just before a page turns (a warning you can hear), the page as it turns
   for(const b of BRIDGES){ const s=bridgeSide(b), bx=(b.c0+b.c1+1)*TILE/2, S=window.NEKO_ROOM_SOUND, w=bridgeWarn(b);
     if(w>0&&!b.warned){ b.warned=true; if(S&&S.rustle&&Math.abs(bx-N.x)<520) S.rustle(bx-R.camX,1-Math.abs(bx-N.x)/600); }
     if(s===-1&&b.last!==-1){ b.warned=false; if(S&&S.flip) S.flip(bx-R.camX,Math.max(0.15,1-Math.abs(bx-N.x)/650)); else snd('slide',0.55,bx); }
     if(s!==-1&&b.last===-1&&Math.abs(bx-N.x)<700){ const ze=s===0?WZ-8:8;
-      for(let x=b.c0*TILE+14;x<(b.c1+1)*TILE-8;x+=26) emit('puff',x,2,ze,1,40,16); }
+      for(let x=b.c0*TILE+14;x<(b.c1+1)*TILE-8;x+=26) emit('air',x,2,ze,1,50,14); }
     b.last=s; }
   // checkpoint
   if(N.x>CP_X&&R.cp.x<CP_X){ R.cp={x:CP_X,z:N.z}; toast('ここからまた歩ける'); rsnd('cushion',1,CP_X+10); buzz(14); R.cpT=1;
@@ -803,7 +810,7 @@ function sim(dt){
     if(gt.st==='up'&&gt.k<1){
       gt.k=Math.min(1,gt.k+dt/G_RISE);
       const b=gateBox(gt);
-      if(N.x+CR>b.x0&&N.x-CR<b.x1&&N.z+CR>b.z0&&N.z-CR<b.z1&&N.y<b.h){ die('gate'); N.vy=260; }
+      if(N.x+CR>b.x0&&N.x-CR<b.x1&&N.z+CR>b.z0&&N.z-CR<b.z1&&N.y<b.h){ die(gt.kind==='under'?'umbrella':'binder'); N.vy=260; }
     }
   }
   // the robot vacuum: its timer wakes it as Nine goes by; it backs off the dock and comes after Nine
