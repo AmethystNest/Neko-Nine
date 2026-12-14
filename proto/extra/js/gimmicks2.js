@@ -159,7 +159,7 @@ G.train={
     if(g.st==='bell'&&g.t>(g.run===1?(d.warn2||0.5):(d.warn||1.8))){ g.st='pass'; g.t=0; g.dir=g.run===1?-1:1; g.z=g.dir>0?-260:WZ+g.L+260; g.m.visible=true; g.m.rotation.y=g.dir>0?0:Math.PI; F().snd('train',1,(d.x0+d.x1)/2); }
     else if(g.st==='pass'){ g.z+=g.dir*sp*dt; const done=g.dir>0?g.z-g.L>WZ+300:g.z+g.L<-300;
       if(done){ g.m.visible=false; g.run++; if(g.run===1){ g.st='breath'; g.t=0; } else { g.st='quiet'; g.t=0; } } }
-    else if(g.st==='breath'&&g.t>(d.breath||0.9)){ g.st='bell'; g.t=0; }
+    else if(g.st==='breath'&&(g.t>(d.breath||0.9)||(d.onStep&&n.x>d.x0-NX.K.CR&&n.x<d.x1+NX.K.CR&&!n.dead))){ g.st='bell'; g.t=g.t>(d.breath||0.9)?0:(d.warn2||0.5)-(d.onStep||0.2); }
     else if(g.st==='quiet'&&g.t>(d.quiet||3.2)&&n.x>d.at-160&&n.x<d.x1+420){ g.st='bell'; g.t=0; g.run=0; }
     // the train's body
     if(g.st==='pass'){ const zf=g.z, zb=g.dir>0?g.z-g.L:g.z+g.L; const z0=Math.min(zf,zb), z1=Math.max(zf,zb);
@@ -318,14 +318,14 @@ G.shots={
   make(d,K){ const g={d,list:[],t:0};
     const n=d.max||5;
     for(let i=0;i<n;i++){ const m=part(K,b=>SHOT[d.kind||'bolt'].build(b),{cast:d.kind!=='bolt'}); m.visible=false; g.list.push({m,on:false,x:0,z:0,y:0}); }
-    if(d.kind==='bolt'||d.kind==='block') for(const f of d.from) K.B.box(GX.plain('launcher','#2c2e34',{shiny:30}),f[0]-12,0,f[1]<W().WZ/2?-4:f[1]-6,f[0]+12,d.kind==='block'?34:30,f[1]<W().WZ/2?f[1]+6:W().WZ+4,{ao:1});
+    if(d.kind==='bolt'||d.kind==='block') for(const f of d.from) if(f[3]) K.B.box(GX.plain('launcher','#2c2e34',{shiny:30}),f[0]-12,0,f[1]<W().WZ/2?-4:f[1]-6,f[0]+12,d.kind==='block'?34:30,f[1]<W().WZ/2?f[1]+6:W().WZ+4,{ao:1});
     return g; },
   reset(g){ g.armed=false; g.ct=undefined; g.px=undefined; g.t=0; g.k=0; for(const s of g.list){ s.on=false; s.m.visible=false; } },
   sim(g,dt){ const d=g.d, n=N(), K=SHOT[d.kind||'bolt'];
     if(!g.armed){ if(crossed(g,d.at)) { g.armed=true; g.t=(d.period||1.4)-(d.first||0.3); } else return; }
     if(d.until!==undefined&&n.x>d.until) { /* past: no more */ } else {
     g.t+=dt; if(g.t>=(d.period||1.4)){ g.t=0; const f=d.from[g.k++%d.from.length], s=g.list.find(q=>!q.on);
-      if(s){ s.on=true; s.x=f[0]; s.z=f[1]; s.y=d.y||K.y; s.dx=f[2]; s.dz=f[3]; s.m.visible=true; s.ph=Math.random()*9; F().snd(K.snd,0.8,f[0]); } } }
+      if(s){ s.on=true; s.x=f[0]; s.z=f[1]; if(d.rel) s.x=n.x+f[0]; if(d.aim&&f[3]===0) s.z=clamp(n.z+(f[4]||0),14,W().WZ-14); if(d.aim&&f[2]===0) s.x=n.x+(f[4]||0); s.y=d.y||K.y; s.dx=f[2]; s.dz=f[3]; s.m.visible=true; s.ph=Math.random()*9; F().snd(K.snd,0.8,Math.min(W().WX,Math.max(0,s.x))); } } }
     for(const s of g.list){ if(!s.on) continue; const sp=d.speed||K.speed; s.x+=s.dx*sp*dt; s.z+=s.dz*sp*dt;
       if(s.z<-80||s.z>W().WZ+80||s.x<-100||s.x>W().WX+100){ s.on=false; s.m.visible=false; continue; }
       if(hits(s.x-K.r,s.x+K.r,s.z-K.r,s.z+K.r,s.y-K.h/2,s.y+K.h/2,2)) NX.die(K.key,{vx:s.dx*300,vz:s.dz*300,vy:300,parts:K.parts}); }
@@ -410,7 +410,7 @@ G.belt={
   sim(g,dt){ const d=g.d, n=N();
     if(d.flipAt!==undefined&&!g.flipped&&g.warn<=0&&crossed(g,d.flipAt)){ g.warn=d.flipWarn||0.45; tone(500,0.4,0.05,'square',300,n.x); }
     if(g.warn>0){ g.warn-=dt; if(g.warn<=0){ g.flipped=true; g.v=d.v2===undefined?-d.v:d.v2; F().snd('gearshift',1,n.x); F().shake(3); } }
-    if(n.ground&&n.y<2&&!n.dead&&n.x>d.x0&&n.x<d.x1&&n.z>d.z0&&n.z<d.z1){ n.push=[g.v,0]; n.belt=true; }
+    if((n.ground||n.y<0)&&n.y<2&&n.y>-40&&!n.dead&&n.x>d.x0&&n.x<d.x1&&n.z>d.z0&&n.z<d.z1){ n.push=[g.v,0]; n.belt=true; }
     const S=SND(); if(S&&S.hum&&!R().msg) S.hum('belt'+d.x0,0.12*Math.max(0,1-Math.abs((d.x0+d.x1)/2-n.x)/600),220,{type:'lowpass',osc:30,oscV:0.2});
   },
   draw(g,dt,D,A,now){ const d=g.d; if(g.mat.map) g.mat.map.offset.x-=g.v*dt/20;
@@ -501,6 +501,19 @@ G.spring={
     g.boxes=[{x0:d.x-15,x1:d.x+15,z0:d.z-15,z1:d.z+15,y0:0,y1:6+6*(1-g.sq),sfc:'metal'}];
   },
   draw(g){ g.m.scale.y=1-0.5*Math.sin(g.sq*Math.PI)*g.sq; }
+};
+
+// ================================================================ spikes hanging from above (jump into them)
+G.ceilspikes={
+  make(d,K){ const bm=GX.plain('ceilbeam2','#4a4e58',{shiny:30});
+    for(const z of [d.z0,d.z1-4]) K.B.box(bm,d.x0-6,d.y,z,d.x1+6,d.y+6,z+4,{ao:1});
+    for(let x=d.x0+6;x<d.x1;x+=12) K.B.box(bm,x-1,d.y,d.z0,x+1,d.y+3,d.z1,{ao:1});
+    for(const x of [d.x0-6,d.x1+2]) for(const z of [d.z0,d.z1-4]) K.B.box(bm,x,d.y,z,x+4,d.y+160,z+4,{ao:1});
+    for(let x=d.x0+6;x<d.x1;x+=12) for(let z=d.z0+6;z<d.z1;z+=12) K.B.cyl(GX.plain('spike','#c8ccd4',{shiny:90,spec:0.7}),x,d.y-14,z,0.3,4,14,4,{});
+    return {d}; },
+  reset(){},
+  sim(g){ const d=g.d, n=N(); if(n.x>d.x0-4&&n.x<d.x1+4&&n.z>d.z0-4&&n.z<d.z1+4&&n.y+NX.K.BODY>d.y-12&&!n.dead) NX.die('spike',{vy:-200,parts:'spark'}); },
+  draw(g,dt,D){ const d=g.d; D.fl((d.x0+d.x1)/2,0.6,(d.z0+d.z1)/2,(d.x1-d.x0)*0.5,(d.z1-d.z0)*0.5,0.01,0.01,0.02,0.18); }
 };
 
 // ================================================================ the shadow that follows her

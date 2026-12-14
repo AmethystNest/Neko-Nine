@@ -93,7 +93,7 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
   const COLS=52;
   const map=grid(COLS,(c,r)=>(c>=31&&c<=32)||(c>=35&&c<=36)?'d':(c%8===0?'h':'c'));
   NX.STAGES.push({
-    name:'夜の工場', theme:'factory', music:'factory',
+    name:'錆びた工場', theme:'factory', music:'factory',
     story:['「頑張らなきゃ」って君は毎朝つぶやいて出かけた','もう十分すぎるくらい頑張っていたのに'],
     storyYou:['「頑張らなきゃ」って言わないと立てなかった','言うたびに何かが少しずつすり減っていった'],
     map, sfc:'stone',
@@ -165,7 +165,7 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
     if(c>=42&&r===2) return '~';                     // and the back way narrows to the end
     return 'w'; });
   NX.STAGES.push({
-    name:'下水道', theme:'sewer', music:'sewer',
+    name:'地下水路', theme:'sewer', music:'sewer',
     story:['最後に君の笑った顔を見たのは','いつだっただろう'],
     storyYou:['最後に笑ったのはいつだっただろう','……ナインの寝顔を見たときかな'],
     map, sfc:'stone',
