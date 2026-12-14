@@ -106,7 +106,9 @@ Geo.prototype.make=function(){
 };
 
 // ---------------------------------------------------------------- the game
-const R={ ready:false, t:0, lives:9, cp:{x:2*TILE+20,z:4*TILE+20}, msg:'title', input:{x:0,z:0,jump:false,hold:false}, jumpBuf:0, coyote:0, camLead:0 };
+// zoom 1.12 and a little of Nine's depth (zf) were picked from pictures of a phone held sideways: she
+// is bigger on the screen, and the whole depth of the room still shows wherever she is
+const R={ ready:false, t:0, lives:9, cp:{x:2*TILE+20,z:4*TILE+20}, msg:'title', input:{x:0,z:0,jump:false,hold:false}, jumpBuf:0, coyote:0, camLead:0, zoom:1.12, zf:0.18 };
 window.NEKO_ROOM=R;
 let auxTex=null, doorPiv, cushion, renderer, scene, cam, blit=null, sheetTex, texMat, colMat, edgeMat, propTex, propMat, propMat2, floorMesh, floorMesh2, cutSet=new Set(), floorDirty=true;
 // things that stand in Nine's way (x0,x1,z0,z1); low things on the floor are walked over
@@ -629,8 +631,9 @@ function drawMotes(dt){
   }
 }
 // the camera shakes smoothly (two slow waves per side, not a new random place each frame)
-function shake(a){ R.shake=Math.max(R.shake||0,a); }
-function flash(col,ms){ const el=document.getElementById('flash'); if(!el) return; el.style.background=col; el.style.transition='none'; el.style.opacity='0.55';
+// calm (R.calm: the settings, or the phone asking for less motion): no shaking, a softer flash
+function shake(a){ if(R.calm) return; R.shake=Math.max(R.shake||0,a); }
+function flash(col,ms){ const el=document.getElementById('flash'); if(!el) return; el.style.background=col; el.style.transition='none'; el.style.opacity=R.calm?'0.16':'0.55';
   requestAnimationFrame(()=>{ el.style.transition='opacity '+(ms||250)+'ms ease-out'; el.style.opacity='0'; }); }
 // a sound, quieter the further it is from Nine, and from her left or right (sound.js pans it)
 function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol||1; if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/700); if(v<0.05) return; }
@@ -644,6 +647,12 @@ function ui(name){ const S=window.NEKO_ROOM_SOUND; if(S&&S.ui) S.ui(name); }
 function surfaceAt(x){ return HOLE_COLS.has(Math.floor(x/TILE))?'paper':x>=GENKAN_C*TILE?'stone':'wood'; }
 // a short buzz in the hand (Android; ui.js decides whether it is on)
 function buzz(p){ const U=window.NEKO_ROOM_UI; if(U&&U.buzz) U.buzz(p); }
+// walking into something at speed (a binder, the furniture, the back wall): a soft knock, a little
+// puff where she touched it, a squash; not again for a moment
+function bump(x,y,z,sp){
+  if(sp<110||N.bumpT>0||N.dead) return; N.bumpT=0.4;
+  emit('dust',x,y+6,z,3,36,30); N.sqv-=5; buzz(6);
+  const S=window.NEKO_ROOM_SOUND; if(S&&S.bump) S.bump(surfaceAt(N.x)); }
 
 // ---------------------------------------------------------------- state
 const N={};
@@ -658,7 +667,7 @@ function reset(full){
   Object.assign(SAW,{x:SAW.x0,z:SAW.z0,st:'idle',sink:0,up:0,spin:0,lastCut:'',head:Math.PI/2,stopT:0});
   for(const p of VTRACK) p.t=-99;
   for(const gt of GATES) gt.peek=0;
-  R.camX=Math.max(330,Math.min(WX-330,N.x+20)); R.camLead=0; R.coyote=0;
+  R.camX=camClampX(N.x+20); R.camLead=0; R.coyote=0; R.camZ=lookZ(N.z);
 }
 function toast(s){ P.toast(s); }
 function hud(lost){ P.updateLifeUI(R.lives,lost); }
@@ -736,12 +745,13 @@ function sim(dt){
   if(!N.ground&&!N.cut&&N.vy>0&&!R.input.hold){ N.vy*=CUTK; N.cut=true; }
   // move, x then z, stopped by walls and upright gates; once below the floor the cat stays in its hole
   const below=N.y<-4;
-  let nx=N.x+N.vx*dt; nx=Math.max(CR+2,Math.min(WX-CR-2,nx));
-  if(hitsGate(nx,N.z,N.y)||hitsProp(nx,N.z)) { nx=N.x; N.vx=0; }
+  // (at the room's ends, the back wall and the open front edge she stops; no walking on the spot)
+  let nx=N.x+N.vx*dt; if(nx<CR+2||nx>WX-CR-2){ bump(nx<CR+2?N.x-CR:N.x+CR,N.y,N.z,Math.abs(N.vx)); nx=Math.max(CR+2,Math.min(WX-CR-2,nx)); N.vx=0; }
+  if(hitsGate(nx,N.z,N.y)||hitsProp(nx,N.z)) { bump(N.x+Math.sign(N.vx)*CR,N.y,N.z,Math.abs(N.vx)); nx=N.x; N.vx=0; }
   if(below&&Math.floor(nx/TILE)!==Math.floor(N.x/TILE)&&floorAt(nx,N.z)) nx=N.x;
   N.x=nx;
-  let nz=N.z+N.vz*dt; nz=Math.max(CR+2,Math.min(WZ-CR-2,nz));
-  if(hitsGate(N.x,nz,N.y)||hitsProp(N.x,nz)) { nz=N.z; N.vz=0; }
+  let nz=N.z+N.vz*dt; if(nz<CR+2||nz>WZ-CR-2){ if(nz<CR+2) bump(N.x,N.y,N.z-CR,-N.vz); nz=Math.max(CR+2,Math.min(WZ-CR-2,nz)); N.vz=0; }
+  if(hitsGate(N.x,nz,N.y)||hitsProp(N.x,nz)) { bump(N.x,N.y,N.z+Math.sign(N.vz)*CR,Math.abs(N.vz)); nz=N.z; N.vz=0; }
   if(below&&Math.floor(nz/TILE)!==Math.floor(N.z/TILE)&&floorAt(N.x,nz)) nz=N.z;
   N.z=nz;
   // up and down
@@ -756,7 +766,7 @@ function sim(dt){
       N.sqv=6+12*hit; if(hit>0.6) buzz(8); }
     if(N.y<-30){ die('fall'); }
   }
-  N.land=Math.max(0,N.land-dt);
+  N.land=Math.max(0,N.land-dt); N.bumpT=Math.max(0,(N.bumpT||0)-dt);
   // paws: a soft step on each footfall of the walk (wood, stone in the entrance, paper on a calendar page)
   const sp=Math.hypot(N.vx,N.vz), st=Math.floor(N.walk/14)%4;
   if(N.ground&&sp>30&&st!==N.step&&(st===0||st===2)){ const S=window.NEKO_ROOM_SOUND; if(S&&S.paw) S.paw(surfaceAt(N.x),Math.min(1,sp/SPEED));
@@ -765,7 +775,8 @@ function sim(dt){
   N.step=st;
   // the camera looks a little ahead of where Nine is walking
   R.camLead+=(Math.max(-70,Math.min(70,N.vx*0.4))-R.camLead)*(1-Math.exp(-2.5*dt));
-  R.camX+=(Math.max(330,Math.min(WX-330,N.x+20+R.camLead))-R.camX)*(1-Math.exp(-7*dt));
+  R.camX+=(camClampX(N.x+20+R.camLead)-R.camX)*(1-Math.exp(-7*dt));
+  R.camZ+=(lookZ(N.z)-R.camZ)*(1-Math.exp(-3*dt));
   N.walk+=Math.hypot(N.vx,N.vz)*dt;
   N.idle=(N.ground&&Math.hypot(N.vx,N.vz)<10&&!R.input.x&&!R.input.z)?N.idle+dt:0;
   // the bridges: a rustle just before a page turns (a warning you can hear), the page as it turns
@@ -786,6 +797,7 @@ function sim(dt){
       if(gt.kind==='row'&&N.x>gt.trig){ go=true; const rc=Math.floor(N.z/TILE); gt.zr=Math.max(0,Math.min(WZ-gt.len,(rc-1)*TILE)); }
       if(gt.kind==='under'&&((N.ground&&Math.abs(N.x-gt.x)<GT/2+CR)||N.x>gt.x+60)) go=true;
       if(go){ gt.st='up'; rsnd(gt.kind==='under'?'umbrella-pop':'binder-up',1,gt.x); shake(gt.kind==='under'?5:2.5); if(Math.abs(gt.x-N.x)<220) buzz(gt.kind==='under'?16:10);
+        if(Math.abs(gt.x-N.x)<80) R.hitStop=Math.max(R.hitStop||0,0.04);
         for(let z=gt.zr+10;z<gt.zr+gt.len;z+=24){ emit('dust',gt.x-GT/2-4,2,z,2,110,80); emit('dust',gt.x+GT/2+4,2,z,2,110,80); } }
     }
     if(gt.st==='up'&&gt.k<1){
@@ -967,12 +979,18 @@ function draw(dt){
   // camera: follows along the hall, the whole depth of the room in view; it shakes in smooth waves
   const sh=R.shake||0, w1=now*41, w2=now*67;
   const ox=sh*0.5*(0.62*Math.sin(w1)+0.38*Math.sin(w2*1.37+1.1)), oy=sh*0.5*(0.62*Math.sin(w1*1.13+2.3)+0.38*Math.sin(w2+0.4));
-  cam.position.set(R.camX+ox,R.camH+oy,R.camD); cam.lookAt(R.camX+ox,26+oy,WZ*0.46);
+  const lz=R.camZ===undefined?WZ*0.46:R.camZ;
+  cam.position.set(R.camX+ox,R.camH+oy,lz+R.camD); cam.lookAt(R.camX+ox,26+oy,lz);
   renderer.render(scene,cam);
   if(blit){ const cv=document.getElementById('view'); const c2=cv.getContext&&cv.getContext('2d'); if(c2) blit(c2,cv.width,cv.height); }
 }
 
-// the picture's sharpness: up to 2 pixels per screen point, less if the phone cannot keep up (PACE)
+// how far along the hall the camera may go (closer to the ends when it is closer in), and the depth
+// it looks at: the middle of the room, moved a little toward Nine's row (zf)
+function camClampX(x){ const m=330/(R.zoom||1); return Math.max(m,Math.min(WX-m,x)); }
+function lookZ(z){ return WZ*0.46+(R.zf||0)*(z-WZ*0.46); }
+// the picture's sharpness: up to 2 pixels per screen point, less if the phone cannot keep up (PACE),
+// and a step back up once it has kept up easily for a while
 const DPR_STEPS=[2,1.75,1.5,1.25,1];
 function size(){
   const W=window.innerWidth||844, H=window.innerHeight||390;
@@ -981,7 +999,8 @@ function size(){
   cam.aspect=W/H;
   // keep the whole floor in view: narrower screens step back
   const back=Math.max(1,1.9/cam.aspect);
-  R.camH=470*back; R.camD=WZ+430*back; R.camTilt=Math.atan2(R.camH-26,R.camD-WZ*0.46);
+  // the camera stands back along a fixed slant from the point it looks at (zoom: how close)
+  const zm=R.zoom||1; R.camH=26+444*back/zm; R.camD=603*back/zm; R.camTilt=Math.atan2(444,603);
   BB_UY=Math.cos(R.camTilt); BB_UZ=-Math.sin(R.camTilt);
   cam.updateProjectionMatrix();
 }
@@ -1018,7 +1037,7 @@ R.project=(x,y,z)=>{ cam.updateMatrixWorld(); const m=cam.matrixWorldInverse.ele
   const vx=m[0]*x+m[4]*y+m[8]*z+m[12], vy=m[1]*x+m[5]*y+m[9]*z+m[13], vz=m[2]*x+m[6]*y+m[10]*z+m[14], vw=m[3]*x+m[7]*y+m[11]*z+m[15];
   const cx=p[0]*vx+p[4]*vy+p[8]*vz+p[12]*vw, cy=p[1]*vx+p[5]*vy+p[9]*vz+p[13]*vw, cw=p[3]*vx+p[7]*vy+p[11]*vz+p[15]*vw;
   return [(cx/cw*0.5+0.5)*(window.innerWidth||844),(0.5-cy/cw*0.5)*(window.innerHeight||390)]; };
-R.parts=PARTS; R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset; R.eyes=EYES;
+R.size=()=>size(); R.parts=PARTS; R.sim=sim; R.draw=()=>draw(); R.info=()=>({r:renderer.info, scene}); R.rebuild=()=>{ floorDirty=true; const t0=performance.now(); buildFloor(); return t0; }; R.N=N; R.SAW=SAW; R.GATES=GATES; R.BRIDGES=BRIDGES; R.floorAt=floorAt; R.reset=reset; R.eyes=EYES;
 
 // ---------------------------------------------------------------- controls
 function controls(){
@@ -1035,7 +1054,17 @@ function controls(){
   // R.swap from the settings). Buttons (pause and the sheets) are left to their own handlers.
   const base=document.getElementById('stickBase'), knob=document.getElementById('stickKnob'), jb=document.getElementById('jump');
   let sid=null, sx=0, sy=0; const jids=new Set();
-  const show=(on,x,y)=>{ base.style.display=knob.style.display=on?'block':'none'; if(on){ base.style.left=sx+'px'; base.style.top=sy+'px'; knob.style.left=x+'px'; knob.style.top=y+'px'; } };
+  // the stick's ring is drawn inside the screen's safe area (clear of the notch and the home bar) even
+  // when the thumb lands right at the edge; what it reads is still measured from where the thumb landed.
+  // Moved with transforms (no layout while the thumb moves).
+  const safe={l:0,r:0,t:0,b:0}, probe=document.createElement('div');
+  probe.style.cssText='position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.appendChild(probe);
+  const readSafe=()=>{ const c=getComputedStyle(probe); safe.t=parseFloat(c.paddingTop)||0; safe.r=parseFloat(c.paddingRight)||0; safe.b=parseFloat(c.paddingBottom)||0; safe.l=parseFloat(c.paddingLeft)||0; };
+  readSafe(); window.addEventListener('resize',readSafe);
+  const show=(on,x,y)=>{ base.style.display=knob.style.display=on?'block':'none'; if(!on) return;
+    const W=window.innerWidth, H=window.innerHeight, m=58, bx=Math.max(safe.l+m,Math.min(W-safe.r-m,sx)), by=Math.max(safe.t+m,Math.min(H-safe.b-m,sy));
+    base.style.transform='translate3d('+bx+'px,'+by+'px,0)'; knob.style.transform='translate3d('+(bx+x-sx)+'px,'+(by+y-sy)+'px,0)'; };
   const jumpSide=x=>R.swap?x<=window.innerWidth*0.4:x>=window.innerWidth*0.6;
   // once the right side has been used for a few jumps the button only shows its ring, so the floor
   // under the thumb stays visible
@@ -1072,9 +1101,14 @@ function controls(){
 // ---------------------------------------------------------------- the frame
 // Each screen refresh the game steps in 1/120 s slices, then the picture is drawn. On screens faster
 // than 60 Hz only every other refresh is drawn (the game still steps each time), the title is drawn
-// at half that, and if the phone cannot keep up the picture gets fewer pixels (DPR_STEPS; it does not
-// go back up in the same visit). PACE.base: the quickest steady refresh seen (a median of 31 frames).
-const PACE={dpr:2,base:0,buf:[],skip:false,n:0,lastDraw:0,acc:0,cnt:0,winT:0,cool:2,pend:0};
+// at half that, and if the phone cannot keep up the picture gets fewer pixels (DPR_STEPS; back up a step
+// after about 8 easy seconds, not to a step that was too slow twice, at most three times a visit).
+// PACE.base: the quickest steady refresh seen (a median of 31 frames).
+const PACE={dpr:2,base:0,buf:[],skip:false,n:0,lastDraw:0,acc:0,cnt:0,winT:0,cool:2,pend:0,good:0,fails:{},ups:0};
+// the story and game-over screens are black: the room is not drawn under them (the battery's sake)
+let elStory=null, elOver=null;
+function covered(){ if(!elStory){ elStory=document.getElementById('story'); elOver=document.getElementById('gameOverScreen'); }
+  return !!((elStory&&elStory.classList.contains('show'))||(elOver&&elOver.classList.contains('show'))); }
 R.pace=PACE;
 function paceFrame(ms){
   if(ms>0&&ms<80){ const b=PACE.buf; b.push(ms); if(b.length>=31){ b.sort((x,y)=>x-y); const m=b[15]; b.length=0; PACE.base=PACE.base?Math.min(PACE.base,m):m; PACE.skip=PACE.base<11; } }
@@ -1089,14 +1123,18 @@ function paceDrawn(now){
   if(PACE.winT<2000) return;
   const avg=PACE.acc/PACE.cnt, target=PACE.base*(PACE.skip?2:1);
   PACE.acc=PACE.cnt=PACE.winT=0; PACE.avg=avg;
-  if(avg>target*1.3&&Math.min(PACE.dpr,window.devicePixelRatio||1)>1){ const i=DPR_STEPS.indexOf(PACE.dpr); if(i>=0&&i<DPR_STEPS.length-1){ PACE.dpr=DPR_STEPS[i+1]; size(); PACE.cool=3; } }
+  const i=DPR_STEPS.indexOf(PACE.dpr);
+  if(avg>target*1.3&&Math.min(PACE.dpr,window.devicePixelRatio||1)>1){ PACE.good=0; if(i>=0&&i<DPR_STEPS.length-1){ PACE.fails[PACE.dpr]=(PACE.fails[PACE.dpr]||0)+1; PACE.dpr=DPR_STEPS[i+1]; size(); PACE.cool=3; } return; }
+  PACE.good=avg<target*1.06?PACE.good+1:0;
+  const up=i>0?DPR_STEPS[i-1]:0;
+  if(PACE.good>=4&&up&&(PACE.fails[up]||0)<2&&PACE.ups<3&&up<=Math.max(1,window.devicePixelRatio||1)){ PACE.dpr=up; PACE.ups++; PACE.good=0; size(); PACE.cool=3; }
 }
 // what moves with real time even while the game stands still for a hit: the shake, the glow of the
 // cushion, the title's camera, the room's sounds
 function vis(dt){
   R.shake=(R.shake||0)*Math.pow(0.004,dt);
   R.cpT=Math.max(0,(R.cpT||0)-dt*1.4);
-  if(R.msg==='title'){ R.titleT=(R.titleT||0)+dt; R.camX=WX-330-80*(0.5-0.5*Math.cos(R.titleT*0.15)); }
+  if(R.msg==='title'){ R.titleT=(R.titleT||0)+dt; R.camX=camClampX(WX)-80*(0.5-0.5*Math.cos(R.titleT*0.15)); R.camZ=lookZ(N.z); }
   const S=window.NEKO_ROOM_SOUND; if(S&&S.frame) S.frame(R,N,SAW,dt);
 }
 R.paused=false;
@@ -1142,7 +1180,7 @@ function init(img,pimg){
     let dt=vdt; if(R.hitStop>0){ const h=Math.min(R.hitStop,dt); R.hitStop-=h; dt-=h; }
     while(dt>0){ const s=Math.min(dt,1/120); sim(s); dt-=s; }
     vis(vdt); PACE.pend+=vdt;
-    if(drawNow){ draw(Math.min(0.1,PACE.pend)); PACE.pend=0; paceDrawn(now); } };
+    if(drawNow&&!covered()){ draw(Math.min(0.1,PACE.pend)); PACE.pend=0; paceDrawn(now); } };
   requestAnimationFrame(loop);
 }
 const img=new Image(), pimg=new Image(); let n=0; const go=()=>{ if(++n===2) init(img,pimg); };

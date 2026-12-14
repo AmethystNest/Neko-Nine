@@ -12,7 +12,9 @@ const KEY='nekonine.room1.settings', BEST='nekonine.room1.best';
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const CAN_VIB=!!navigator.vibrate&&!IOS;
 const CAN_FULL=!IOS&&!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
-const DEF={music:80,se:90,swap:false,vib:true};
+// the screen's shaking and flashes: on, unless the phone is set to reduce motion
+const CALM=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const DEF={music:80,se:90,swap:false,vib:true,shake:!CALM};
 
 // ---- settings: kept here; on the first visit the flat game's sound levels are taken if it has them
 function load(){
@@ -25,13 +27,13 @@ const S=load();
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(_){} }
 function apply(){
   if(AU){ if(AU.setVolumes) AU.setVolumes(S.music/100,S.se/100); else { AU.musicVol=S.music/100; AU.seVol=S.se/100; } }
-  R.swap=!!S.swap; document.body.classList.toggle('swap',R.swap);
+  R.swap=!!S.swap; document.body.classList.toggle('swap',R.swap); R.calm=!S.shake;
   const h=$('hint'); if(h) h.textContent=R.swap?'右側を押して歩く':'左側を押して歩く';
 }
 function fillSettings(){
   $('volMusic').value=S.music; $('volMusicV').textContent=S.music;
   $('volSe').value=S.se; $('volSeV').textContent=S.se;
-  $('swapControls').checked=!!S.swap; $('vibrate').checked=!!S.vib;
+  $('swapControls').checked=!!S.swap; $('vibrate').checked=!!S.vib; $('shakeOn').checked=!!S.shake; $('iosNote').hidden=!IOS;
   $('vibrateRow').hidden=!CAN_VIB; $('vibrateRow').style.display=CAN_VIB?'':'none';
   $('btnFull').hidden=!CAN_FULL||isFull();
 }
@@ -39,6 +41,7 @@ $('volMusic').addEventListener('input',e=>{ S.music=+e.target.value; $('volMusic
 $('volSe').addEventListener('input',e=>{ S.se=+e.target.value; $('volSeV').textContent=S.se; apply(); save(); });
 $('swapControls').addEventListener('change',e=>{ S.swap=e.target.checked; apply(); save(); ui('ui-tap'); });
 $('vibrate').addEventListener('change',e=>{ S.vib=e.target.checked; save(); ui('ui-tap'); if(S.vib) buzz(20); });
+$('shakeOn').addEventListener('change',e=>{ S.shake=e.target.checked; apply(); save(); ui('ui-tap'); });
 // the sound slider: one tick when let go, at the new level
 $('volSe').addEventListener('change',()=>ui('ui-tap'));
 apply();
@@ -63,13 +66,17 @@ function wake(on){
   else if(lock){ const l=lock; lock=null; l.release().catch(()=>{}); }
 }
 
+// ---- the sound: a call, the lock screen or leaving the page can stop it; browsers only let a touch,
+// a click or a key start it again, so every one of those tries (it costs nothing when it is running)
+function wakeSound(){ const c=AU&&AU.ctx; if(!c||c.state==='running'||c.state==='closed'||document.hidden) return; try{ const p=c.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(_){} }
+for(const ev of ['touchend','pointerup','click','keydown']) window.addEventListener(ev,wakeSound,true);
+window.addEventListener('pageshow',wakeSound);
+
 // ---- pause
 function sheet(id,on){ const el=$(id); el.classList.toggle('show',on); el.setAttribute('aria-hidden',on?'false':'true'); }
 function playing(){ return R.ready&&!R.msg; }
 function openPause(){ if(!playing()||R.paused) return; R.setPaused(true); sheet('pause',true); if(!document.hidden) ui('ui-open'); }
-function resume(){ sheet('settings',false); sheet('pause',false); R.setPaused(false); ui('ui-close');
-  // iPhone can leave the sound stopped after a call or the lock screen; a tap is allowed to start it again
-  if(AU&&AU.ctx&&AU.ctx.state!=='running'){ try{ const p=AU.ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(_){} } }
+function resume(){ sheet('settings',false); sheet('pause',false); R.setPaused(false); ui('ui-close'); wakeSound(); }
 const tap=(id,fn)=>$(id).addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); fn(); });
 tap('pauseBtn',()=>{ if(R.paused) resume(); else openPause(); });
 tap('btnResume',resume);
@@ -110,17 +117,19 @@ function result(r,then){
 
 // ---- how it runs (add ?fps to the address): frames a second, pixel ratio, draw calls
 if(/[?&]fps\b/.test(location.search)){
-  const el=$('fps'); el.style.display='block'; let n=0, t0=performance.now();
-  const tick=now=>{ requestAnimationFrame(tick); n++; if(now-t0>=500){ const p=R.pace||{}, i=R.info?R.info():null;
-    el.textContent=Math.round(n*1000/(now-t0))+'fps  dpr '+(p.dpr||'-')+(p.skip?' (120Hz:1/2)':'')+'  calls '+(i&&i.r&&i.r.render?i.r.render.calls:'-');
-    n=0; t0=now; } };
+  const el=$('fps'); el.style.display='block'; let n=0, t0=performance.now(), last=t0, worst=0;
+  const tick=now=>{ requestAnimationFrame(tick); n++; worst=Math.max(worst,now-last); last=now;
+    if(now-t0>=500){ const p=R.pace||{}, i=R.info?R.info():null;
+    el.textContent=Math.round(n*1000/(now-t0))+'fps  '+((now-t0)/n).toFixed(1)+'ms (max '+worst.toFixed(0)+')  dpr '+(p.dpr||'-')+(p.skip?' (120Hz:1/2)':'')+'  calls '+(i&&i.r&&i.r.render?i.r.render.calls:'-');
+    n=0; t0=now; worst=0; } };
   requestAnimationFrame(tick);
 }
 
 window.NEKO_ROOM_UI={
   buzz, result,
   onStart(){ apply(); if(document.body.classList.contains('touch')) goFull(); },
-  onPlay(){ wake(true); guard(); },
+  onPlay(){ wake(true); guard();
+    if(IOS){ try{ if(!localStorage.getItem('nekonine.room1.iosNote')){ localStorage.setItem('nekonine.room1.iosNote','1'); setTimeout(()=>window.NEKO_PRESENT.toast('消音モードのときは音が出ません'),3400); } }catch(_){} } },
   onTitle(){ wake(false); showBest(); }
 };
 })();

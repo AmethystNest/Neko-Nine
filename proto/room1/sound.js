@@ -112,6 +112,8 @@ S.paw=function(kind,k){
   one(n,0.6+0.4*(k||0),null,0.95+Math.random()*0.1);
 };
 S.land=function(kind,hit){ if(!S.ready||paused) return; one('land-'+(kind||'wood'),0.45+0.55*(hit||0),null,0.97+Math.random()*0.06); };
+// a knock: walking into something (the landing thud, smaller and quieter)
+S.bump=function(kind){ if(!S.ready||paused) return; one('land-'+(kind||'wood'),0.34,null,1.16+Math.random()*0.08); };
 S.flip=function(dx,v){ S.sfx('page-turn',v,dx); };
 S.rustle=function(dx,v){ S.sfx('page-shiver',Math.max(0.25,v),dx); };
 
