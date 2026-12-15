@@ -158,16 +158,23 @@ KIT.door=function(K,x,w,h,o){
   return {piv,st,set(k){ st.k=k; piv.rotation.y=-k*1.45; lamp.i=k*(o.lightI||5200); }};
 };
 KIT.paintOutside=function(c,W,H,kind){
-  if(kind==='light'){ const g=c.createRadialGradient(W/2,H*0.45,2,W/2,H*0.45,H*0.7); g.addColorStop(0,'#fffaf0'); g.addColorStop(1,'#e6d2b4'); c.fillStyle=g; c.fillRect(0,0,W,H); return; }
-  // the flats' open corridor at night, in the rain: a wall, a lamp, the railing
+  const x0=Math.round(W*.5);
+  if(kind==='light'){
+    c.fillStyle='#e6d2b4'; c.fillRect(0,0,W,H);
+    for(const [r,tint] of [[.6,'#efdebf'],[.42,'#f6e8ce'],[.25,'#fff2db'],[.1,'#fffaf0']])
+      GX.disc(c,x0,Math.round(H*.45),Math.round(H*r),tint);
+    return;
+  }
+  // A few lit steps instead of a soft halo. The rail cuts into the last band.
   c.fillStyle='#3a3f52'; c.fillRect(0,0,W,H);
-  c.fillStyle='#565c72'; c.fillRect(0,H*0.62,W,H*0.38);
-  c.fillStyle='#22263a'; c.fillRect(0,H*0.5,W,4);
-  for(let x=2;x<W;x+=6){ c.fillStyle='#1c2030'; c.fillRect(x,H*0.5,2,H*0.14); }
-  const g=c.createRadialGradient(W*0.5,H*0.18,1,W*0.5,H*0.18,W*0.6); g.addColorStop(0,'rgba(255,236,190,.95)'); g.addColorStop(0.2,'rgba(255,220,160,.35)'); g.addColorStop(1,'rgba(255,220,160,0)');
-  c.fillStyle=g; c.fillRect(0,0,W,H);
-  c.fillStyle='#fff6dc'; c.fillRect(W*0.5-4,H*0.16,8,3);
-  c.strokeStyle='rgba(190,205,255,.35)'; for(let i=0;i<40;i++){ const x=(i*37)%W, y=(i*53)%H; c.beginPath(); c.moveTo(x,y); c.lineTo(x-1,y+5); c.stroke(); }
+  for(const [r,tint] of [[.58,'#4a4b58'],[.4,'#605e60'],[.23,'#817665'],[.12,'#b5a17d'],[.06,'#eed9a8']])
+    GX.disc(c,x0,Math.round(H*.18),Math.round(W*r),tint);
+  c.fillStyle='#565c72'; c.fillRect(0,Math.round(H*.62),W,H);
+  c.fillStyle='#22263a'; c.fillRect(0,H/2,W,4);
+  for(let x=2;x<W;x+=6){ c.fillStyle='#1c2030'; c.fillRect(x,H/2,2,Math.round(H*.14)); }
+  c.fillStyle='#fff6dc'; c.fillRect(x0-4,Math.round(H*.16),8,3);
+  c.fillStyle='rgba(190,205,255,.35)';
+  for(let i=0;i<40;i++){ const x=(i*37)%W, y=(i*53)%H; c.fillRect(x,y,1,3); c.fillRect(x-1,y+3,1,2); }
 };
 
 // ---------------------------------------------------------------- furniture (for rooms)
@@ -252,10 +259,10 @@ KIT.desk=function(K,x0,x1,z0,o){ o=o||{}; const B=K.B, h=46, d=44;
 KIT.tv=function(K,x0,x1,z0){ const B=K.B, mx=(x0+x1)/2; B.box(m('walnut'),x0,0,z0,x1,24,z0+38,{}); B.box(m('black'),mx-34,24,z0+8,mx+34,66,z0+11,{ao:1});
   B.box(m('black'),mx-8,24,z0+10,mx+8,27,z0+18,{ao:1}); K.solid(x0,z0,x1,z0+38,24,{sfc:'wood'}); K.solid(mx-34,z0+8,mx+34,z0+11,66,{top:false}); };
 KIT.box=function(K,x0,z0,x1,z1,h,o){ o=o||{}; K.B.box(o.mat||m('card'),x0,0,z0,x1,h,z1,{uo:[x0*0.13,z0*0.17]}); K.B.box(GX.plain('tape','#cdb88a'),x0+(x1-x0)/2-3,h,z0,x0+(x1-x0)/2+3,h+0.3,z1,{ao:1}); K.solid(x0,z0,x1,z1,h,{sfc:'paper'}); };
-KIT.photo=function(K,x,y,o){ o=o||{}; const r=GX.decal('photo:'+(o.kind||'you'),24,18,(c,W,H)=>{ const g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,'#c8d8e8'); g.addColorStop(1,'#e8d8b8'); c.fillStyle=g; c.fillRect(0,0,W,H);
-    c.fillStyle='#3a3020'; c.beginPath(); c.arc(W*0.4,H*0.42,3.2,0,7); c.fill(); c.fillRect(W*0.4-4,H*0.55,8,H*0.45);
-    c.fillStyle='#e8c8a8'; c.beginPath(); c.arc(W*0.4,H*0.42,2.4,0,7); c.fill();
-    c.fillStyle='#141418'; c.fillRect(W*0.6,H*0.62,6,4); c.fillRect(W*0.6+5,H*0.55,2,3); c.fillRect(W*0.6,H*0.55,2,3); });
+KIT.photo=function(K,x,y,o){ o=o||{}; const r=GX.decal('photo:'+(o.kind||'you'),24,18,(c,W,H)=>{
+    c.fillStyle='#c8d8e8'; c.fillRect(0,0,W,H); c.fillStyle='#d8d8ce'; c.fillRect(0,7,W,5); c.fillStyle='#e8d8b8'; c.fillRect(0,12,W,6);
+    GX.disc(c,10,8,3,'#3a3020'); c.fillRect(6,10,8,8); GX.disc(c,10,8,2,'#e8c8a8');
+    c.fillStyle='#141418'; c.fillRect(14,11,6,4); c.fillRect(19,10,2,3); c.fillRect(14,10,2,3); });
   const B=K.B, w=o.w||26, h=o.h||20;
   B.box(GX.plain('photoframe','#6a4a2e'),x-w/2-3,y-h/2-3,0,x+w/2+3,y+h/2+3,3,{ao:1});
   B.quad(GX.decalMat('lit'),[x-w/2,y-h/2,3.2],[x+w/2,y-h/2,3.2],[x+w/2,y+h/2,3.2],[x-w/2,y+h/2,3.2],{uv:r,tint:[1.2,1.2,1.2]}); };
@@ -309,7 +316,7 @@ KIT.facade=function(K,x0,x1,h,o){
       if(o.ac&&r()<o.ac) KIT.ac(K,x+ww/2,y-2); } }
 };
 KIT.ac=function(K,x,y){ const B=K.B; B.box(GX.plain('acbox','#c8c8c0',{shiny:20}),x-14,y-20,0,x+14,y,14,{ao:1});
-  const r=GX.decal('acgrill',20,14,(c,W,H)=>{ c.fillStyle='#3a3a3a'; c.fillRect(0,0,W,H); c.strokeStyle='#888'; c.beginPath(); c.arc(W/2,H/2,6,0,7); c.stroke(); for(let i=0;i<W;i+=3){ c.fillStyle='#555'; c.fillRect(i,0,1,H); } });
+  const r=GX.decal('acgrill',20,14,(c,W,H)=>{ c.fillStyle='#3a3a3a'; c.fillRect(0,0,W,H); GX.disc(c,W/2,H/2,6,'#888'); GX.disc(c,W/2,H/2,5,'#3a3a3a'); for(let i=0;i<W;i+=3){ c.fillStyle='#555'; c.fillRect(i,0,1,H); } });
   B.quad(GX.decalMat('lit'),[x-10,y-18,14.2],[x+10,y-18,14.2],[x+10,y-4,14.2],[x-10,y-4,14.2],{uv:r}); };
 KIT.pipe=function(K,x0,x1,y,z,r,col){ K.B.box(GX.plain('pipe:'+(col||'#6a6e74'),col||'#6a6e74',{shiny:50,spec:0.3}),x0,y-r,z-r,x1,y+r,z+r,{ao:1}); };
 // a street lamp at the back (its pool of light on the ground)
@@ -323,7 +330,7 @@ KIT.streetLamp=function(K,x,z,o){ o=o||{}; const B=K.B, h=o.h||150, col=o.col||'
 // a neon sign on a wall: its letters glowing, a coloured light
 KIT.neon=function(K,x,y,text,col,o){ o=o||{}; const w=o.w||text.length*16+16, h=o.h||28;
   const r=GX.decal('neon:'+text+col,w,h,(c,W,H)=>{ c.fillStyle='rgba(0,0,0,0)'; c.clearRect(0,0,W,H); c.font='bold '+Math.round(H*0.62)+'px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-    c.shadowColor=col; c.shadowBlur=4; c.fillStyle='#fff'; c.fillText(text,W/2,H/2+1); c.strokeStyle=col; c.lineWidth=2; c.strokeRect(2,2,W-4,H-4); });
+    c.fillStyle='#fff'; GX.inkText(c,text,W/2,H/2+1); c.strokeStyle=col; c.lineWidth=2; c.strokeRect(2,2,W-4,H-4); });
   K.B.box(GX.plain('neonback','#16161c'),x-w/2-3,y-h/2-3,0,x+w/2+3,y+h/2+3,3,{ao:1});
   K.B.quad(GX.decalMat('glow0'),[x-w/2,y-h/2,3.3],[x+w/2,y-h/2,3.3],[x+w/2,y+h/2,3.3],[x-w/2,y+h/2,3.3],{uv:r,tint:GX.lin(col).map(v=>v*1.6+0.4)});
   K.glow(x,y,8,w*0.8,col,0.2,{flick:o.flick||0}); K.light(x,y,30,col,o.i||1400,300,{flick:o.flick||0});

@@ -9,10 +9,11 @@ const N=()=>NX.N, R=()=>NX.R, W=()=>NX.W, F=()=>NX.fx, SND=()=>window.NX_SOUND;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const part=(K,fill,o)=>NX.part(K,fill,o);
 const lin=GX.lin;
-// her body (a circle CR across, from her paws to most of her height) against a box
-function hits(x0,x1,z0,z1,y0,y1,pad){ const n=N(); if(n.dead||n.clear) return false;
+// Most hazards use a forgiving head height. Closing solids need the full
+// height, or depenetration can push her out before the crush registers.
+function hits(x0,x1,z0,z1,y0,y1,pad,head=0.8){ const n=N(); if(n.dead||n.clear) return false;
   const cr=NX.K.CR-(pad===undefined?3:pad), cx=clamp(n.x,x0,x1), cz=clamp(n.z,z0,z1);
-  return (n.x-cx)*(n.x-cx)+(n.z-cz)*(n.z-cz)<cr*cr&&n.y<y1&&n.y+NX.K.BODY*0.8>y0; }
+  return (n.x-cx)*(n.x-cx)+(n.z-cz)*(n.z-cz)<cr*cr&&n.y<y1&&n.y+NX.K.BODY*head>y0; }
 // crossing def.at going right (not standing past it when she starts again)
 function crossed(g,at){ const n=N(); if(at===undefined) return !n.dead; if(g.px===undefined){ g.px=n.x; return false; }
   const c=!n.dead&&g.px<at&&n.x>=at; g.px=n.x; return c; }
@@ -40,8 +41,15 @@ const FALL={
     const m=GX.mat('sewerstone','bricks',['#5e6a62','#3a443e'],40,{}); b.box(m,-15,0,-15,15,22,15,{}); }},
   sign:{rx:36,rz:22,h:7,key:'fallblock:sign',snd:'blockfall',parts:'glass',stay:true,build(b){
     b.box(GX.plain('signframe','#4a4e58',{shiny:30}),-36,0,-22,36,6,22,{});
-    const r=GX.decal('adsign',72,44,(c,W,H)=>{ const g=c.createLinearGradient(0,0,W,H); g.addColorStop(0,'#f6c64a'); g.addColorStop(1,'#e8584a'); c.fillStyle=g; c.fillRect(0,0,W,H);
-      c.fillStyle='#fff8e8'; c.fillRect(6,8,W*0.55,6); c.fillRect(6,18,W*0.4,4); c.fillStyle='#2a2a40'; c.font='bold 13px sans-serif'; c.fillText('SALE',W*0.5,H*0.86); c.beginPath(); c.arc(W*0.8,H*0.35,9,0,7); c.fillStyle='#fff'; c.fill(); });
+    const r=GX.decal('adsign',72,44,(c,W,H)=>{
+      c.fillStyle='#f6c64a'; c.fillRect(0,0,W,H);
+      for(let y=0;y<H;y+=2){
+        c.fillStyle='#ef904a'; c.fillRect(42-y,y,W,2);
+        c.fillStyle='#e8584a'; c.fillRect(70-y,y,W,2);
+      }
+      c.fillStyle='#fff8e8'; c.fillRect(6,8,40,6); c.fillRect(6,18,29,4);
+      c.fillStyle='#2a2a40'; c.font='bold 13px sans-serif'; c.textAlign='center'; GX.inkText(c,'SALE',W/2,H*0.86);
+      GX.disc(c,58,15,9,'#fff'); });
     b.quad(GX.decalMat('lit'),[-33,6.2,19],[33,6.2,19],[33,6.2,-19],[-33,6.2,-19],{uv:r}); }},
   block:{rx:20,rz:20,h:30,key:'crush',snd:'blockfall',parts:'stone',stay:true,build(b){
     const m=GX.mat('concblock','concrete',['#8a8680'],40,{}); b.box(m,-20,0,-20,20,30,20,{}); b.box(GX.plain('hookring','#3a3a40'),-3,30,-3,3,36,3,{ao:1}); }},
@@ -101,6 +109,7 @@ G.truck={
   sim(g,dt){ const d=g.d, n=N(), out=d.zOut||220;
     if(!g.armed){ if(crossed(g,d.at)) g.armed=true; else { g.boxes=this.box(g); return; } }
     const nearby=n.x>d.at-120&&n.x<d.x1+260&&!n.dead;
+    const backing=g.st==='out';
     g.t+=dt;
     if(g.st==='idle'&&g.t>(d.rest===undefined?0.6:d.rest)&&nearby){ g.st='warn'; g.t=0; }
     else if(g.st==='warn'&&g.t>(d.warn||0.8)){ g.st='out'; g.t=0; F().snd('door',0.3,g.d.x0); }
@@ -108,7 +117,7 @@ G.truck={
     else if(g.st==='hold'&&g.t>(d.hold||1.1)){ g.st='in'; g.t=0; }
     else if(g.st==='in'){ g.zr=Math.max(d.zIn||-6,g.zr-(d.speedIn||130)*dt); if(g.zr<=(d.zIn||-6)){ g.st='idle'; g.t=0; } }
     if(g.st==='warn'||g.st==='out'){ g.beep-=dt; if(g.beep<=0){ g.beep=0.42; tone(1180,0.2,0.05,'square',0,(d.x0+d.x1)/2); } }
-    if(g.st==='out'&&hits(d.x0,d.x1,g.zr-g.L,g.zr+2,0,90,1)) NX.die('wall:truck',{vz:420,vy:260,shake:10});
+    if((backing||g.st==='out')&&hits(d.x0,d.x1,g.zr-g.L,g.zr+2,0,90,1)) NX.die('wall:truck',{vz:420,vy:260,shake:10});
     g.boxes=this.box(g);
   },
   box(g){ const d=g.d; return [{x0:d.x0,x1:d.x1,z0:g.zr-g.L,z1:g.zr,y0:0,y1:90,top:false,vz:g.st==='out'?(d.speed||170):0}]; },
@@ -195,7 +204,7 @@ G.press={
   sim(g,dt){ const d=g.d, p=phase(g,d,dt), was=g.st;
     if(p==='idle'){ g.st='up'; g.y+=(g.top-g.y)*Math.min(1,dt*2.2); }
     else if(p==='warn'){ g.st='warn'; g.y+=(g.top-8-g.y)*Math.min(1,dt*6); if(was!=='warn') F().snd('hydraulic',0.7,d.x); }
-    else { if(was!=='down'){ g.st='slam'; } if(g.st==='slam'){ g.y=Math.max(0,g.y-1500*dt); if(hits(d.x-g.w/2,d.x+g.w/2,g.z0,g.z1,g.y,g.y+64,1)) NX.die('press',{vy:0,shake:12,parts:'spark'});
+    else { if(was!=='down'){ g.st='slam'; } if(g.st==='slam'){ g.y=Math.max(0,g.y-1500*dt); if(hits(d.x-g.w/2,d.x+g.w/2,g.z0,g.z1,g.y,g.y+64,1,1)) NX.die('press',{vy:0,shake:12,parts:'spark'});
         if(g.y<=0){ g.st='down'; F().snd('crusher',1,d.x); F().shake(near(d.x,500)?7:2); GX.emit('dust',d.x,2,(g.z0+g.z1)/2,18,200,40,true); GX.emit('spark',d.x,4,g.z1,8,160,120); } } }
     g.boxes=[{x0:d.x-g.w/2,x1:d.x+g.w/2,z0:g.z0,z1:g.z1,y0:g.y,y1:g.y+64,top:false}];
   },
@@ -343,7 +352,7 @@ G.shutter={
   sim(g,dt){ const d=g.d, n=N();
     if(g.st==='open'&&!n.dead&&n.x>d.x-(d.reach||80)&&n.x<d.x-10&&n.z>g.z0&&n.z<g.z1){ g.st='warn'; g.t=0; tone(900,0.08,0.04,'square',0,d.x); }
     if(g.st==='warn'){ g.t+=dt; if(g.t>(d.warn||0.12)){ g.st='drop'; } }
-    if(g.st==='drop'){ g.y=Math.max(0,g.y-1300*dt); if(hits(d.x-4,d.x+4,g.z0,g.z1,g.y,g.y+g.h,1)) NX.die('shutter',{vy:0,shake:9});
+    if(g.st==='drop'){ g.y=Math.max(0,g.y-1300*dt); if(hits(d.x-4,d.x+4,g.z0,g.z1,g.y,g.y+g.h,1,1)) NX.die('shutter',{vy:0,shake:9});
       if(g.y<=0){ g.st='shut'; g.t=0; F().snd('shutter',1,d.x); F().shake(4); GX.emit('dust',d.x,2,(g.z0+g.z1)/2,14,120,30,true); } }
     if(g.st==='shut'){ g.t+=dt; if(g.t>(d.hold||1.4)){ g.st='rise'; } }
     if(g.st==='rise'){ g.y=Math.min(g.h,g.y+120*dt); if(g.y>=g.h) g.st='done'; }
@@ -458,15 +467,18 @@ G.platform={
     g.m=part(K,b=>{ if(kind==='lift'){ b.box(GX.mat('liftplate','metal',['#6a7078'],40,{}),0,-10,0,w,0,dp,{}); b.box(GX.mat('hazard','hazard',[{}],40,{}),0,-10,dp-0.2,w,0,dp+0.6,{ao:1}); b.box(GX.mat('hazard','hazard',[{}],40,{}),0,-10,-0.6,w,0,0.2,{ao:1}); }
       else { b.box(GX.mat('plank','boards',['#6a5038',{h:10}],40,{}),0,-7,0,w,0,dp,{}); b.box(GX.plain('rope','#8a7a5a'),-2,-4,dp*0.3,0,-2,dp*0.7,{ao:1}); } },{cast:true});
     g.pts=[[d.x0,d.z0]].concat(d.path||[]);
+    // Keep the support identity stable: the rider uses this very tick's
+    // displacement, including the short final tick before a stop or reversal.
+    g.boxes=[{x0:g.x,x1:g.x+w,z0:g.z,z1:g.z+dp,y0:-10,y1:0,pass:true,vx:0,vz:0,sfc:kind==='lift'?'metal':'wood'}];
     return g; },
   reset(g){ g.x=g.d.x0; g.z=g.d.z0; g.i=0; g.t=0; g.wait=g.d.wait||0.6; g.dir=1; g.vx=g.vz=0; },
-  sim(g,dt){ const d=g.d, P=g.pts; let vx=0, vz=0;
+  sim(g,dt){ const d=g.d, P=g.pts, ox=g.x, oz=g.z;
     if(g.wait>0) g.wait-=dt;
     else { const j=g.i+g.dir, tgt=P[j]; const dx=tgt[0]-g.x, dz=tgt[1]-g.z, L=Math.hypot(dx,dz), sp=d.speed||70;
-      if(L<sp*dt){ g.x=tgt[0]; g.z=tgt[1]; g.i=j; g.wait=d.wait||0.6; if(g.i===P.length-1||g.i===0) g.dir=-g.dir; vx=vz=0; }
-      else { vx=dx/L*sp; vz=dz/L*sp; g.x+=vx*dt; g.z+=vz*dt; } }
-    g.vx=vx; g.vz=vz;
-    g.boxes=[{x0:g.x,x1:g.x+g.w,z0:g.z,z1:g.z+g.dp,y0:-10,y1:0,vx,vz,sfc:d.kind==='lift'?'metal':'wood'}];
+      if(L<=sp*dt){ g.x=tgt[0]; g.z=tgt[1]; g.i=j; g.wait=d.wait||0.6; if(g.i===P.length-1||g.i===0) g.dir=-g.dir; }
+      else { g.x+=dx/L*sp*dt; g.z+=dz/L*sp*dt; } }
+    g.vx=dt>0?(g.x-ox)/dt:0; g.vz=dt>0?(g.z-oz)/dt:0;
+    Object.assign(g.boxes[0],{x0:g.x,x1:g.x+g.w,z0:g.z,z1:g.z+g.dp,vx:g.vx,vz:g.vz});
   },
   draw(g,dt,D){ g.m.position.set(g.x,0,g.z); D.fl(g.x+g.w/2,-60,g.z+g.dp/2,g.w*0.55,g.dp*0.55,0.01,0.01,0.02,0.3); }
 };

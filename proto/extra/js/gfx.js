@@ -48,7 +48,7 @@ const PAINT={
     for(let b=0;b<64/H;b++){ const k=0.9+p.r()*0.2, c=mul(B,k), y0=b*H;
       p.rect(0,y0,64,H,c);
       for(let i=0;i<3;i++){ const gy=y0+1+Math.floor(p.r()*(H-2)), gx=Math.floor(p.r()*64), gl=6+Math.floor(p.r()*18); for(let x=0;x<gl;x++) p.k(gx+x,gy,0.9); }
-      // A two-texel bevel survives the slanted floor's mip level.
+      // A two-texel bevel stays visible on the slanted floor.
       p.hl(0,y0,64,mul(c,1.18)); p.hl(0,y0+H-2,64,mul(c,0.86)); p.hl(0,y0+H-1,64,mul(c,0.48));
       const j=Math.floor(p.r()*64), j2=(j+24+Math.floor(p.r()*16))%64;
       for(const jx of o.long?[j]:[j,j2]){ p.vl(jx,y0,H-1,mul(c,0.48)); p.vl(jx+1,y0,H-1,mul(c,1.12)); }
@@ -141,11 +141,17 @@ GX.PAINT=PAINT;
 
 // ---------------------------------------------------------------- textures and materials
 const TEX={}, MAT={};
-let maxAniso=1;
-function texOf(pix,o){ o=o||{};
-  const t=new T.CanvasTexture(pix.canvas());
-  t.colorSpace=T.SRGBColorSpace; t.magFilter=T.NearestFilter; t.minFilter=o.smooth?T.LinearMipmapLinearFilter:T.NearestMipmapLinearFilter;
-  t.wrapS=t.wrapT=T.RepeatWrapping; t.anisotropy=o.smooth?Math.min(4,maxAniso):1; t.generateMipmaps=true; return t; }
+// The source texel is the paint. Even the smallest tier must not generate
+// filtered mip levels or blend neighbouring atlas cells at a grazing angle.
+function pixelMap(t){
+  t.minFilter=t.magFilter=T.NearestFilter; t.generateMipmaps=false;
+  return t;
+}
+function texOf(pix){
+  const t=pixelMap(new T.CanvasTexture(pix.canvas()));
+  t.colorSpace=T.SRGBColorSpace; t.wrapS=t.wrapT=T.RepeatWrapping;
+  return t;
+}
 GX.texOf=texOf;
 // a material: a painter (name and its arguments), the world size one repeat of it covers, and how
 // it takes the light. Kept by key, so asking twice gives the same one.
@@ -154,7 +160,7 @@ GX.texOf=texOf;
 GX.mat=function(key,paint,args,size,o){
   if(MAT[key]) return MAT[key]; o=o||{};
   const pix=typeof paint==='function'?paint():PAINT[paint].apply(null,args||[]);
-  const tex=TEX[key]=texOf(pix,o);
+  const tex=TEX[key]=texOf(pix);
   let m;
   const common={map:tex,vertexColors:true,side:o.side||T.FrontSide};
   if(o.glow) m=new T.MeshBasicMaterial(Object.assign(common,{color:new T.Color(o.glow,o.glow,o.glow)}));
@@ -184,10 +190,36 @@ GX.MAT=MAT; GX.TEX=TEX;
 // ---------------------------------------------------------------- the decal sheet
 // Signs, posters, photos, windows: drawn once with the canvas into one big sheet. decal(name, w, h,
 // draw) keeps a place in it; draw(ctx, w, h) paints there. Lit (it takes the room's light) or glowing.
+// Canvas text is antialiased even when imageSmoothingEnabled is false.
+// Threshold coverage on a transparent stamp BEFORE compositing onto the
+// coloured sign. The atlas itself never needs a readback.
+let stamp;
+GX.inkText=function(c,text,x,y){
+  if(!stamp) stamp=document.createElement('canvas');
+  const bounds=c.measureText(text);
+  const pad=Math.ceil(parseFloat(c.font.match(/[0-9.]+px/)?.[0]||16)*1.5);
+  const mid=Math.ceil(bounds.width)+pad;
+  stamp.width=2*mid; stamp.height=2*pad;
+  const pen=stamp.getContext('2d',{willReadFrequently:true});
+  pen.font=c.font; pen.fillStyle=c.fillStyle; pen.textAlign=c.textAlign; pen.textBaseline=c.textBaseline;
+  pen.fillText(text,mid,pad);
+  const ink=pen.getImageData(0,0,stamp.width,stamp.height);
+  for(let i=3;i<ink.data.length;i+=4) ink.data[i]=ink.data[i]>=104?255:0;
+  pen.putImageData(ink,0,0);
+  c.drawImage(stamp,Math.round(x)-mid,Math.round(y)-pad);
+};
+// Integer scan lines: no antialiased edges on the door lamp or photographs.
+GX.disc=function(c,x,y,r,colour){
+  c.fillStyle=colour;
+  for(let v=-r;v<=r;v++){
+    const u=Math.floor(Math.sqrt(r*r-v*v));
+    c.fillRect(x-u,y+v,2*u+1,1);
+  }
+};
 const DEC={cv:null,ctx:null,x:0,y:0,row:0,S:1024,rects:{},tex:null,dirty:false};
 GX.decal=function(name,w,h,draw){
   if(DEC.rects[name]) return DEC.rects[name];
-  if(!DEC.cv){ DEC.cv=document.createElement('canvas'); DEC.cv.width=DEC.cv.height=DEC.S; DEC.ctx=DEC.cv.getContext('2d'); }
+  if(!DEC.cv){ DEC.cv=document.createElement('canvas'); DEC.cv.width=DEC.cv.height=DEC.S; DEC.ctx=DEC.cv.getContext('2d'); DEC.ctx.imageSmoothingEnabled=false; }
   if(DEC.x+w+2>DEC.S){ DEC.x=0; DEC.y+=DEC.row+2; DEC.row=0; }
   const x=DEC.x+1, y=DEC.y+1; DEC.x+=w+2; DEC.row=Math.max(DEC.row,h);
   const c=DEC.ctx; c.save(); c.beginPath(); c.rect(x,y,w,h); c.clip(); c.translate(x,y); draw(c,w,h); c.restore();
@@ -196,7 +228,7 @@ GX.decal=function(name,w,h,draw){
   const S=DEC.S, r=[x/S,1-(y+h)/S,(x+w)/S,1-y/S];
   DEC.rects[name]=r; DEC.dirty=true; return r;
 };
-function decTex(){ if(!DEC.tex){ DEC.tex=new T.CanvasTexture(DEC.cv); DEC.tex.colorSpace=T.SRGBColorSpace; DEC.tex.magFilter=T.NearestFilter; DEC.tex.minFilter=T.LinearMipmapLinearFilter; DEC.tex.anisotropy=Math.min(4,maxAniso); }
+function decTex(){ if(!DEC.tex){ DEC.tex=pixelMap(new T.CanvasTexture(DEC.cv)); DEC.tex.colorSpace=T.SRGBColorSpace; }
   if(DEC.dirty){ DEC.tex.needsUpdate=true; DEC.dirty=false; } return DEC.tex; }
 GX.decalMat=function(kind){ const key='decal:'+kind; if(MAT[key]) return MAT[key];
   if(!DEC.cv) GX.decal('_blank',4,4,(c)=>{ c.fillStyle='#fff'; c.fillRect(0,0,4,4); });
@@ -283,7 +315,7 @@ BP.build=function(parent,o){
 };
 GX.Builder=Builder;
 
-// ---------------------------------------------------------------- soft light, sparks and shadows
+// ---------------------------------------------------------------- cut-paper light, sparks and shadows
 // One picture holds the shapes the glows are cut from; quads of it go into a few batches (one draw
 // call each, however many quads), rebuilt every frame.
 const FXS=[256,256];
@@ -293,44 +325,49 @@ GX.FX=FX;
 let fxTex=null;
 function makeFxTex(){
   const c=document.createElement('canvas'); c.width=FXS[0]; c.height=FXS[1]; const x=c.getContext('2d');
-  const g=x.createRadialGradient(32,32,0,32,32,32);
-  for(const [s,a] of [[0,1],[0.18,0.78],[0.4,0.38],[0.62,0.14],[0.82,0.035],[1,0]]) g.addColorStop(s,'rgba(255,255,255,'+a+')');
-  x.fillStyle=g; x.fillRect(0,0,64,64);
-  x.fillStyle='#fff'; x.fillRect(64,0,64,64);
-  let l=x.createLinearGradient(0,0,0,64); for(const [s,a] of [[0,0.9],[0.3,0.45],[0.65,0.12],[1,0]]) l.addColorStop(s,'rgba(255,255,255,'+a+')');
-  x.fillStyle=l; x.fillRect(128,0,64,64);
-  // a ring (splashes, shockwaves)
-  const rg=x.createRadialGradient(224,32,0,224,32,32); for(const [s,a] of [[0,0],[0.55,0],[0.78,0.9],[0.9,0.35],[1,0]]) rg.addColorStop(s,'rgba(255,255,255,'+a+')');
-  x.fillStyle=rg; x.fillRect(192,0,64,64);
-  // a beam: bright in the middle row, soft to the edges (lasers, light shafts)
-  l=x.createLinearGradient(0,64,0,128); for(const [s,a] of [[0,0],[0.3,0.25],[0.46,0.9],[0.5,1],[0.54,0.9],[0.7,0.25],[1,0]]) l.addColorStop(s,'rgba(255,255,255,'+a+')');
-  x.fillStyle=l; x.fillRect(0,64,64,64);
-  // a four-pointed sparkle
-  const sg=x.createRadialGradient(96,96,0,96,96,30); sg.addColorStop(0,'rgba(255,255,255,1)'); sg.addColorStop(0.25,'rgba(255,255,255,.35)'); sg.addColorStop(1,'rgba(255,255,255,0)');
-  x.fillStyle=sg; x.fillRect(64,64,64,64); x.fillStyle='rgba(255,255,255,.9)'; x.fillRect(95,68,2,56); x.fillRect(68,95,56,2);
-  // a streak (rain): a thin line, soft at both ends
-  l=x.createLinearGradient(0,64,0,128); for(const [s,a] of [[0,0],[0.35,0.8],[0.8,1],[1,0]]) l.addColorStop(s,'rgba(255,255,255,'+a+')');
-  x.fillStyle=l; x.fillRect(158,64,4,64);
-  // a cone of light from the top edge, widening and fading downward
-  for(let yy=0;yy<64;yy++){ const t=yy/63, half=6+t*26, a=(1-t)*(1-t)*0.95; const gg=x.createLinearGradient(224-half,0,224+half,0);
-    gg.addColorStop(0,'rgba(255,255,255,0)'); gg.addColorStop(0.5,'rgba(255,255,255,'+a+')'); gg.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=gg; x.fillRect(224-half,64+yy,half*2,1); }
-  // window light on the floor: four panes (and two), soft edged
-  const pane=(px,py,w,h)=>{ for(let i=0;i<6;i++){ x.fillStyle='rgba(255,255,255,'+(i<5?0.17:0.2)+')'; x.fillRect(px+i,py+i,w-2*i,h-2*i); } };
-  pane(4,132,27,27); pane(33,132,27,27); pane(4,161,27,27); pane(33,161,27,27);
-  pane(68,132,27,56); pane(97,132,27,56);
-  // dappled leaf shadow-light (through trees): blots of light
-  let sd=7; const rr=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
-  for(let i=0;i<26;i++){ const cx=134+rr()*52, cy=134+rr()*52, rad=3+rr()*7, gg=x.createRadialGradient(cx,cy,0,cx,cy,rad); gg.addColorStop(0,'rgba(255,255,255,.55)'); gg.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=gg; x.fillRect(cx-rad,cy-rad,rad*2,rad*2); }
-  // a hard-edged disc (spotlights, round lamps on the floor)
-  const dg=x.createRadialGradient(224,160,0,224,160,30); for(const [s0,a] of [[0,1],[0.7,0.85],[0.86,0.5],[1,0]]) dg.addColorStop(s0,'rgba(255,255,255,'+a+')');
-  x.fillStyle=dg; x.fillRect(192,128,64,64);
-  // a shaft of light: soft at both sides, fading from its top (the window) to its foot
-  for(let yy=0;yy<64;yy++){ const t=yy/63, a=0.9*(1-t*0.85), gg=x.createLinearGradient(0,0,64,0);
-    gg.addColorStop(0,'rgba(255,255,255,0)'); gg.addColorStop(0.22,'rgba(255,255,255,'+a*0.8+')'); gg.addColorStop(0.5,'rgba(255,255,255,'+a+')'); gg.addColorStop(0.78,'rgba(255,255,255,'+a*0.8+')'); gg.addColorStop(1,'rgba(255,255,255,0)');
-    x.fillStyle=gg; x.fillRect(0,192+yy,64,1); }
-  // a glint: a thin bright cross (on glass, water, metal)
-  const gl=x.createRadialGradient(96,224,0,96,224,8); gl.addColorStop(0,'rgba(255,255,255,1)'); gl.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=gl; x.fillRect(80,208,32,32);
-  for(const [ww,hh,aa] of [[60,2,0.6],[2,40,0.5]]){ const lg=x.createRadialGradient(96,224,0,96,224,30); lg.addColorStop(0,'rgba(255,255,255,'+aa+')'); lg.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=lg; x.fillRect(96-ww/2,224-hh/2,ww,hh); }
+  // Paint the atlas once. Each cel is a set of flat, nested silhouettes:
+  // no gradients, antialiased arcs or floating-point canvas strokes.
+  const img=x.createImageData(256,256);
+  function cell(rect,shape){
+    const [ox,oy,w,h]=rect;
+    for(let j=0;j<h;j++) for(let i=0;i<w;i++){
+      const dx=Math.abs(i-31.5), dy=Math.abs(j-31.5);
+      const a=shape(dx,dy,Math.hypot(dx,dy),i,j);
+      if(!a) continue;
+      const k=4*((oy+j)*256+ox+i);
+      img.data[k]=img.data[k+1]=img.data[k+2]=255; img.data[k+3]=Math.round(255*a);
+    }
+  }
+  cell(FX.SOFT,(u,v,r)=>r<5?0.96:r<10?0.66:r<15?0.34:r<20?0.16:r<25?0.065:r<30?0.025:0);
+  cell(FX.SQ,()=>1);
+  cell(FX.FADE,(u,v,r,i,j)=>[0.8,0.61,0.44,0.3,0.19,0.105,0.05,0][j>>3]);
+  cell(FX.RING,(u,v,r)=>r<20?0:r<23?0.38:r<26?1:r<29?0.4:0);
+  cell(FX.BEAM,(u,v)=>v<=4?1:v<=9?0.72:v<=14?0.42:v<=22?0.17:v<=29?0.06:0);
+  cell(FX.STAR,(u,v,r)=>Math.max(u,v)<28&&Math.min(u,v)<1?1:u+v<9?0.92:r<13?0.32:r<19?0.11:0);
+  cell(FX.STREAK,(u,v,r,i,j)=>u<2?[0.12,0.4,0.7,0.85,0.92,1,0.8,0.35][j>>3]:0);
+  cell(FX.CONE,(u,v,r,i,j)=>{
+    const width=6+Math.floor(j*0.4);
+    return u>=width?0:Math.round(12*(1-u/width)*(1-j/64)**2)/12;
+  });
+  function pane(u,v){
+    const d=Math.max(Math.abs(u-14.5),v);
+    return d<9?0.73:d<12?0.45:d<13.5?0.17:0;
+  }
+  cell(FX.PANE,(u,v)=>pane(u,Math.abs(v-14.5)));
+  cell(FX.PANE2,(u,v)=>pane(u,Math.max(0,v-14)));
+  const roll=rng(7), leaves=Array.from({length:26},()=>[6+roll()*52,6+roll()*52,3+roll()*7]);
+  cell(FX.LEAF,(u,v,r,i,j)=>{
+    let a=0;
+    for(const [lx,ly,radius] of leaves){
+      const d=Math.hypot(lx-i,ly-j)/radius;
+      a+=d<0.38?0.44:d<0.7?0.24:d<1?0.08:0;
+    }
+    return Math.min(a,0.88);
+  });
+  cell(FX.DISC,(u,v,r)=>r<20?0.93:r<25?0.72:r<28?0.38:0);
+  cell(FX.SHAFT,(u,v,r,i,j)=>Math.round((u<10?0.91:u<19?0.75:u<26?0.48:u<30?0.18:0)*(1-(j>>3)*0.11)*10)/10);
+  cell(FX.GLINT,(u,v,r)=>r<4?1:r<7?0.38:Math.min(u,v)<1&&v<20?(u+v<14?0.5:u+v<26?0.2:0):0);
+  x.putImageData(img,0,0);
   // Paw print and stepped raindrop, painted to integer texels in the two
   // remaining cells. Upright on screen = toward -z when laid on the floor.
   x.fillStyle='#fff';
@@ -340,7 +377,7 @@ function makeFxTex(){
     x.fillStyle='rgba(255,255,255,'+[0.16,0.27,0.4,0.55,0.7,0.84,1,0.72][i]+')';
     x.fillRect(204,192+i*8,40,8);
   }
-  const t=new T.CanvasTexture(c); t.generateMipmaps=false; t.minFilter=t.magFilter=T.NearestFilter; return t;
+  return pixelMap(new T.CanvasTexture(c));
 }
 // a batch of quads, rebuilt each frame
 function Dyn(scene,max,add,order){
@@ -490,7 +527,7 @@ GX.lights=function(scene,o){
     L.key=new T.DirectionalLight(0xffffff,1); L.key.castShadow=true; scene.add(L.key); scene.add(L.key.target);
     // a soft fill from your side (no shadow): the faces turned to you never go flat black
     L.fill=new T.DirectionalLight(0xffffff,0); scene.add(L.fill); scene.add(L.fill.target);
-    const s=L.key.shadow; s.bias=-0.0006; s.normalBias=0.6; s.radius=2.2; L.shadowSize=o.shadowSize||2048; s.mapSize.set(L.shadowSize,L.shadowSize);
+    const s=L.key.shadow; s.bias=-0.0006; s.normalBias=0.6; L.shadowSize=o.shadowSize||2048; s.mapSize.set(L.shadowSize,L.shadowSize);
     for(let i=0;i<(o.pool||6);i++){ const p=new T.PointLight(0xffffff,0,600,L.decay); p.userData.src=null; p.userData.w=0; scene.add(p); L.pool.push(p); } }
   return L;
 };
@@ -681,7 +718,7 @@ function paintLight(shader){
     vec3 incoming=bounce/max(diffuseColor.rgb,vec3(0.002));
     float v=max(max(incoming.r,incoming.g),incoming.b);
     float stepL=floor(sqrt(v)*7.0+0.5)/7.0;
-    float tone=mix(1.0,stepL*stepL/max(v,0.001),0.65);
+    float tone=stepL*stepL/max(v,0.001);
     vec3 face=inverseTransformDirection(normal,viewMatrix);
     float sky=floor(2.0*max(dot(face,vec3(-0.32,0.79,0.51)),0.0)+0.5);
     vec3 fill=vec3(0.011,0.017,0.039)*(0.4+sky*0.65);
@@ -704,32 +741,36 @@ function paintLight(shader){
   `);
 }
 const VS='varying vec2 vUv; void main(){ vUv=position.xy*0.5+0.5; gl_Position=vec4(position.xy,0.0,1.0); }';
-// Only the highlights are diffused; artwork itself never goes through a blur.
-// Decimating *after* extraction keeps one-pixel sparks from disappearing.
+// A two-pixel screen print anchored to the same projected world dots as
+// the ink. Take each channel’s peak in a cell, then stamp crisp bands
+// at whole offsets. Never average colours across walls, signs or sprites.
 const GLOW=`
   uniform sampler2D plate;
   uniform float threshold;
-  uniform vec2 stepUV;
-  varying vec2 vUv;
-  vec3 pool(vec2 d){
-    vec3 a=texture2D(plate,vUv+d*stepUV).rgb;
-    return min(a,vec3(2.5))*smoothstep(threshold*0.45,threshold,max(max(a.r,a.g),a.b));
+  uniform vec2 stepUV, anchor;
+  vec3 bright(vec2 uv){
+    vec3 a=texture2D(plate,uv).rgb;
+    float peak=max(max(a.r,a.g),a.b);
+    return min(a,vec3(2.0))*step(threshold,peak);
   }
   void main(){
-    gl_FragColor=vec4((pool(vec2(-1.0,-1.0))+pool(vec2(1.0,-1.0))+
-      pool(vec2(-1.0,1.0))+pool(vec2(1.0,1.0)))*0.25,1.0);
+    vec2 cell=floor(gl_FragCoord.xy)*2.0-mod(anchor,2.0);
+    vec2 uv=(cell+0.5)*stepUV;
+    vec3 a=max(bright(uv),bright(uv+vec2(stepUV.x,0.0)));
+    vec3 b=max(bright(uv+vec2(0.0,stepUV.y)),bright(uv+stepUV));
+    gl_FragColor=vec4(max(a,b),1.0);
   }`;
 const SPREAD=`
   uniform sampler2D tSrc; uniform vec2 dir; varying vec2 vUv;
+  vec3 pair(float d){return max(texture2D(tSrc,vUv+dir*d).rgb,texture2D(tSrc,vUv-dir*d).rgb);}
   void main(){
-    vec3 c=texture2D(tSrc,vUv).rgb*0.227027;
-    c+=(texture2D(tSrc,vUv+dir*1.3846).rgb+texture2D(tSrc,vUv-dir*1.3846).rgb)*0.316216;
-    c+=(texture2D(tSrc,vUv+dir*3.2308).rgb+texture2D(tSrc,vUv-dir*3.2308).rgb)*0.070270;
-    gl_FragColor=vec4(c,1.0);
+    vec3 seed=texture2D(tSrc,vUv).rgb;
+    vec3 outer=max(pair(2.0)*0.17,pair(3.0)*0.065);
+    gl_FragColor=vec4(max(max(seed,pair(1.0)*0.44),outer),1.0);
   }`;
 const INK=`
   uniform sampler2D plate, gloss, cube;
-  uniform vec2 stepUV, anchor;
+  uniform vec2 stepUV, anchor, glossUV;
   uniform float depthUnits, bloom, exposure, sat, contrast, vig, fade;
   uniform vec3 tint, lift, flash;
   varying vec2 vUv;
@@ -761,20 +802,22 @@ const INK=`
     float z=depthAt(vUv);
     vec4 dn=(vec4(depthAt(vUv-x),depthAt(vUv+x),depthAt(vUv-y),depthAt(vUv+y))-z)*depthUnits;
     float nearest=min(min(dn.x,dn.y),min(dn.z,dn.w));
-    float ink=smoothstep(2.0,3.5,-nearest);
-    float crease=smoothstep(1.25,2.1,max(-dn.x-dn.y,-dn.z-dn.w));
-    float rim=smoothstep(1.25,2.5,max(dn.w,dn.x))*(1.0-ink);
+    float ink=step(2.75,-nearest);
+    float crease=step(1.7,max(-dn.x-dn.y,-dn.z-dn.w));
+    float rim=step(1.9,max(dn.w,dn.x))*(1.0-ink);
     #ifdef NX_Z
       // The far drop into a pit also gets a single cool pixel on its near lip.
       float drop=max(max(dn.x,dn.y),max(dn.z,dn.w));
-      rim=max(rim,0.62*smoothstep(20.0,60.0,drop)*(1.0-ink));
+      rim=max(rim,0.62*step(40.0,drop)*(1.0-ink));
     #endif
     // Leave hot light sources and the centre lines of warning beams alone.
     float hot=smoothstep(0.32,1.0,max(max(raw.r,raw.g),raw.b));
     ink=max(ink,crease*0.58)*(1.0-hot*0.8);
     // A bright floor must not bleach the dark fur in front of it.
     float gate=smoothstep(0.006,0.14,max(max(raw.r,raw.g),raw.b));
-    vec3 value=(raw+texture2D(gloss,vUv).rgb*bloom*(0.035+0.965*gate))*exposure*tint;
+    vec2 tile=floor((floor(gl_FragCoord.xy)+mod(anchor,2.0))*0.5);
+    vec3 band=texture2D(gloss,(tile+0.5)*glossUV).rgb;
+    vec3 value=(raw+band*bloom*(0.035+0.965*gate))*exposure*tint;
     // Deep toe, long shoulder. Keep dim inks legible without making the night grey.
     vec3 c=pow(max(value/(value+0.41),0.0),vec3(0.79));
     c=mix(vec3(dot(c,vec3(0.26,0.62,0.12))),c,sat*1.38);
@@ -806,10 +849,10 @@ function Post(renderer){
     vertexShader:VS,fragmentShader:fs,uniforms:u,defines:defines||{},depthTest:false,depthWrite:false
   });
   const stepUV={value:new T.Vector2()}, plate={value:null};
-  this.mGlow=make(GLOW,{plate,stepUV,threshold:{value:0.85}});
+  this.mGlow=make(GLOW,{plate,stepUV,anchor:{value:origin},threshold:{value:0.85}});
   this.mSpread=make(SPREAD,{tSrc:{value:null},dir:{value:new T.Vector2()}});
   this.mInk=make(INK,{
-    plate,stepUV,zPlate:{value:null},gloss:{value:null},cube:{value:makeCube()},anchor:{value:origin},
+    plate,stepUV,zPlate:{value:null},gloss:{value:null},glossUV:{value:new T.Vector2()},cube:{value:makeCube()},anchor:{value:origin},
     depthUnits:{value:1},bloom:{value:0},exposure:{value:1},sat:{value:1},contrast:{value:1},
     vig:{value:0},fade:{value:0},flash:{value:new T.Vector3()},tint:{value:new T.Vector3()},
     lift:{value:new T.Vector3()}
@@ -827,24 +870,25 @@ Post.prototype.setSize=function(grid,level){
   raster.set(w,h);
   const plate=new T.WebGLRenderTarget(w,h,{
     type:info.hdr?T.HalfFloatType:T.UnsignedByteType,
-    minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:true,stencilBuffer:false
+    minFilter:T.NearestFilter,magFilter:T.NearestFilter,generateMipmaps:false,depthBuffer:true,stencilBuffer:false
   });
-  if(this.depth) plate.depthTexture=new T.DepthTexture(w,h,T.UnsignedIntType);
+  if(this.depth) plate.depthTexture=pixelMap(new T.DepthTexture(w,h,T.UnsignedIntType));
   this.plate=plate; this.targets.push(plate);
   const u=this.mInk.uniforms;
   u.plate.value=plate.texture; u.zPlate.value=plate.depthTexture;
   u.stepUV.value.set(1/w,1/h);
   this.light=null; this.temp=null;
   if(level){
-    const dim=level===2?3:4;
+    // One guard cell for the odd parity of the camera on either axis.
     const halo=()=>{
-      const target=new T.WebGLRenderTarget(Math.ceil(w/dim),Math.ceil(h/dim),{
+      const target=new T.WebGLRenderTarget(Math.floor(w/2)+1,Math.floor(h/2)+1,{
         type:info.hdr?T.HalfFloatType:T.UnsignedByteType,
-        minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,stencilBuffer:false
+        minFilter:T.NearestFilter,magFilter:T.NearestFilter,generateMipmaps:false,depthBuffer:false,stencilBuffer:false
       });
       this.targets.push(target); return target;
     };
     this.light=halo(); this.temp=halo();
+    u.glossUV.value.set(1/this.light.width,1/this.light.height);
   }
   u.gloss.value=this.light?this.light.texture:plate.texture;
 };
@@ -865,7 +909,7 @@ Post.prototype.render=function(scene,cam,look,flash,fade){
     b.tSrc.value=this.temp.texture; b.dir.value.set(0,1/t.height); this.pass(this.mSpread,t);
   }
   u.depthUnits.value=this.depth?(cam.far-cam.near)*raster.y/(cam.top-cam.bottom):8;
-  u.bloom.value=t?(look.bloom===undefined?0.5:look.bloom)*0.42:0;
+  u.bloom.value=t?(look.bloom===undefined?0.5:look.bloom)*0.22:0;
   u.exposure.value=look.exposure||1; u.sat.value=look.sat===undefined?1:look.sat;
   u.contrast.value=look.contrast||1.04; u.vig.value=look.vig===undefined?0.45:look.vig;
   u.tint.value.fromArray(lin(look.tint||'#fff')); u.lift.value.fromArray(lin(look.lift||'#000'));
@@ -881,8 +925,7 @@ GX.init=function(canvas,o){
   const opts={canvas,antialias:false,powerPreference:'high-performance',stencil:false,alpha:false,depth:true};
   const r=new T.WebGLRenderer(opts);
   r.setClearColor(0x06050a,1);
-  r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap; r.shadowMap.autoUpdate=true;
-  maxAniso=r.capabilities.getMaxAnisotropy?r.capabilities.getMaxAnisotropy():1;
+  r.shadowMap.enabled=true; r.shadowMap.type=T.BasicShadowMap; r.shadowMap.autoUpdate=true;
   GX.r=r; GX.webgl2=r.capabilities.isWebGL2;
   if(!fxTex) fxTex=makeFxTex();
   // lamps have a size: nothing nearer than LAMP_R takes more light than at LAMP_R (a wall beside a

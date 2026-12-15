@@ -11,7 +11,7 @@ const NX=window.NX=window.NX||{}; NX.G=NX.G||{}; NX.STAGES=NX.STAGES||[];
 const P=()=>window.NX_PRESENT;
 const TILE=40;
 const SPEED=190, ACC=1260, FRIC=1380, TURNK=2.2, AIRK=0.55, JUMP=470, GRAV=1500, FALLK=1.3, CUTK=0.45, COYOTE=0.09, CR=12, STEP=9, BODY=30, EDGE=3;
-const RESPAWN_WAIT=1.05;
+const RESPAWN_WAIT=1.05, LIP=4; // below this point she has committed to the drop
 NX.K={TILE,CR,STEP,BODY,SPEED,JUMP,GRAV};
 const R=NX.R={ready:false,t:0,lives:9,msg:'boot',input:{x:0,z:0,jump:false,hold:false},jumpBuf:0,coyote:0,camLead:0,camX:0,camZ:0,camY:0,zoom:1.12,zf:0.18,shake:0,
   run:{stage:0,lives:9,deaths:0,time:0,mode:'story'}, cp:null, stageT:0, miss:0, hitStop:0, flash:[0,0,0], fade:0, paused:false};
@@ -27,36 +27,114 @@ const key=(c,r)=>r*W.cols+c;
 function baseFloor(x,z){ const c=Math.floor(x/TILE), r=Math.floor(z/TILE), v=cellAt(c,r);
   if(v===1&&W.cut.has(key(c,r))) return 0; return v; }
 NX.baseFloor=baseFloor;
+// Normally paws leave a ledge before the body. Beside the map boundary,
+// there may be no legal body position between a crate and the wall. Keep
+// the paw support over that sliver instead of falling into a sealed gap.
+function onTop(s,x,z){
+  if(!overlaps(s,x,z)) return false;
+  const b=W.def.bounds;
+  return (x>=s.x0-EDGE||s.x0-CR<(b?b[0]:0)+CR+2) &&
+         (x<=s.x1+EDGE||s.x1+CR>(b?b[1]:W.WX)-CR-2) &&
+         (z>=s.z0-EDGE||s.z0-CR<(b?b[2]:0)+CR+2) &&
+         (z<=s.z1+EDGE||s.z1+CR>(b?b[3]:W.WZ)-CR-2);
+}
 // the highest thing Nine can stand on at (x,z), no higher than a step above y; -1e9 over nothing.
 // (W.on: the moving thing it is, if any, so she rides it)
 let groundOn=null;
 function groundAt(x,z,y){
   let g=-1e9; groundOn=null;
+  if(y < -LIP) return g; // Don't catch a passing board or a cut cell from below.
   if(baseFloor(x,z)===1) g=0;
   const lim=y+STEP;
-  for(const s of W.solids){ if(s.top===false||s.y1>lim||s.y1<=g) continue; if(x>=s.x0-EDGE&&x<=s.x1+EDGE&&z>=s.z0-EDGE&&z<=s.z1+EDGE){ g=s.y1; } }
-  for(const s of W.dyn){ if(s.top===false||s.y1>lim||s.y1<=g) continue; if(x>=s.x0-EDGE&&x<=s.x1+EDGE&&z>=s.z0-EDGE&&z<=s.z1+EDGE){ g=s.y1; groundOn=s; } }
+  for(const s of W.solids){ if(s.top===false||s.y1>lim||s.y1<=g) continue; if(onTop(s,x,z)){ g=s.y1; } }
+  for(const s of W.dyn){ if(s.top===false||s.y1>lim||s.y1<=g) continue; if(onTop(s,x,z)){ g=s.y1; groundOn=s; } }
   return g;
 }
 NX.groundAt=groundAt;
 GX.groundAt=(x,z)=>{ const g=groundAt(x,z,400); return g<-1e8?-200:g; };
-// something Nine's body (a round CR wide, BODY tall, feet at y) runs into at (x,z)
+// Minkowski-expanded side faces. Use exactly the same comparisons here and when
+// clamping motion, so touching a face is legal even at fractional coordinates.
+function blocks(s,y){ return !s.pass && s.y1>y+STEP && s.y0<y+BODY; }
+function overlaps(s,x,z){ return x>s.x0-CR&&x<s.x1+CR&&z>s.z0-CR&&z<s.z1+CR; }
 function blockAt(x,z,y){
-  for(const s of W.solids){ if(s.y1<=y+STEP||s.y0>=y+BODY) continue; if(x+CR>s.x0&&x-CR<s.x1&&z+CR>s.z0&&z-CR<s.z1) return s; }
-  for(const s of W.dyn){ if(s.y1<=y+STEP||s.y0>=y+BODY||s.pass) continue; if(x+CR>s.x0&&x-CR<s.x1&&z+CR>s.z0&&z-CR<s.z1) return s; }
+  for(const list of [W.solids,W.dyn]) for(const s of list) if(blocks(s,y)&&overlaps(s,x,z)) return s;
   return null;
 }
 NX.blockAt=blockAt;
+
+// A moving wall, a newly settled obstacle, or descending just outside a
+// tabletop (paw support EDGE < body CR) can create overlap without an XZ
+// move. Rejecting *both* moves then traps Nine forever. Only on overlap,
+// project onto the nearest free face or face intersection of the whole union.
+// Trying both axes together handles L corners and gaps narrower than 2*CR.
+function separate(b){
+  const {x,z,y}=N;
+  if(!blockAt(x,z,y)) return false;
+  // A real edge correction is normally <= CR. Never escape through a wide
+  // wall or skip a tile-sized pit: a fully enclosing crush costs a life.
+  const xs=[x], zs=[z];
+  for(const list of [W.solids,W.dyn]) for(const s of list) if(blocks(s,y)){
+    if(s.kill&&overlaps(s,x,z)){ NX.die(s.kill,s.how); return false; }
+    for(const px of [s.x0-CR,s.x1+CR]) if(Math.abs(px-x)<=TILE) xs.push(px);
+    for(const pz of [s.z0-CR,s.z1+CR]) if(Math.abs(pz-z)<=TILE) zs.push(pz);
+  }
+  const supported=N.ground && groundAt(x,z,y)>=y-STEP;
+  let best=Infinity, bx, bz;
+  for(const px of xs){
+    if(px<b[0]+CR+2||px>b[1]-CR-2||(px-x)**2>=best) continue;
+    for(const pz of zs){
+      if(pz<b[2]+CR+2||pz>b[3]-CR-2) continue;
+      let cost=(px-x)**2+(pz-z)**2;
+      if(cost>TILE*TILE||cost>=best||blockAt(px,pz,y)) continue;
+      if(N.ground){
+        const floor=groundAt(px,pz,y);
+        // A step could lift us straight into a different low ceiling.
+        if(floor>=y-STEP&&blockAt(px,pz,floor)) continue;
+        if(supported&&floor<y-STEP) cost+=CR*CR;
+      }
+      if(cost<best){ best=cost; bx=px; bz=pz; }
+    }
+  }
+  if(best===Infinity){ NX.die('crush',{vy:0}); return false; }
+  if((bx-x)*N.vx<0) N.vx=0;
+  if((bz-z)*N.vz<0) N.vz=0;
+  N.x=bx; N.z=bz;
+  return true;
+}
+
+// Sweep to the first face, rather than discarding a whole tick. Tangential
+// motion survives, including the carried part of a diagonal movement.
+function moveAxis(alongX,delta,min,max){
+  const from=alongX?N.x:N.z, side=alongX?N.z:N.x;
+  let to=Math.max(min+CR+2,Math.min(max-CR-2,from+delta)), hit=null;
+  if(to!==from) for(const list of [W.solids,W.dyn]) for(const s of list){
+    if(!blocks(s,N.y)||side<=(alongX?s.z0:s.x0)-CR||side>=(alongX?s.z1:s.x1)+CR) continue;
+    const lo=(alongX?s.x0:s.z0)-CR, hi=(alongX?s.x1:s.z1)+CR;
+    // A lethal face wins a tie but never reaches through a nearer wall.
+    if(from<=lo&&(to>lo||(hit&&s.kill&&to===lo))){ to=lo; hit=s; }
+    if(from>=hi&&(to<hi||(hit&&s.kill&&to===hi))){ to=hi; hit=s; }
+  }
+  if(to!==from+delta){
+    const offset=Math.sign(delta)*CR;
+    bump(N.x+(alongX?offset:0),N.y,N.z+(alongX?0:offset),Math.abs(alongX?N.vx:N.vz));
+    if(alongX) N.vx=0; else N.vz=0;
+    if(hit&&hit.kill) NX.die(hit.kill,hit.how);
+  }
+  if(N.y < -LIP && Math.floor(to/TILE)!==Math.floor(from/TILE) &&
+     baseFloor(alongX?to:N.x,alongX?N.z:to)!==0) return;
+  if(alongX) N.x=to; else N.z=to;
+}
+
 // a thing just over her head (a jump stops against it)
 function ceilAt(x,z,y0,y1){
   let hit=null;
-  for(const L of [W.solids,W.dyn]) for(const s of L){ if(s.y0<y0+BODY-1||s.y0>y1+BODY) continue; if(x+CR*0.6>s.x0&&x-CR*0.6<s.x1&&z+CR*0.6>s.z0&&z-CR*0.6<s.z1&&(!hit||s.y0<hit.y0)) hit=s; }
+  for(const L of [W.solids,W.dyn]) for(const s of L){ if(s.pass||s.y0<y0+BODY-1||s.y0>y1+BODY) continue; if(overlaps(s,x,z)&&(!hit||s.y0<hit.y0)) hit=s; }
   return hit;
 }
 // what is under her paws, for the sound: the map's floor, or the thing she stands on
 function surfaceAt(x,z){
   if(N.on&&N.on.sfc) return N.on.sfc;
-  if(N.y>2){ for(const s of W.solids) if(s.sfc&&x>=s.x0-EDGE&&x<=s.x1+EDGE&&z>=s.z0-EDGE&&z<=s.z1+EDGE&&Math.abs(s.y1-N.y)<3) return s.sfc; }
+  if(N.y>2){ for(const s of W.solids) if(s.sfc&&onTop(s,x,z)&&Math.abs(s.y1-N.y)<3) return s.sfc; }
   const c=Math.floor(x/TILE), r=Math.floor(z/TILE), k=W.kind&&W.kind[key(Math.max(0,Math.min(W.cols-1,c)),Math.max(0,Math.min(W.rows-1,r)))];
   const t=W.def&&W.def.tiles&&W.def.tiles[k]; return (t&&t.sfc)||(W.def&&W.def.sfc)||'wood';
 }
@@ -388,22 +466,13 @@ function sim(dt){
   if(!N.ground&&!N.cut&&N.vy>0&&!R.input.hold){ N.vy*=CUTK; N.cut=true; }
   // carried: a thing she stands on that moves takes her with it; a belt or a wind pushes
   let px=(N.push?N.push[0]:0)*dt, pz=(N.push?N.push[1]:0)*dt; N.push=null;
-  if(N.ground&&N.on&&(N.on.vx||N.on.vz)){ px+=N.on.vx*dt; pz+=N.on.vz*dt; }
-  // move, x then z, against walls and things
-  const WX=W.WX, WZ=W.WZ, b=W.def.bounds||[0,WX,0,WZ];
-  let nx=N.x+N.vx*dt+px;
-  if(nx<b[0]+CR+2||nx>b[1]-CR-2){ bump(nx<b[0]+CR+2?N.x-CR:N.x+CR,N.y,N.z,Math.abs(N.vx)); nx=Math.max(b[0]+CR+2,Math.min(b[1]-CR-2,nx)); N.vx=0; }
-  let hit=blockAt(nx,N.z,N.y);
-  if(hit){ bump(N.x+Math.sign(N.vx)*CR,N.y,N.z,Math.abs(N.vx)); nx=N.x; N.vx=0; if(hit.kill) NX.die(hit.kill,hit.how); }
-  // below the floor (falling in a hole) she stays in her hole
-  if(N.y<-4&&Math.floor(nx/TILE)!==Math.floor(N.x/TILE)&&baseFloor(nx,N.z)!==0) nx=N.x;
-  N.x=nx;
-  let nz=N.z+N.vz*dt+pz;
-  if(nz<b[2]+CR+2||nz>b[3]-CR-2){ if(nz<b[2]+CR+2) bump(N.x,N.y,N.z-CR,-N.vz); nz=Math.max(b[2]+CR+2,Math.min(b[3]-CR-2,nz)); N.vz=0; }
-  hit=blockAt(N.x,nz,N.y);
-  if(hit){ bump(N.x,N.y,N.z+Math.sign(N.vz)*CR,Math.abs(N.vz)); nz=N.z; N.vz=0; if(hit.kill) NX.die(hit.kill,hit.how); }
-  if(N.y<-4&&Math.floor(nz/TILE)!==Math.floor(N.z/TILE)&&baseFloor(N.x,nz)!==0) nz=N.z;
-  N.z=nz;
+  if(N.ground&&N.on&&(N.on.vx||N.on.vz)&&W.dyn.includes(N.on)){ px+=N.on.vx*dt; pz+=N.on.vz*dt; }
+  const b=W.def.bounds||[0,W.WX,0,W.WZ];
+  separate(b); // this tick's moving obstacles are now in W.dyn
+  if(N.dead) return;
+  moveAxis(true,N.vx*dt+px,b[0],b[1]);
+  if(N.dead) return;
+  moveAxis(false,N.vz*dt+pz,b[2],b[3]);
   if(N.dead) return;
   // up and down
   let gy=groundAt(N.x,N.z,N.y), gon=groundOn;
@@ -420,7 +489,9 @@ function sim(dt){
     N.vy-=GRAV*(N.vy<0?FALLK:1)*dt; const py=N.y; N.y+=N.vy*dt;
     if(N.vy>0){ const c=ceilAt(N.x,N.z,py,N.y); if(c){ N.y=c.y0-BODY; N.vy=0; N.cut=true; if(c.onHead) c.onHead(c); } }
     gy=groundAt(N.x,N.z,py); gon=groundOn;
-    if(N.vy<=0&&N.y<=gy&&py>=gy-1){
+    // A low step or a lip can come under the paws horizontally between
+    // ticks. groundAt already limits the catch to STEP and the drop to LIP.
+    if(N.vy<=0&&N.y<=gy&&gy>-1e8){
       const hard=Math.min(1,-N.vy/520);
       N.y=gy; N.vy=0; N.ground=true; N.on=gon; N.land=0.1;
       const S=window.NX_SOUND; if(S&&S.land) S.land(surfaceAt(N.x,N.z),hard);
@@ -430,9 +501,17 @@ function sim(dt){
     // water, then the drop
     if(!N.ground){
       if(baseFloor(N.x,N.z)===2&&N.y<-6&&gy<-1e8){ GX.emit('splash',N.x,-12,N.z,16,120,170); GX.emit('drop',N.x,-12,N.z,10,90,140); snd('splash',0.8); NX.die('water',{fall:true}); N.vy=-60; return; }
-      if(N.y<-34&&gy<-1e8) NX.die(N.pitKind||'pit',{fall:true});
+      if(N.y<-34) NX.die(N.pitKind||'pit',{fall:true});
     }
   }
+  if(N.dead) return;
+  // A change in height can invalidate a previously legal XZ position too.
+  if(separate(b)&&N.ground){
+    const floor=groundAt(N.x,N.z,N.y);
+    if(floor<N.y-STEP){ N.ground=false; N.on=null; }
+    else { N.y=floor; N.on=groundOn; }
+  }
+  if(N.dead) return;
   N.land=Math.max(0,N.land-dt); N.bumpT=Math.max(0,(N.bumpT||0)-dt);
   // paws
   const sp=Math.hypot(N.vx,N.vz), st=Math.floor(N.walk/14)%4;

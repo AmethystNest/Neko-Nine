@@ -15,12 +15,107 @@ const CALM=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: red
 const DEF={music:80,se:90,swap:false,vib:true,shake:!CALM,quality:3};
 const QN=['軽い','標準','きれい','自動'];
 
+// Hand-lettered bitmap headings, not a font download. Leave each label as
+// plain text in the DOM for assistive tech. Only the paint is replaced.
+const LOGO={
+  N:['11000011','11100011','11110011','11110011','11011011','11001111','11001111','11000111','11000011'],
+  e:['011110','110011','110011','111111','110000','110011','011110'],
+  k:['110000','110000','110011','110110','111100','111100','110110','110011','110011'],
+  o:['011110','110011','110011','110011','110011','110011','011110'],
+  i:['11','00','11','11','11','11','11','11','11'],
+  n:['101110','111011','110011','110011','110011','110011','110011']
+};
+// Seven rows of five bits. Only UI labels; Japanese remains native text.
+const FONT={
+  A:[14,17,17,31,17,17,17], E:[31,16,16,30,16,16,31], G:[14,17,16,23,17,17,15],
+  I:[31,4,4,4,4,4,31], J:[7,2,2,2,2,18,12], M:[17,27,21,21,17,17,17],
+  N:[17,25,25,21,19,19,17], O:[14,17,17,17,17,17,14], P:[30,17,17,30,16,16,16],
+  R:[30,17,17,30,20,18,17], S:[15,16,16,14,1,1,30], T:[31,4,4,4,4,4,4],
+  U:[17,17,17,17,17,17,14], V:[17,17,17,17,17,10,4], X:[17,17,10,4,10,17,17],
+  Y:[17,17,10,4,4,4,4], 0:[14,17,19,21,25,17,14], 1:[4,12,4,4,4,4,14],
+  2:[14,17,1,2,4,8,31], 3:[30,1,1,14,1,1,30], 4:[2,6,10,18,31,2,2],
+  5:[31,16,16,30,1,1,30], 6:[14,16,16,30,17,17,14], 7:[31,1,2,4,8,8,8],
+  8:[14,17,17,14,17,17,14], 9:[14,17,17,15,1,1,14]
+};
+function logo(c){
+  const g=c.getContext('2d'), mask=[];
+  let x=0, second=false;
+  for(const letter of 'Neko Nine'){
+    if(letter===' '){ second=true; x+=3; continue; }
+    const rows=LOGO[letter];
+    rows.forEach((row,i)=>{
+      for(let j=0;j<row.length;j++) if(row[j]==='1') mask.push([x+j,10-rows.length+i,second]);
+    });
+    x+=rows[0].length+1;
+  }
+  c.width=x+8; c.height=12;
+  g.fillStyle='#080916'; for(const [a,b] of mask) g.fillRect(a,b+1,1,2);
+  g.fillStyle='#3d4277'; for(const [a,b] of mask) g.fillRect(a,b+1,1,1);
+  const left=['#e7faff','#c0eaff','#99cdff','#7ba3f6'], right=['#faf3ff','#dbd6ff','#bcacff','#9c8ce8'];
+  for(const [a,b,r] of mask){ g.fillStyle=(r?right:left)[b<4?0:b<6?1:b<9?2:3]; g.fillRect(a,b,1,1); }
+  g.fillStyle='#ffdb8d'; g.fillRect(x+1,2,5,1); g.fillRect(x+3,0,1,5); g.fillRect(x+2,1,3,3);
+  g.fillStyle='#fffae5'; g.fillRect(x+3,1,1,3); g.fillRect(x+2,2,3,1); g.fillRect(x+7,0,1,1); g.fillRect(x+1,6,1,1);
+}
+function lettering(el,size,colour){
+  const text=el.textContent.trim().toUpperCase(), c=document.createElement('canvas');
+  if(size==='logo'||size==='credits') logo(c);
+  else {
+    if(!text||[...text].some(ch=>ch!==' '&&!FONT[ch])) return;
+    c.width=text.length*6-1; c.height=8;
+    const g=c.getContext('2d');
+    for(const under of [1,0]) for(let i=0;i<text.length;i++){
+      const rows=FONT[text[i]]; if(!rows) continue;
+      for(let y=0;y<7;y++){
+        g.fillStyle=under?'#28305a':colour||(y<4?'#deefff':'#92bfff');
+        for(let x=0;x<5;x++) if(rows[y]&(16>>x)) g.fillRect(i*6+x,y+under,1,1);
+      }
+    }
+  }
+  c.setAttribute('aria-hidden','true');
+  el.classList.add('lettered');
+  el.appendChild(c);
+  // Size in whole device pixels even at fractional devicePixelRatio.
+  const fit=()=>{
+    const d=window.devicePixelRatio||1;
+    const k=size==='logo'?Math.min(innerWidth*.54/c.width,innerHeight*.205/c.height,11):
+      size==='credits'?Math.min(innerWidth*.68/c.width,innerHeight*.17/c.height,6):
+      size==='over'?Math.min(innerWidth*.8/c.width,innerHeight*.16/c.height,9):size;
+    c.style.width=(c.width*Math.max(1,Math.floor(k*d))/d)+'px';
+  };
+  fit();
+  if(typeof size==='string') window.addEventListener('resize',fit);
+  return c;
+}
+function stageLabel(t){
+  const m=$('msg'); m.textContent=t; m.classList.remove('lettered');
+  lettering(m,2,'#daedff');
+}
+lettering(document.querySelector('.titleName'),'logo');
+lettering(document.querySelector('#credits h3'),'credits');
+lettering(document.querySelector('.gameOverTitle'),'over');
+for(const h of document.querySelectorAll('.sheet h2')) lettering(h,3);
+lettering($('jump'),2,'#f4fbff');
+lettering($('retryBtn'),3,'#ffe4a6');
+lettering(document.querySelector('.titleSub span'),2,'#ffe4a6');
+
+// The dim curtain dissolves into the actual room one dither tile at a time.
+const curtain=$('curtain'), ink=curtain.getContext('2d');
+const dots=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+ink.fillStyle='#060714';
+for(let y=0;y<curtain.height;y++) for(let x=0;x<curtain.width;x++){
+  const a=Math.max(0,Math.min(.98,(.73-x/curtain.width)*2));
+  ink.globalAlpha=Math.floor(a*8+dots[(y&3)*4+(x&3)]/16)/8;
+  ink.fillRect(x,y,1,1);
+}
+
 function load(){
   let o={}; try{ o=JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(_){ o={}; }
   if(o.music===undefined){ try{ const m=JSON.parse(localStorage.getItem('nekonine.settings')||localStorage.getItem('nekonine.room1.settings')||'{}')||{};
     if(m.music!==undefined) o.music=m.music; if(m.se!==undefined) o.se=m.se; if(m.swapControls!==undefined) o.swap=m.swapControls; if(m.swap!==undefined) o.swap=m.swap; }catch(_){} }
   return Object.assign({},DEF,o);
 }
+// A direct stage link may not have had its first touch yet.
+if(navigator.maxTouchPoints>0&&window.matchMedia?.('(pointer:coarse)').matches) document.body.classList.add('touch');
 const S=load();
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(_){} }
 function applyQuality(){ NX.setQuality(S.quality); }
@@ -154,7 +249,7 @@ if(/[?&]fps\b/.test(location.search)){
 applyQuality();
 
 window.NX_UI={
-  buzz, result, fmt, applyQuality,
+  buzz, result, fmt, applyQuality, stageLabel,
   onStart(){ apply(); if(document.body.classList.contains('touch')) goFull(); },
   onPlay(){ wake(true); guard();
     if(IOS){ try{ if(!localStorage.getItem('nekonine.extra.iosNote')){ localStorage.setItem('nekonine.extra.iosNote','1'); setTimeout(()=>window.NX_PRESENT.toast('消音モードのときは音が出ません'),3400); } }catch(_){} } },

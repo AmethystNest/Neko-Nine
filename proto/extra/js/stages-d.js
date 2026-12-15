@@ -28,8 +28,8 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
   const boards=()=>GX.mat('clock:floor','boards',['#66503c',{h:8}],80,{});
   NX.STAGES.push({
     name:'時計塔', theme:'clock', music:'clock',
-    story:['時間は巻き戻らない','命は何度でも戻ってくるのに'],
-    storyYou:['時計ばかり見ていた','朝が来るのがこわかった'],
+    story:['ぼくは何度もやり直せるのに','時計の針は　一歩も戻ってくれない'],
+    storyYou:['朝が来るのがこわくて','腕時計を　かばんの底に隠した'],
     map, sfc:'wood',
     tiles:{ 'w':{mat:boards,sfc:'wood'}, 's':{mat:()=>GX.mat('spikeplate','metal',['#5a5e64'],40,{}),sfc:'metal'} },
     pitMat:()=>GX.mat('clock:under','boards',['#2a1e14',{h:8}],80,{}), slabMat:()=>GX.mat('clock:slab','boards',['#3a281a',{h:8,long:true}],80,{}),
@@ -89,7 +89,7 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
       // the real one at the end, plainer
       K.stage8Door=kit.door(K,1700,56,112,{out:'light',mat:GX.mat('door:steel','metal',['#5d6470'],80,{})});
       // the bell, high above the last stretch (it comes down)
-      K.look(640,150,60,'針の音　ずっと聞こえてる');
+      K.look(640,150,60,'しっぽが勝手に　針の音に合う');
       K.motes(0,WX,10,230,0,WZ,40,'#ffd8a0');
     },
     draw(K,dt){ for(const q of K.stageGears||[]) q.g.rotation.y+=q.speed*dt; const d=K.stage8Door; if(!d) return; const R=NX.R, k=NX.N.clear?Math.min(1,R.clearT/0.45):0; d.set(R.msg==='title'?0:k); },
@@ -126,8 +126,8 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
   const stone=()=>GX.mat('dark:floor','stone',['#3e3a44',{grout:'#1a181e'}],40,{});
   NX.STAGES.push({
     name:'暗闇', theme:'dark', music:'dark',
-    story:['君の心の中もこんなに暗かったのかな','ひとりでずっとここを歩いていたのかな'],
-    storyYou:['やっと帰った部屋にナインはいなかった','明かりをつける気力もなくてずっと待っていた'],
+    story:['こんなに暗くちゃ　君には見えないね','ぼくのほうから　鳴いてみよう'],
+    storyYou:['「ただいま」って　二度言った','真っ暗な部屋に　ナインはいなかった'],
     map, sfc:'stone', pitDepth:400,
     tiles:{ 'd':{mat:stone,sfc:'stone'} },
     pitMat:()=>GX.plain('dark:side','#0c0a10'), slabMat:()=>GX.plain('dark:side','#0c0a10'),
@@ -143,7 +143,7 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
       const kit=KIT(), WX=COLS*TILE, WZ=320;
       // no walls to speak of: shapes in the dark, far off; a few things she knows from home
       for(let i=0;i<14;i++){ const x=80+i*170, h=60+((i*53)%90); K.S.box(GX.plain('darkshape','#0e0c14'),x,0,-120,x+50+((i*31)%60),h,-80,{ao:1}); }
-      K.look(300,60,50,'君のにおいがする方へ');
+      K.look(300,60,50,'石けんと雨のにおい　こっちだ');
       // the lanterns (lit as she passes); the last light at the end
       K.glow(WX-10,60,160,160,'#ffe8c8',0.22,{up:true,h:120,cell:GX.FX.SOFT}); K.light(WX+30,80,160,'#ffe8c8',3600,560,{});
       K.glow(1920,0.6,160,56,'#ffc070',0.16,{flat:true,d:80});
@@ -177,8 +177,8 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
   const floor=()=>GX.mat('home:floor','boards',['#6e5240',{h:8}],80,{});
   NX.STAGES.push({
     name:'ただいま', theme:'home', music:'home', final:true,
-    story:['見覚えのある廊下','ドアの向こうに君の気配がする'],
-    storyYou:['ドアの向こうで小さな足音がした','……ナイン？'],
+    story:['廊下のつきあたり　あのドアだ','向こうで君が　鼻をすすった'],
+    storyYou:['ととっ　ととっ','ドアの前で　小さな足音が止まった'],
     map, sfc:'wood',
     tiles:{ '.':{mat:floor,sfc:'wood'} },
     pitMat:()=>GX.mat('hall:under','boards',['#3a2a1e',{h:8}],80,{}), slabMat:()=>GX.mat('hall:slab','boards',['#4a3424',{h:8,long:true}],80,{}),
@@ -206,17 +206,17 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
       K.B.box(GX.plain('sill','#d8d2c4'),1530,76,0,1590,80,12,{ao:1});
       // the last stretch: her things. The bed, the bowl (full now), the key tray, the light under the door
       kit.catBed(K,2560,60,20); kit.bowl(K,2610,40);
-      K.look(2610,40,40,'ごはん　ちゃんと入ってる');
+      K.look(2610,40,40,'お皿いっぱいだ　君は食べた？');
       K.stage10Door=kit.door(K,2740,56,112,{out:'light',lightI:7000});
       K.glow(2740,0.6,8,30,'#ffd9a0',0.3,{flat:true,d:8}); K.light(2740,40,30,'#ffe0b0',1800,300,{});
       K.S.quad(GX.mat('doormat','fabric',['#5a5048'],40,{}),[2710,0.35,64],[2770,0.35,64],[2770,0.35,18],[2710,0.35,18]);
       // your voice along the way
-      K.memory(300,'「ただいま　ナイン　いい子にしてた？」');
-      K.memory(1130,'「ごめんね　今日も遅くなっちゃった」');
-      K.memory(1640,'「頑張らなきゃ……みんな頑張ってるんだから」');
-      K.memory(1990,'「大丈夫……大丈夫だから」');
-      K.memory(2400,'「ごめんね……なんにもできなくなっちゃった」');
-      K.memory(2660,'「長生きしてね」');
+      K.memory(300,'「ただいま　足もとにいると踏むよ」');
+      K.memory(1130,'「遅くなってごめん　半分こしよ」');
+      K.memory(1640,'「明日も　頑張らなきゃね」');
+      K.memory(1990,'「大丈夫だよ　ほら　笑えた」');
+      K.memory(2400,'「今日は　撫でるだけでいい？」');
+      K.memory(2660,'「ナイン　長生きしてね」');
       K.motes(0,WX,10,190,0,WZ,30,'#ffe8c0');
     },
     draw(K,dt){ const d=K.stage10Door; if(!d) return; const R=NX.R, k=NX.N.clear?Math.min(1,R.clearT/0.45):0; d.set(R.msg==='title'?0:k); },

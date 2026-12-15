@@ -1,7 +1,7 @@
 // nekoNine EXTRA: the ending. Your room at night, in the rain: you sit on the floor against the bed
 // with your head on your knees. The door opens, Nine walks in and sits in front of you, and the two
-// of you talk (the first telling's words, a little changed: here it was your voice she heard along
-// the way). At 「おかえり」 the lamp comes on and the rain stops. Then the credits with the run's
+// of you talk (the cold hands and the sound of her paws from the night outside).
+// At 「おかえり」 the lamp comes on and the rain stops. Then the credits with the run's
 // deaths, the lives brought home and the time; a tap goes back to the title.
 (function(){
 'use strict';
@@ -14,24 +14,27 @@ const LIVES=9;
 // ---------------------------------------------------------------- what is said
 // d: deaths on the way, left: the lives Nine still has
 function lines(d,left){
-  const died=d>0?`ここに来るまでにぼくは ${d} 回死んだ`:'ここに来るまでぼくは一度も死ななかった';
+  // Lives refill on retry but the death count carries over. Nine lives need not mean a perfect run.
+  const died=d>0?`途中で ${d} 回死んで　遅くなっちゃった`:'一度も死なずに　ここまで来たよ';
   return [
-    ['you','……ナイン',()=>{ E.lookTo=1; }],
-    ['you','どこに行ってたの……ずっと探してたんだよ'],
-    ['cat','ぼくも君を探してた'],
+    ['you','……ナイン　足がびしょぬれだよ',()=>{ E.lookTo=1; }],
+    ['cat','君の手も　つめたいね'],
+    ['you','どこまで行ってたの？'],
+    ['cat','君を迎えに行ってたんだ'],
     ['cat',died],
-    ['cat',d>0?'そのたびに君の声がぼくを立たせてくれた':'君の声がずっとぼくを前へ進ませてくれた'],
-    ['you','……ずっと「大丈夫」って言ってたけど'],
-    ['you','ほんとはぜんぜん大丈夫じゃなかった'],
-    ['cat','知ってたよ'],
-    ['cat','だから今度はぼくが言う番'],
-    ['cat','もうひとりで頑張らなくていい'],
-    ['cat','君の命はひとつだけ'],
-    ['cat','うまく生きられない日があっても'],
-    ['cat','そのひとつをどうか手放さないで'],
-    ['cat',`残った${KANA_NUM[left-1]}の命はぜんぶ君のそばで使うよ`],
-    ...(left>=LIVES?[['you','……九つともちゃんと持って帰ってきたんだね'],['cat','うん　ぜんぶ君に会うためにとっておいた']]:
-        left===1?[['you','……たったひとつしか残ってないの？'],['cat','うん　最後のひとつで間に合った']]:[]),
+    ['cat',d>0?'そのたびに　君がぼくの名前を呼ぶから':'雨の音のむこうに　君の声がしたんだ'],
+    ['cat','帰り道がわかったよ'],
+    ['you','……大丈夫って言おうとしたのに'],
+    ['you','もう　言えないや'],
+    ['cat','じゃあ　ぼくの名前は？'],
+    ['you','……ナイン'],
+    ['cat','うん　ここにいるよ'],
+    ['cat','君の命は　ひとつだけ'],
+    ['cat','そのひとつを　ぼくと一緒に生きてほしい'],
+    ['cat',`ぼくはあと　${KANA_NUM[left-1]}　君のそばで使うよ`],
+    ...(left===LIVES?[['you','九つも？　ずいぶん長いね'],['cat','「長生きしてね」って言ったでしょ']]:
+        left===1?[['you','……ひとつだけ　残ったんだね'],['cat','うん　君とおそろいだ']]:
+        [['you','また足もとにいると　踏んじゃうよ'],['cat','今夜は　そこがいいんだ']]),
     ['you','……おかえり　ナイン',()=>{ E.lightTo=1; E.handTo=1; }],
     ['cat','ただいま',()=>{ E.closer=true; }]
   ];
@@ -141,9 +144,9 @@ const DEF={
     K.B.box(GX.plain('phone','#1c1c22',{shiny:60,spec:0.3}),360,24,214,376,25.4,240,{ao:1});
     kit.shelf(K,190,300,2,26,84,{n:3});
     const photo=GX.decal('end:photo',40,32,(c,w,h)=>{ c.fillStyle='#e9dcc0'; c.fillRect(0,0,w,h); c.fillStyle='#b8a888'; c.fillRect(2,2,w-4,h-4);
-      const g=c.createLinearGradient(0,0,0,h); g.addColorStop(0,'#9fb2d8'); g.addColorStop(1,'#d8c8a8'); c.fillStyle=g; c.fillRect(3,3,w-6,h-6);
-      c.fillStyle='#3c3646'; c.beginPath(); c.arc(15,13,4,0,PI*2); c.fill(); c.fillRect(10,17,10,12);
-      c.fillStyle='#111'; c.beginPath(); c.arc(28,23,4.4,0,PI*2); c.fill(); c.fillRect(23,23,9,6); c.beginPath(); c.moveTo(25,20); c.lineTo(26,16); c.lineTo(28,19); c.fill(); c.beginPath(); c.moveTo(29,19); c.lineTo(31,16); c.lineTo(32,20); c.fill(); });
+      c.fillStyle='#9fb2d8'; c.fillRect(3,3,w-6,9); c.fillStyle='#bdbdc0'; c.fillRect(3,12,w-6,8); c.fillStyle='#d8c8a8'; c.fillRect(3,20,w-6,9);
+      GX.disc(c,15,13,4,'#3c3646'); c.fillRect(10,17,10,12);
+      GX.disc(c,28,23,4,'#111'); c.fillRect(23,23,9,6); c.fillRect(25,17,2,4); c.fillRect(30,17,2,4); });
     K.B.box(GX.plain('photoframe','#3a2a1e'),222,84,6,262,116,10,{ao:1});
     K.B.quad(GX.decalMat('lit'),[224,86,10.2],[260,86,10.2],[260,114,10.2],[224,114,10.2],{uv:photo});
     kit.plant(K,330,22,0.9);

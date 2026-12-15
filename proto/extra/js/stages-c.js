@@ -14,8 +14,8 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
   const tile=()=>GX.mat('lab:tile','tiles',['#d4d8dc','#a8b0b8',{n:2,speck:1}],40,{shiny:60,spec:0.22});
   NX.STAGES.push({
     name:'白い研究所', theme:'lab', music:'lab',
-    story:['「大丈夫」が君の口ぐせだった','ぜんぜん大丈夫じゃない声で'],
-    storyYou:['「大丈夫です」って今日も何回言っただろう','ほんとうは一回も大丈夫じゃなかった'],
+    story:['「大丈夫」だけは　いつも早口だった','ぼくの名前は　ゆっくり呼ぶのに'],
+    storyYou:['電話が鳴るたび「大丈夫です」','切ったあとも　まだ頭を下げてた'],
     map, sfc:'tile', pitDepth:220,
     tiles:{ '.':{mat:tile,sfc:'tile'}, 'g':{mat:()=>GX.mat('lab:tile2','tiles',['#c4ccd4','#9aa4ae',{n:2}],40,{shiny:60,spec:0.22}),sfc:'tile'},
       's':{mat:()=>GX.mat('spikeplate','metal',['#5a5e64'],40,{}),sfc:'metal'} },
@@ -52,11 +52,16 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
       for(let y=34;y<120;y+=30) for(let x=250;x<322;x+=12) K.B.cyl(GX.plain('bottle','#a8c8d8',{shiny:120,spec:0.8,transparent:true,opacity:0.7}),x,y,12,3,3,10,6,{});
       K.box(GX.plain('lab:bench','#e8ecef',{shiny:40}),820,0,0,1000,48,44,{solid:true,sfc:'metal'}); K.B.box(GX.plain('lab:benchtop','#2a3038',{shiny:70,spec:0.4}),818,48,-2,1002,52,46,{ao:1});
       K.B.box(GX.plain('scope','#3a4048',{shiny:60}),850,52,14,870,80,30,{ao:1}); K.B.box(GX.plain('monitor','#1a2028'),900,52,8,960,92,14,{ao:1});
-      const mr=GX.decal('labscreen',60,40,(c,W,H)=>{ c.fillStyle='#0a1a22'; c.fillRect(0,0,W,H); c.strokeStyle='#4af0c8'; c.beginPath(); for(let x=0;x<W;x++){ const y=H*0.5+Math.sin(x*0.4)*8*Math.exp(-((x-W*0.5)**2)/200); x?c.lineTo(x,y):c.moveTo(x,y); } c.stroke(); });
+      const mr=GX.decal('labscreen',60,40,(c,W,H)=>{ c.fillStyle='#0a1a22'; c.fillRect(0,0,W,H);
+        c.fillStyle='#4af0c8'; let prev=H/2;
+        for(let x=0;x<W;x++){
+          const y=Math.round(H*.5+Math.sin(x*.4)*8*Math.exp(-((x-W*.5)**2)/200));
+          c.fillRect(x,Math.min(prev,y),1,Math.max(1,Math.abs(y-prev))); prev=y;
+        } });
       K.B.quad(GX.decalMat('glow0'),[902,54,14.2],[958,54,14.2],[958,90,14.2],[902,90,14.2],{uv:mr,tint:[1.2,1.4,1.4]}); K.light(930,70,40,'#4af0c8',600,200,{});
       K.box(GX.plain('cart','#c8ccd2',{shiny:50}),1340,0,250,1400,40,290,{solid:true,sfc:'metal'});
       K.B.cyl(GX.plain('labclock','#f4f4f0'),1480,170,1,14,14,2,16,{}); K.B.cyl(GX.plain('labclockrim','#3a3e44'),1480,170,0,15.5,15.5,1.5,16,{open:true});
-      K.look(930,60,46,'君のよりずっと長い残業');
+      K.look(930,60,46,'この線　ぼくのしっぽみたい');
       // the door out (a lab's, with a lamp)
       K.stage5Door=kit.door(K,1830,56,112,{out:'light',mat:GX.mat('door:lab','metal',['#c8ccd2'],80,{}),frame:GX.plain('labdoorframe','#7a848e')});
       K.B.box(GX.plain('exitsign','#2aff7a',{glow:1.5}),1814,122,0,1846,132,4,{ao:1}); K.glow(1830,127,6,26,'#3aff8a',0.35);
@@ -89,8 +94,8 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
   const map=grid(COLS,(c,r)=>gap(c)?' ':'r');
   NX.STAGES.push({
     name:'雨の屋上', theme:'roof', music:'roof',
-    story:['ごはんを食べることも眠ることも','君はいつからかできなくなっていった'],
-    storyYou:['眠れない夜は窓から街の灯りを数えた','あの灯りのどれかに帰りたかった'],
+    story:['朝まで眠れない君と','窓の明かりを　ひとつずつ見送った'],
+    storyYou:['最後のひとつが消えても','膝の上だけ　まだあたたかかった'],
     map, sfc:'wet', pitDepth:420,
     tiles:{ 'r':{mat:()=>GX.mat('roof:conc','concrete',['#5a5e66'],80,{shiny:60,spec:0.14}),sfc:'wet'} },
     pitMat:()=>GX.mat('roof:side','concrete',['#3a3e46'],80,{}), slabMat:()=>GX.mat('roof:side','concrete',['#3a3e46'],80,{}),
@@ -131,11 +136,13 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
       K.light(700,-40,170,'#ffcf90',2200,260,{});
       // roof C: a billboard on the back with its lamps, laundry poles
       K.B.box(GX.plain('billframe','#3a3e46'),1080,40,-30,1360,170,-24,{ao:1});
-      const bill=GX.decal('billboard',140,64,(c,W,H)=>{ const g=c.createLinearGradient(0,0,W,0); g.addColorStop(0,'#2a5a9a'); g.addColorStop(1,'#9a3a6a'); c.fillStyle=g; c.fillRect(0,0,W,H);
-        c.fillStyle='#fff'; c.font='bold 22px sans-serif'; c.textAlign='center'; c.fillText('ねむれる夜を',W/2,H*0.5); c.font='12px sans-serif'; c.fillText('あなたに',W/2,H*0.8); });
+      const bill=GX.decal('billboard',140,64,(c,W,H)=>{
+        const stripes=['#2a5a9a','#46528e','#624a82','#7e4276','#9a3a6a'];
+        stripes.forEach((ink,i)=>{ c.fillStyle=ink; c.fillRect(i*28,0,28,H); });
+        c.fillStyle='#fff'; c.font='bold 22px sans-serif'; c.textAlign='center'; GX.inkText(c,'ねむれる夜を',W/2,H*0.5); c.font='12px sans-serif'; GX.inkText(c,'あなたに',W/2,H*0.8); });
       K.B.quad(GX.decalMat('glow0'),[1086,46,-23],[1354,46,-23],[1354,164,-23],[1086,164,-23],{uv:bill,tint:[1.1,1.1,1.2]});
       for(const x of [1120,1220,1320]){ K.B.box(GX.plain('billlamp','#2a2c30'),x-6,170,-24,x+6,176,-8,{ao:1}); K.light(x,168,0,'#fff0d0',900,200,{flick:x===1220?0.4:0}); }
-      K.look(1220,40,60,'ねむれる夜を　だって');
+      K.look(1220,40,60,'その「ねむれる夜」ひとつください');
       // roof D: the stair hut with its door (the way down), a light over it
       K.box(GX.mat('roof:hut','concrete',['#7a7e86'],40,{}),1760,0,-40,1900,130,0,{solid:true});
       K.stage6Door=kit.door(K,1830,52,104,{out:'light',mat:GX.mat('door:steel','metal',['#5d6470'],80,{})});
@@ -170,8 +177,8 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
     return r===7?'y':'p'; });
   NX.STAGES.push({
     name:'終電の駅', theme:'station', music:'station',
-    story:['終電で帰ってきて始発でまた出ていく','そんな君が今夜は最終電車にもいなかった'],
-    storyYou:['終電の窓に映った顔が知らない人みたいだった','ナインが待ってる　それだけでまた歩けた'],
+    story:['終電のドアが閉まる','君の足音は　降りてこなかった'],
+    storyYou:['窓に映る知らない顔を見ていたら','降りる駅を　ひとつ過ぎていた'],
     map, sfc:'tile', pitDepth:260,
     tiles:{ 'p':{mat:()=>GX.mat('st:floor','tiles',['#a8a49a','#7a766e',{n:2,speck:2}],40,{shiny:40,spec:0.15}),sfc:'tile'},
       'y':{mat:()=>GX.mat('st:tactile','grate',['#e0b830',{hole:'#b08a20'}],20,{}),sfc:'tile'},
@@ -205,8 +212,8 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
         c.fillStyle='#f4f4f0'; c.fillRect(0,0,W,H);
         c.fillStyle='#167468'; c.fillRect(0,H-6,W,6);
         c.fillStyle='#11172a'; c.textAlign='center';
-        c.font='bold 16px sans-serif'; c.fillText('ねこのまち',W/2,17);
-        c.font='bold 9px sans-serif'; c.fillText('NEKONOMACHI',W/2,27);
+        c.font='bold 16px sans-serif'; GX.inkText(c,'ねこのまち',W/2,17);
+        c.font='bold 9px sans-serif'; GX.inkText(c,'NEKONOMACHI',W/2,27);
       });
       const frame=GX.plain('sgnback','#344552');
       for(const x of [158,1180]){
@@ -215,17 +222,17 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
         K.B.card(GX.decalMat('lit'),x,112,2.2,64,22,sgn);
       }
       kit.wallClock(K,960,106,0,12);
-      K.look(960,60,40,'0時12分　最終はもう出た');
+      K.look(960,60,40,'もう零時十二分　始発まで何度寝？');
       // benches, vending machines, a timetable, a bin
       for(const x of [140,420,1720]){ K.box(GX.plain('bench','#4a7a9a',{shiny:30}),x-40,14,10,x+40,22,36,{solid:true,sfc:'metal'}); for(const lx of [x-34,x+30]) K.B.box(GX.plain('benchleg','#3a3e44'),lx,0,14,lx+4,14,32,{ao:1}); }
       kit.vending(K,300,0,{col:'#e04040'}); kit.vending(K,350,0,{col:'#3a7ad8'}); kit.vending(K,1880,0,{col:'#e09a30'});
-      K.look(1880,60,50,'あったかいのボタン　押せないね');
+      K.look(1880,60,50,'あの赤い缶　いちばん上かあ');
       const tt=GX.decal('timetable',40,56,(c,W,H)=>{ c.fillStyle='#f8f8f4'; c.fillRect(0,0,W,H); c.fillStyle='#2a4a8a'; c.fillRect(0,0,W,8); c.fillStyle='#333'; for(let i=0;i<9;i++){ c.fillRect(3,11+i*5,6,2); for(let j=0;j<4;j++) c.fillRect(12+j*7,11+i*5,4,2); } c.fillStyle='#d03030'; c.fillRect(12,51,4,2); });
       K.B.quad(GX.decalMat('lit'),[480,60,1],[520,60,1],[520,116,1],[480,116,1],{uv:tt});
       kit.drum(K,1640,20,'#4a5a6a');
       // the crossing's signs to the sides of the tracks; the walkway's rails and ads hanging over it
       K.box(GX.plain('st:post','#d8d8d0'),1046,0,90,1050,70,94,{solid:true});
-      const ad=GX.decal('stad',60,24,(c,W,H)=>{ c.fillStyle='#f0c840'; c.fillRect(0,0,W,H); c.fillStyle='#2a2a2a'; c.font='bold 11px sans-serif'; c.textAlign='center'; c.fillText('休もう',W/2,H*0.66); });
+      const ad=GX.decal('stad',60,24,(c,W,H)=>{ c.fillStyle='#f0c840'; c.fillRect(0,0,W,H); c.fillStyle='#2a2a2a'; c.font='bold 11px sans-serif'; c.textAlign='center'; GX.inkText(c,'休もう',W/2,H*0.66); });
       for(const [x0,x1] of [[1300,1400],[1440,1540]]){ K.box(GX.plain('adframe','#3a3e46'),x0,70,108,x1,92,212,{solid:true,top:false}); K.B.quad(GX.decalMat('lit'),[x0+2,92.3,210],[x1-2,92.3,210],[x1-2,92.3,110],[x0+2,92.3,110],{uv:ad}); }
       K.B.box(GX.plain('adhang','#2a2c30'),1348,92,158,1352,200,162,{ao:1}); K.B.box(GX.plain('adhang','#2a2c30'),1488,92,158,1492,200,162,{ao:1});
       // the way out: the stairs down at the end, lit

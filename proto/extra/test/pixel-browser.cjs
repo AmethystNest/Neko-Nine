@@ -68,7 +68,8 @@ async function snap(page, name) {
 const routes = [
   'R535 JR5 R25 JR80 R466 U105',
   'R240 RD38 RU38 R142 -385 R225 RU33 RD33 R116 JR76 R115 RU42 RD42 R122',
-  'R180 -104 R103 -122 R73 RU87 R245 RD94 R31 JR80 R22 JR85 R44 -105 R265 U107',
+  // With exact press-face stops, use the middle of the steam gap (z=210).
+  'R180 -104 R103 -122 R73 RU87 R245 RD96 R31 JR80 R22 JR85 R44 -105 R270 U110',
   'R79 D39 JD75 R537 JRD35 JR43 R160 U52 JU61 R168 U15 R226 U23',
   'R92 JR75 R4 -338 R55 -190 R57 JR72 R153 JR71 R81 JR77 R25 JR76 R88 -260 R134 U77',
   'R116 RU65 R103 JR84 R194 JR76 R66 RD78 R132 JR72 RD52 R137 U122',
@@ -147,9 +148,32 @@ async function playStages(browser, url, low) {
 // Inspect the actual GL back buffer before the browser discards it.
 function inspect() {
   const {N,W} = NX;
-  const {pixel} = NX.info();
-  NX.draw(1/60);
+  const {pixel, scene} = NX.info();
+  // Observe one real render, including private glow targets, without
+  // exposing test-only hooks in the game.
+  const proto = NX_GFX.Post.prototype, render = proto.render;
+  let post;
+  proto.render = function(...args){ post = this; return render.apply(this,args); };
+  try { NX.draw(1/60); } finally { proto.render = render; }
+  const maps = new Set([NX_GFX.fxTex(), post.mInk.uniforms.cube.value]);
+  for (const target of post.targets) {
+    maps.add(target.texture);
+    if (target.depthTexture) maps.add(target.depthTexture);
+  }
+  if (post.targets.length !== (NX.Q.level ? 3 : 1)) throw Error('missing render target');
+  scene.traverse(obj => {
+    for (const mat of [obj.material, obj.customDepthMaterial].flat()) {
+      if (mat?.map) maps.add(mat.map);
+      if (mat?.emissiveMap) maps.add(mat.emissiveMap);
+    }
+  });
+  for (const tex of maps) {
+    if (tex.minFilter!==THREE.NearestFilter || tex.magFilter!==THREE.NearestFilter ||
+        tex.generateMipmaps || tex.anisotropy>1) throw Error('filtered texture: '+tex.uuid);
+  }
+  if (NX.renderer().shadowMap.type!==THREE.BasicShadowMap) throw Error('soft shadows');
   const gl = NX.renderer().getContext();
+  if (gl.getContextAttributes().antialias) throw Error('multisample raster');
   const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
   const data = new Uint8Array(width * height * 4);
   gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,data);
@@ -168,7 +192,7 @@ function inspect() {
   if (Math.abs(box.width*devicePixelRatio - width*pixel.scale)>.1 ||
       Math.abs(box.height*devicePixelRatio - height*pixel.scale)>.1 ||
       box.width<innerWidth || box.height<innerHeight) throw Error('fractional pixel or exposed background');
-  return {level:NX.Q.level, width, height, pixel, rgb:rgb.size, bright, x:Math.round(x), y:Math.round(y)};
+  return {level:NX.Q.level, width, height, pixel, nearestMaps:maps.size, rgb:rgb.size, bright, x:Math.round(x), y:Math.round(y)};
 }
 
 // The chase used to stay disabled after passing the final shadow once.
@@ -195,7 +219,7 @@ async function retryShadow(page) {
 
 // Keep the pose and in-world lighting clock still. Moving the camera by
 // 1/8 texel must not move projected geometry; one texel must move it by one.
-// Shadow filtering and screen-space vignette allow small colour differences.
+// Screen-space vignette and objects entering the frame allow small colour differences.
 function stability() {
   const {R,N} = NX, cam=NX.cam(), gl=NX.renderer().getContext();
   const {w,h,scale} = NX.info().pixel;
@@ -265,6 +289,11 @@ async function ending(browser, url) {
 async function phone(browser, url) {
   const page = await open(browser, url, {touch:true, dpr:2});
   assert.equal(await page.evaluate(()=>NX.Q.level),1);
+  assert.ok(await page.evaluate(() => {
+    const logo=document.querySelector('.titleName canvas');
+    const step=logo.getBoundingClientRect().width*devicePixelRatio/logo.width;
+    return getComputedStyle(logo).imageRendering==='pixelated' && Math.abs(step-Math.round(step))<.01;
+  }), 'filtered or fractionally scaled title');
   await snap(page,'phone-title');
   await page.tap('#startBtn');
   await page.waitForFunction(() => NX_SOUND.loaded().length>=32 && Object.keys(NEKO_AUDIO.fileBuf || {}).length>=42);
@@ -341,4 +370,5 @@ async function main(){
     if (log.errors.length) console.error(log.errors);
   }
 }
-main().catch(e=>{ console.error(e); process.exitCode=1; });
+module.exports = {serve, open, log};
+if (require.main === module) main().catch(e=>{ console.error(e); process.exitCode=1; });

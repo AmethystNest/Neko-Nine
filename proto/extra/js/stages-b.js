@@ -15,8 +15,8 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
   const asphalt=()=>GX.mat('alley:asphalt','asphalt',['#34363c'],80,{shiny:90,spec:0.1});
   NX.STAGES.push({
     name:'雨の路地', theme:'alley', music:'alley',
-    story:['外の世界はつめたくてうるさい','君はいつもこんな雨の中を帰ってきていたんだね'],
-    storyYou:['傘をさす気力ももう残っていなかった','雨の音だけがやけにやさしかった'],
+    story:['君の手がつめたい日は','上着から　この路地のにおいがした'],
+    storyYou:['かばんに傘があるのは知ってた','ファスナーひとつ　開けられなかった'],
     map, sfc:'wet',
     tiles:{ 'a':{mat:asphalt,sfc:'wet'}, 's':{mat:()=>GX.mat('alley:curb','tiles',['#5a5a5e','#3a3a3e',{n:2}],40,{shiny:40,spec:0.25}),sfc:'wet'} },
     pitMat:()=>GX.plain('alley:pit','#16161a'), slabMat:()=>GX.mat('alley:slab','concrete',['#3a3a40'],40,{}),
@@ -68,8 +68,8 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
       K.S.box(GX.plain('dirt','#2a2420'),1360,-60,0,1440,-59,160,{ao:1});
       // the way out: the street at the end, its light
       K.glow(WX-10,60,160,160,'#ffe0b0',0.25,{up:true,h:120,cell:GX.FX.SOFT}); K.light(WX+40,80,160,'#ffe4c0',4200,520,{});
-      K.look(560,60,50,'あったかい缶　君がよく買ってたやつ');
-      K.look(1130,200,40,'雨のにおい');
+      K.look(560,60,50,'この赤い缶　君の手をあっためるやつ');
+      K.look(1130,200,40,'水たまりに　耳がふたつ');
     },
     ambience(S,R,N){ },
     gims:[
@@ -94,8 +94,8 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
   const map=grid(COLS,(c,r)=>(c>=31&&c<=32)||(c>=35&&c<=36)?'d':(c%8===0?'h':'c'));
   NX.STAGES.push({
     name:'錆びた工場', theme:'factory', music:'factory',
-    story:['「頑張らなきゃ」って君は毎朝つぶやいて出かけた','もう十分すぎるくらい頑張っていたのに'],
-    storyYou:['「頑張らなきゃ」って言わないと立てなかった','言うたびに何かが少しずつすり減っていった'],
+    story:['「行ってきます」のあとに　もう一度','君はしゃがんで　ぼくを撫でた'],
+    storyYou:['ナインを撫でたかったのも本当','もう少しだけ　家にいたかった'],
     map, sfc:'stone',
     tiles:{ 'c':{mat:()=>GX.mat('fac:floor','concrete',['#6a6a66'],80,{}),sfc:'stone'}, 'h':{mat:()=>GX.mat('fac:plate','metal',['#5a5e62'],40,{shiny:30}),sfc:'metal'},
       'd':{mat:()=>GX.mat('fac:drop','metal',['#62666c'],40,{}),sfc:'metal'} },
@@ -130,7 +130,7 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
       K.box(GX.plain('fac:doorframe','#2a2a2e'),1974,0,-4,1980,104,6,{solid:true}); K.box(GX.plain('fac:doorframe','#2a2a2e'),2040,0,-4,2046,104,6,{solid:true});
       K.B.quad(GX.decalMat('glow0'),[1980,0,-22],[2040,0,-22],[2040,100,-22],[1980,100,-22],{uv:GX.decal('door-out:light',64,112,(c,W,H)=>KIT().paintOutside(c,W,H,'light')),tint:[1.4,1.3,1.1]});
       K.light(2010,70,30,'#ffe8c0',3000,360,{}); K.glow(2010,0.6,40,60,'#ffe0b0',0.18,{flat:true,d:40});
-      K.look(1150,40,50,'タイムカード　君の名前');
+      K.look(1150,40,50,'君のタイムカード　真っ黒だ');
       // steam everywhere a little
       K.motes(0,WX,10,200,0,WZ,40,'#ffd0a0');
     },
@@ -166,8 +166,8 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
     return 'w'; });
   NX.STAGES.push({
     name:'地下水路', theme:'sewer', music:'sewer',
-    story:['最後に君の笑った顔を見たのは','いつだっただろう'],
-    storyYou:['最後に笑ったのはいつだっただろう','……ナインの寝顔を見たときかな'],
+    story:['ここで鳴くと　ぼくがふたりになる','君ならきっと笑うのに'],
+    storyYou:['ナインが寝言で　にゃって鳴いた','最後に笑ったのは　あの朝かな'],
     map, sfc:'stone',
     tiles:{ 'w':{mat:()=>GX.mat('sew:walk','stone',['#6e706a',{grout:'#383a36'}],40,{shiny:30,spec:0.15}),sfc:'stone'} },
     pitMat:()=>GX.mat('sew:side','bricks',['#3e463e','#1e221e'],40,{}), slabMat:()=>GX.mat('sew:side','bricks',['#3e463e','#1e221e'],40,{}),
@@ -197,7 +197,7 @@ const AUD=()=>window.NEKO_AUDIO&&window.NEKO_AUDIO.ready?window.NEKO_AUDIO:null;
       for(let y=10;y<100;y+=12) K.B.box(GX.plain('rung','#8a8a80',{shiny:30}),1990,y,2,2030,y+3,6,{ao:1});
       K.B.quad(GX.decalMat('glow0'),[1984,0,-22],[2036,0,-22],[2036,100,-22],[1984,100,-22],{uv:GX.decal('door-out:light',64,112,(c,W,H)=>KIT().paintOutside(c,W,H,'light')),tint:[1.1,1.25,1.2]});
       K.light(2010,90,30,'#e0fff0',2600,340,{}); K.glow(2010,60,10,80,'#e8fff4',0.14,{up:true,h:90,cell:GX.FX.SHAFT});
-      K.look(620,60,40,'流れていく　だれかの落とし物');
+      K.look(620,60,40,'君のにおいまで　流さないで');
       K.motes(0,WX,0,120,100,220,30,'#9ad0c0');
     },
     ambience(S,R,N){ if(S.hum&&!R.msg) S.hum('water',0.05,700,{q:0.5}); if(Math.random()<0.03&&S.tone&&!R.msg) S.tone(1400+Math.random()*900,0.12,0.012,'sine',600); },

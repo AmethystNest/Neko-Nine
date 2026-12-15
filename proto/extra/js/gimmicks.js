@@ -94,7 +94,7 @@ G.shift={
     // the rails down in the gap, and its dark sides
     for(const z of [Z*0.25,Z*0.75]) K.S.box(rail,x0,-24,z-3,x1,-20,z+3,{ao:1});
     K.S.quad(GX.plain('wellside','#16131c'),[x0,-160,Z],[x1,-160,Z],[x1,-160,0],[x0,-160,0],{tint:[0.15,0.15,0.18]});
-    g.boxes=[{x0,x1:hx,z0:0,z1:Z,y0:-6,y1:0,vx:0,vz:0,sfc:d.sfc||'wood'},{x0:hx+hw,x1,z0:0,z1:Z,y0:-6,y1:0,vx:0,vz:0,sfc:d.sfc||'wood'}];
+    g.boxes=[{x0,x1:hx,z0:0,z1:Z,y0:-6,y1:0,pass:true,vx:0,vz:0,sfc:d.sfc||'wood'},{x0:hx+hw,x1,z0:0,z1:Z,y0:-6,y1:0,pass:true,vx:0,vz:0,sfc:d.sfc||'wood'}];
     return g;
   },
   reset(g){ g.off=0; g.tgt=0; g.st='rest'; g.t=0; g.vx=0; this.place(g,0); },
