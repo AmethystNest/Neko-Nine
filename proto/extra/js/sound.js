@@ -10,12 +10,12 @@ const AU=window.NEKO_AUDIO;
 const S={ready:false};
 const BASE=window.NX_SE||'./se/';
 const LEVEL={
-  'paw-wood-1':-41,'paw-wood-2':-41,'paw-wood-3':-41,'paw-wood-4':-41,
-  'paw-stone-1':-42,'paw-stone-2':-42,'paw-stone-3':-42,'paw-paper-1':-41,'paw-paper-2':-41,
+  'paw-wood-1':-40,'paw-wood-2':-40,'paw-wood-3':-40,'paw-wood-4':-40,
+  'paw-stone-1':-40,'paw-stone-2':-40,'paw-stone-3':-40,'paw-paper-1':-40,'paw-paper-2':-40,
   'land-wood':-35,'land-stone':-36,'land-paper':-35,'respawn':-31,
   'page-shiver':-35,'page-turn':-28,'binder-up':-27,'umbrella-pop':-27,
   'vac-wake':-31,'vac-start':-34,'vac-loop':-35,'vac-stop':-28,
-  'door-open':-25,'rain-window':-42,'rain-out':-30,
+  'door-open':-27,'rain-window':-42,'rain-out':-33,
   'clock-tick':-43,'clock-tock':-43,'cushion':-29,
   'ui-tap':-33,'ui-open':-32,'ui-close':-32,'ui-page':-35,'ui-start':-29
 };
@@ -78,7 +78,15 @@ function one(n,vol,dx,rate,bus){
 }
 S.sfx=function(n,vol,dx,rate){ if(!S.ready||paused) return; one(n,vol===undefined?1:vol,dx,rate); };
 S.ui=function(n,vol){ if(!S.ready||!AU.seBus) return; one(n,vol===undefined?1:vol,null,1,AU.seBus); };
-S.play=function(name,vol){ if(AU&&AU.play) AU.play(name,vol); };
+// Trim only the shared *recordings* in EXTRA. The synth fallback has a different mix.
+// Loudest 300 ms RMS before distance falloff: train/jet/press ~ -24 dBFS, paws ~ -40.
+const TRIM={train:0.63,waterjet:0.62,crusher:0.7,bellslam:0.75,lasercharge:0.78,
+  thunder:0.72,electric:0.8,spike:0.8,floorbreak:0.8,pot:0.85,lamp:1.35};
+S.play=function(name,vol=1){
+  if(!AU||!AU.play||paused||vol<=0) return;
+  const k=AU.fileBuf&&AU.fileBuf[name]?TRIM[name]||1:1;
+  AU.play(name,vol*k);
+};
 
 // Nine's paws: each floor its own; the floors without their own recordings borrow the nearest,
 // a little higher (metal, tiles) or softer (cloth, grass)
@@ -121,9 +129,11 @@ S.loop=function(id,n,vol,dx,rate,filter){
 // hum, running water, wind), asked for each frame like the loops
 S.tone=function(f,dur,vol,type,f2,dx){
   if(!S.ready||ctx.state!=='running'||paused) return;
+  const level=(vol===undefined?0.04:vol)*Math.max(0,1-Math.abs(dx||0)/840);
+  if(level<0.001) return;
   try{ const t=ctx.currentTime, o=ctx.createOscillator(), g=ctx.createGain(); o.type=type||'square'; o.frequency.setValueAtTime(f,t);
     if(f2) o.frequency.exponentialRampToValueAtTime(f2,t+dur);
-    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol||0.04),t+0.006); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(level,t+0.006); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
     const p=panner(0); o.connect(g); if(p){ p.pan.value=clamp((dx||0)/420,-0.75,0.75); g.connect(p); p.connect(room); } else g.connect(room);
     o.start(t); o.stop(t+dur+0.03); }catch(_){}
 };
@@ -131,7 +141,7 @@ let NB=null;
 function noiseBuffer(){ if(NB) return NB; const n=ctx.sampleRate*2, b=ctx.createBuffer(1,n,ctx.sampleRate), d=b.getChannelData(0); let last=0;
   for(let i=0;i<n;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=w*0.6+last*3.2; } return NB=b; }
 S.hum=function(id,vol,f,o){
-  if(!S.ready||ctx.state!=='running') return; o=o||{};
+  if(!S.ready||ctx.state!=='running'||vol<=0.001) return; o=o||{};
   let L=LOOPS[id];
   if(!L){ try{ const s=ctx.createBufferSource(); s.buffer=noiseBuffer(); s.loop=true; const fl=ctx.createBiquadFilter(); fl.type=o.type||'bandpass'; fl.frequency.value=f; fl.Q.value=o.q||0.9;
       const g=ctx.createGain(); g.gain.value=0.0001; s.connect(fl); fl.connect(g); g.connect(amb); let osc=null;
@@ -164,7 +174,8 @@ S.duck=function(){
 S.pause=function(on){
   paused=on; if(!S.ready) return; const t=ctx.currentTime, mv=0.55*(AU.musicVol===undefined?1:AU.musicVol);
   try{ room.gain.setTargetAtTime(on?0.25:1,t,0.06); amb.gain.setTargetAtTime(on?0.45:1,t,0.15);
-    if(AU.musicBus) AU.musicBus.gain.setTargetAtTime(on?mv*0.3:mv,t,0.12); }catch(_){}
+    // Cancel the death duck's scheduled restore, or it can unmute after the player sets BGM to 0.
+    if(AU.musicBus){ AU.musicBus.gain.cancelScheduledValues(t); AU.musicBus.gain.setTargetAtTime(on?mv*0.3:mv,t,0.12); } }catch(_){}
 };
 S.loaded=()=>Object.keys(B);
 window.NX_SOUND=S;

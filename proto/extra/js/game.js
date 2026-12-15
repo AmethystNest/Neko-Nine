@@ -79,6 +79,8 @@ const K=NX.Kit={TILE,
   motes(x0,x1,y0,y1,z0,z1,n,col){ const c=GX.lin(col||'#c8d4ff'); for(let i=0;i<n;i++) W.motes.push({x0,x1,y0,y1,z0,z1,c,u:Math.random(),v:Math.random(),w:Math.random(),ph:Math.random()*TAU,sp:0.4+Math.random()*0.8}); },
   memory(x,t){ W.mem.push({x,t,seen:false}); },
   add(obj){ W.root.add(obj); return obj; },
+  // Only private per-stage clones/textures. Never dispose GX's shared materials or cat sheet.
+  disposable(resource){ W.disposables.push(resource); return resource; },
   own(c,r){ W.own[key(c,r)]=1; },
   cutCell(c,r,on){ if(on) W.cut.add(key(c,r)); else W.cut.delete(key(c,r)); },
   cellAt, key, groundAt, blockAt
@@ -87,10 +89,13 @@ function disposeStage(){
   if(!W.root) return;
   scene.remove(W.root);
   W.root.traverse(o=>{ if(o.geometry&&!o.userData.keepGeo) o.geometry.dispose(); });
+  for(const resource of W.disposables) resource.dispose();
+  W.disposables.length=0;
   W.root=null;
 }
 function buildStage(idx){
   disposeStage();
+  clearTransientFX();
   // a stage by its number, or a scene of its own (the ending's room), built the same way
   const def=typeof idx==='object'?idx:NX.STAGES[idx]; W.def=def; W.idx=typeof idx==='object'?NX.STAGES.length:idx;
   W.cols=def.map[0].length; W.rows=def.map.length; W.WX=W.cols*TILE; W.WZ=W.rows*TILE;
@@ -98,7 +103,7 @@ function buildStage(idx){
   W.cut.clear(); W.solids.length=0; W.dyn.length=0; W.gims.length=0; W.glows.length=0; W.motes.length=0; W.looks.length=0; W.mem.length=0; W.cpObj.length=0; W.extra.length=0;
   for(let r=0;r<W.rows;r++) for(let c=0;c<W.cols;c++){ const ch=def.map[r][c], t=def.tiles[ch]; W.kind[key(c,r)]=ch;
     W.cell[key(c,r)]=t?(t.water?2:t.void?0:1):(ch==='~'?2:(ch===' '||ch==='#')?0:1); }
-  W.root=new T.Group(); scene.add(W.root);
+  W.root=new T.Group(); scene.add(W.root); W.disposables=[];
   GX.resetDecals();
   GX.setLook(def.look);
   scene.fog=def.look.fog?new T.Fog(C(def.look.fog.color),def.look.fog.near,def.look.fog.far):null;
@@ -112,7 +117,10 @@ function buildStage(idx){
   buildFloor(def);
   K.B.build(W.root,{cast:true}); K.S.build(W.root,{cast:false});
   GX.decalsDone();
-  W.cps=(def.cps||[]).map(c=>Object.assign({},c));
+  W.cps=(def.cps||[]).map(c=>{
+    const surface=W.cpObj.find(p=>p.x===c.x&&p.z===c.z);
+    return Object.assign({markY:surface?surface.y:0.8},c);
+  });
   W.goal=def.goal; W.start=def.start;
   for(const l of W.looks) l.seen=false;
   for(const m of W.mem) m.seen=false;
@@ -185,26 +193,47 @@ function makeAux(src){
     let sx=0, sy=0, sn=0, top=99;
     for(let y=r[1];y<r[1]+r[3];y++) for(let x=r[0];x<r[0]+r[2];x++){
       const i=(y*Wd+x)*4, ly=y-r[1];
-      if(op(x,y)){ o[i+1]=255; o[i+3]=255; if(d[i+2]>200&&d[i]<110&&d[i+1]>95&&d[i+1]<175){ sx+=x-r[0]; sy+=ly; sn++; if(ly<top) top=ly; } continue; }
+      if(op(x,y)){ o[i+1]=ly<feet?255:0; o[i+3]=255;
+        // An inner contour for the x-ray pass: no solid white blob when a
+        // truck or press travels in front of Nine.
+        if(!op(x-1,y)||!op(x+1,y)||!op(x,y-1)||!op(x,y+1)) o[i+2]=255;
+        if(d[i+2]>200&&d[i]<110&&d[i+1]>95&&d[i+1]<175){ sx+=x-r[0]; sy+=ly; sn++; if(ly<top) top=ly; } continue; }
       if(ly>=feet) continue;
       if(fur(x,y+1)||fur(x-1,y)||fur(x+1,y)){ o[i]=255; o[i+3]=255; }
     }
     if(sn) SCARF[k]=[sx/sn,Math.min(top+1.5,sy/sn)];
   }
   x2.putImageData(out,0,0);
-  const t=new T.CanvasTexture(c); t.magFilter=T.NearestFilter; t.minFilter=T.LinearFilter; t.generateMipmaps=false; return t;
+  const t=new T.CanvasTexture(c); t.magFilter=T.NearestFilter; t.minFilter=T.NearestFilter; t.generateMipmaps=false; return t;
 }
 function auxMat(ch,col,op,extra){
   const m=new T.MeshBasicMaterial(Object.assign({map:auxTex,color:col,transparent:true,opacity:op,depthWrite:false,fog:false},extra||{}));
   const sw=ch?'g':'r';
-  m.onBeforeCompile=sh=>{ sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','#ifdef USE_MAP\n vec4 auxT=texture2D(map,vMapUv); if(auxT.'+sw+'<0.5) discard;\n#endif'); };
-  m.customProgramCacheKey=()=>'aux'+ch; return m;
+  m.onBeforeCompile=sh=>{
+    const hidden=ch?'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.28,0.74,1.12),auxT.b);':'';
+    sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`
+      vec4 auxT=texture2D(map,vMapUv);
+      if(auxT.${sw}<0.5) discard;
+      ${hidden}`);
+  };
+  m.customProgramCacheKey=()=>'aux'+ch; return GX.spriteInk(m);
 }
 const SHEET=[0,0];
 function buildCat(){
   const k=1.3, w=52*k, h=40*k, f=INK.foot*k;
   catGeo=new T.PlaneGeometry(w,h); catGeo.translate(0,h/2-f,0);
   const mat=new T.MeshBasicMaterial({map:sheetTex,transparent:true,alphaTest:0.5,depthWrite:true});
+  // Black fur should stay black even on white tile. Give just the original
+  // blue eyes and scarf their own minimum, independent of the room's lamps.
+  mat.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`
+      vec4 coat=texture2D(map,vMapUv);
+      float blue=smoothstep(0.24,0.60,coat.b);
+      diffuseColor.rgb=coat.rgb*mix(min(diffuseColor.rgb,vec3(0.55)),
+        max(diffuseColor.rgb,vec3(0.36,0.86,1.60)),blue);
+      diffuseColor.a*=coat.a;`);
+  };
+  GX.spriteInk(mat);
   const root=new T.Group(); scene.add(root);
   const spr=new T.Mesh(catGeo,mat); root.add(spr);
   // her shape throws a shadow from the key light (the sheet's alpha cut out of it)
@@ -212,8 +241,8 @@ function buildCat(){
   spr.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:3201,map:sheetTex,alphaTest:0.5});
   cat={root,spr,k,w,h,f,mat,frame:''};
   if(auxTex){
-    cat.rim=new T.Mesh(catGeo,auxMat(0,C('#aabfff'),0.7)); cat.rim.position.z=-0.05; cat.rim.renderOrder=5; spr.add(cat.rim);
-    cat.sil=new T.Mesh(catGeo,auxMat(1,C('#7f9fe8'),0.42,{depthFunc:T.GreaterDepth})); cat.sil.position.z=2.5; cat.sil.renderOrder=9; spr.add(cat.sil);
+    cat.rim=new T.Mesh(catGeo,auxMat(0,C('#aabfff'),0.7)); cat.rim.renderOrder=5; spr.add(cat.rim);
+    cat.sil=new T.Mesh(catGeo,auxMat(1,C('#203784'),0.87,{depthFunc:T.GreaterDepth,polygonOffset:true,polygonOffsetUnits:-2})); cat.sil.renderOrder=9; spr.add(cat.sil);
   }
 }
 function setFrame(name){
@@ -225,6 +254,8 @@ function setFrame(name){
 // another Nine-shaped sprite (the shadow that follows her): its own frames, its own colour
 NX.catClone=function(col,parent){
   const geo=catGeo.clone(), m=new T.MeshBasicMaterial({map:sheetTex,transparent:true,alphaTest:0.5,color:new T.Color(col===undefined?0x050308:col),fog:false});
+  K.disposable(m);
+  GX.spriteInk(m);
   const mesh=new T.Mesh(geo,m); (parent||scene).add(mesh); let cur='';
   return {mesh,geo,mat:m,k:cat.k,f:cat.f,set(name){ const r=INK.rects[name]||INK.rects.n2_idle; if(cur===name) return; cur=name;
     const u0=r[0]/SHEET[0], u1=(r[0]+r[2])/SHEET[0], v0=1-(r[1]+r[3])/SHEET[1], v1=1-r[1]/SHEET[1], uv=geo.attributes.uv;
@@ -234,13 +265,52 @@ NX.catClone=function(col,parent){
 // ---------------------------------------------------------------- small helpers the traps use too
 function shake(a){ if(R.calm) return; R.shake=Math.max(R.shake||0,a); }
 function flash(col,a){ const c=GX.lin(col), k=R.calm?0.3:(a||1); R.flash=[c[0]*k*0.6,c[1]*k*0.6,c[2]*k*0.6]; }
-function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol===undefined?1:vol; if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/760); if(v<0.04) return; } AU.play(name,v); }
+function snd(name,vol,x){ if(!AU||!AU.ready) return; let v=vol===undefined?1:vol; if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/760); if(v<0.04) return; }
+  const S=window.NX_SOUND; if(S&&S.play) S.play(name,v); else AU.play(name,v); }
 function rsnd(name,vol,x){ const S=window.NX_SOUND; if(!S||!S.sfx) return; let v=vol===undefined?1:vol;
   if(x!==undefined){ v*=Math.max(0,1-Math.abs(x-N.x)/760); if(v<0.04) return; } S.sfx(name,v,x===undefined?null:x-R.camX); }
 function ui(name){ const S=window.NX_SOUND; if(S&&S.ui) S.ui(name); }
 function buzz(p){ const U=window.NX_UI; if(U&&U.buzz) U.buzz(p); }
 function toast(s,you){ const p=P(); if(p) p.toast(s,you); }
 NX.fx={shake,flash,snd,rsnd,ui,buzz,toast,emit:GX.emit};
+// Eight world-space stamps, paced by the walk cels, not by the browser's refresh.
+// The atlas points up (-z). Align the toes with the movement, alternating left/right.
+const prints=Array.from({length:8},()=>({born:-Infinity}));
+let nextPrint=0;
+function clearTransientFX(){
+  GX.clearParts();
+  for(const p of prints) p.born=-Infinity;
+  for(const t of TRAIL) t.a=0;
+  trailT=ribA=R.cpT=0;
+}
+function onBoard(x,z,w=7,d=10){
+  return baseFloor(x,z)===1&&baseFloor(x-w,z-d)===1&&baseFloor(x+w,z-d)===1&&
+    baseFloor(x-w,z+d)===1&&baseFloor(x+w,z+d)===1;
+}
+GX.rainFloor=(x,z)=>onBoard(x,z,12,12);
+function pawPrint(surface,st){
+  if(N.on||!N.ground||N.y!==0||N.dead) return;
+  const speed=Math.hypot(N.vx,N.vz); if(speed<30) return;
+  const dx=N.vx/speed, dz=N.vz/speed, side=st===0?4:-4;
+  const x=N.x-dx*6-dz*side, z=N.z-dz*6+dx*side;
+  if(!onBoard(x,z)) return;
+  const p=prints[nextPrint]; nextPrint=(nextPrint+1)%prints.length;
+  p.x=x; p.z=z; p.dx=dx; p.dz=dz; p.born=R.t;
+  p.wet=surface==='wet'||surface==='puddle'; p.dark=surface==='tile';
+}
+NX.fx.pawPrint=pawPrint;
+function drawPrints(){
+  for(const p of prints){
+    const age=R.t-p.born, life=p.wet?1.04:0.72;
+    if(age>=life) continue;
+    if(!onBoard(p.x,p.z)){ p.born=-Infinity; continue; } // a hatch opened
+    const a=1-Math.floor(5*age/life)/5;
+    const ink=p.dark?D:A;
+    ink.q(p.x,0.85,p.z,-p.dz*7,0,p.dx*10,p.dx*7,0,p.dz*10,
+      p.dark?0.025:0.33,p.dark?0.02:0.53,p.dark?0.07:0.87,a*(p.dark?0.47:p.wet?0.33:0.14),GX.FX.PAW);
+    if(p.wet&&age<0.24){ const r=6+Math.floor(age/0.06)*3; A.fl(p.x,0.9,p.z,r,r,0.4,0.65,1,0.22*(1-age/0.24),GX.FX.RING); }
+  }
+}
 function bump(x,y,z,sp){
   if(sp<110||N.bumpT>0||N.dead) return; N.bumpT=0.4;
   GX.emit('dust',x,y+6,z,3,36,30); N.sqv-=5; buzz(6);
@@ -272,6 +342,7 @@ function gameOver(){
 }
 // put everything back as it was when she last passed a checkpoint, and Nine on it
 function respawn(){
+  clearTransientFX();
   const at=R.cp||{x:W.start.x,z:W.start.z};
   Object.assign(N,{x:at.x,z:at.z,y:at.y||0,vx:0,vz:0,vy:0,ground:true,dir:at.dir===undefined?0:at.dir,walk:0,land:0,dead:0,clear:false,idle:0,fade:0,sq:0,sqv:0,spawn:0,step:0,on:null,cut:false,why:null,pitKind:null,push:null,slip:false,jumpK:1});
   R.shake=0; R.hitStop=0; R.jumpBuf=0; R.coyote=0;
@@ -358,7 +429,7 @@ function sim(dt){
     }
     // water, then the drop
     if(!N.ground){
-      if(baseFloor(N.x,N.z)===2&&N.y<-6&&gy<-1e8){ GX.emit('splash',N.x,-12,N.z,16,120,170); GX.emit('drop',N.x,-12,N.z,10,90,140); rsnd('splash',1); snd('splash',0.8); NX.die('water',{fall:true}); N.vy=-60; return; }
+      if(baseFloor(N.x,N.z)===2&&N.y<-6&&gy<-1e8){ GX.emit('splash',N.x,-12,N.z,16,120,170); GX.emit('drop',N.x,-12,N.z,10,90,140); snd('splash',0.8); NX.die('water',{fall:true}); N.vy=-60; return; }
       if(N.y<-34&&gy<-1e8) NX.die(N.pitKind||'pit',{fall:true});
     }
   }
@@ -366,8 +437,9 @@ function sim(dt){
   // paws
   const sp=Math.hypot(N.vx,N.vz), st=Math.floor(N.walk/14)%4;
   if(N.ground&&sp>30&&st!==N.step&&(st===0||st===2)){ const S=window.NX_SOUND, sf=surfaceAt(N.x,N.z); if(S&&S.paw) S.paw(sf,Math.min(1,sp/SPEED));
-    if(sp>150&&sf!=='paper'&&sf!=='water') GX.emit('step',N.x-N.vx*0.05,N.y+1.5,N.z+1,1,18,12);
-    if(sf==='wet'||sf==='puddle') GX.emit('splash',N.x,N.y+1,N.z,3,40,60); }
+    pawPrint(sf,st);
+    if(sf==='wet'||sf==='puddle') GX.emit('splash',N.x,N.y+1,N.z,3,40,60);
+    else if(sp>150&&sf!=='paper'&&sf!=='water') GX.emit('step',N.x-N.vx*0.05,N.y+1.5,N.z-N.vz*0.05,1,18,12); }
   N.step=st;
   // the camera leads a little where she walks
   R.camLead+=(Math.max(-70,Math.min(70,N.vx*0.4))-R.camLead)*(1-Math.exp(-2.5*dt));
@@ -383,7 +455,7 @@ function sim(dt){
   // checkpoints
   for(let i=0;i<W.cps.length;i++){ const c=W.cps[i]; if(N.x>c.x&&(!R.cp||R.cp.i<i)&&N.ground){
     R.cp={x:c.x+(c.dx||10),z:c.z,y:c.y||0,i,dir:0}; toast(c.t||'ここからまた歩ける'); rsnd('cushion',1,c.x); buzz(14); R.cpT=1; c.lit=true;
-    GX.emit('glow',c.x,10,c.z,14,70,60); GX.emit('blue',c.x,8,c.z,14,90,40,true); saveRun(); } }
+    GX.emit('glow',c.x,10,c.z,8,92,86); GX.emit('blue',c.x,8,c.z,8,115,50,true); saveRun(); } }
   // the way out
   const gl=W.goal; if(gl&&!N.clear&&N.ground&&Math.abs(N.x-gl.x)<(gl.w||28)&&Math.abs(N.z-gl.z)<(gl.d||22)&&(!gl.open||gl.open())){
     N.clear=true; R.clearT=0; N.vx=N.vz=0; if(gl.sound!==false) rsnd('door-open'); if(AU&&AU.stopMusic) AU.stopMusic(1.8); if(gl.onReach) gl.onReach(); }
@@ -397,26 +469,45 @@ function clearSim(dt){
 }
 
 // ---------------------------------------------------------------- the camera
-function camClampX(x){ const m=330/(R.zoom||1); return Math.max(m,Math.min(W.WX-m,x)); }
+function camClampX(x){ const m=Math.max(330/(R.zoom||1),(R.viewW||0)*0.43); return Math.max(m,Math.min(W.WX-m,x)); }
 function lookZ(z){ return W.WZ*0.46+(R.zf||0)*(z-W.WZ*0.46); }
 NX.camClampX=camClampX;
-const DPR_STEPS=[2,1.75,1.5,1.25,1];
-const Q=NX.Q={dpr:1.5,post:true,msaa:0,shadow:2048,level:2};
+const Q=NX.Q={level:2,shadow:1024};
+const touch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+function setTier(tier){
+  Q.level=tier; Q.shadow=[512,1024,1536][tier];
+  if(GX.L.key) GX.setShadowSize(Q.shadow);
+}
+NX.setQuality=function(value){
+  NX.fixedQ=value===0||value===1||value===2;
+  setTier(NX.fixedQ?value:touch?1:2);
+  if(R.ready){
+    PACE.good=PACE.ups=PACE.cnt=PACE.winT=PACE.acc=0;
+    PACE.cool=3;
+    size();
+  }
+};
 function size(){
-  const Wd=window.innerWidth||844, H=window.innerHeight||390;
-  const dpr=Math.min(Q.dpr,window.devicePixelRatio||1);
-  renderer.setPixelRatio(dpr); renderer.setSize(Wd,H,false);
+  const Wd=window.innerWidth||844, H=window.innerHeight||390, dpr=window.devicePixelRatio||1;
+  const grid=GX.grid(Wd,H,dpr,Q.level);
+  // Screen-sized CSS and a small backing store. The browser presents each
+  // texel as an integer block of physical pixels; HTML stays native resolution.
+  renderer.setSize(grid.w,grid.h,false);
+  const style=renderer.domElement.style;
+  style.width=(grid.w*grid.scale/dpr)+'px'; style.height=(grid.h*grid.scale/dpr)+'px';
   cam.aspect=Wd/H;
   const back=Math.max(1,1.9/cam.aspect), zm=R.zoom||1;
-  R.camH=26+444*back/zm; R.camD=603*back/zm; R.camTilt=Math.atan2(444,603);
+  R.camH=26+444*back/zm; R.camD=603*back/zm; R.camTilt=GX.tilt;
+  R.viewW=2*Math.tan(Math.PI/12)*Math.hypot(R.camH-26,R.camD)*grid.w/grid.h;
   GX.billboardUp(Math.cos(R.camTilt),-Math.sin(R.camTilt));
-  cam.updateProjectionMatrix();
-  if(post&&Q.post) post.setSize(Math.round(Wd*dpr),Math.round(H*dpr),Q.msaa);
-  document.body.classList.toggle('lowq',!Q.post);
+  post.setSize(grid,Q.level);
+  R.pauseDrawn=false;
 }
-NX.size=()=>size();
-// where a point of the world is on the screen (CSS pixels)
-NX.project=(x,y,z)=>{ cam.updateMatrixWorld(); const v=new T.Vector3(x,y,z).project(cam); return [(v.x*0.5+0.5)*(window.innerWidth||844),(0.5-v.y*0.5)*(window.innerHeight||390),v.z]; };
+NX.size=size;
+NX.project=(x,y,z)=>{
+  const v=new T.Vector3(x,y,z).project(cam), p=post.info, k=p.scale/(window.devicePixelRatio||1);
+  return [(v.x*0.5+0.5)*p.w*k,(0.5-v.y*0.5)*p.h*k,v.z];
+};
 
 // ---------------------------------------------------------------- drawing
 let ribA=0; const ribD=[0,-1,0];
@@ -488,6 +579,14 @@ function draw(dt){
   for(const g of W.gims){ const Ty=NX.G[g.type]; if(Ty.draw) Ty.draw(g,dt,D,A,now); }
   if(W.def&&W.def.draw) W.def.draw(K,dt,D,A,now);
   if(W.water&&W.water.map){ W.water.map.offset.x=(now*0.012)%1; W.water.map.offset.y=(now*0.02)%1; }
+  // the camera: along the strip, the whole depth in view, shaking in smooth waves
+  const sh=R.shake||0, w1=now*41, w2=now*67;
+  const ox=sh*0.5*(0.62*Math.sin(w1)+0.38*Math.sin(w2*1.37+1.1)), oy=sh*0.5*(0.62*Math.sin(w1*1.13+2.3)+0.38*Math.sin(w2+0.4));
+  // More headroom for the tall back wall while keeping the front edge on
+  // screen. The ending retains its authored tracking shot and dolly.
+  const ly=(R.msg==='ending'?26:48)+R.camY;
+  const aim=GX.frameCamera(cam,R.camX+ox,ly+oy,R.camZ,Math.hypot(R.camH-26,R.camD));
+  GX.updateLights(aim.x,aim.y,aim.z,dt,now);
   // the glows that stay (bulbs, windows, signs)
   for(const g of W.glows){ if(g.on&&!g.on()) continue; const f=g.flick?1-g.flick*(0.5+0.5*Math.sin(now*13+g.ph*7))*(0.6+0.4*Math.sin(now*37.7+g.ph)):1, a=g.a*f*(g.pulse?g.pulse(now):1);
     if(g.quad){ const q=g.quad; A.q(g.x,g.y,g.z,q[0],q[1],q[2],q[3],q[4],q[5],g.c[0],g.c[1],g.c[2],a,g.cell||GX.FX.SOFT); }
@@ -496,38 +595,28 @@ function draw(dt){
   for(const m of W.motes){ const t=now*0.05*m.sp;
     const u=(m.u+t+0.04*Math.sin(now*0.3+m.ph))%1, v=(m.v+0.5+0.5*Math.sin(now*0.11*m.sp+m.ph))*0.5, w=(m.w+0.03*Math.sin(now*0.17+m.ph*2))%1;
     const tw=0.5+0.5*Math.sin(now*(1.3+m.sp)+m.ph*3), edge=Math.min(1,u*6,(1-u)*6);
-    A.bb(m.x0+(m.x1-m.x0)*u,m.y0+(m.y1-m.y0)*v,m.z0+(m.z1-m.z0)*w,1.3,m.c[0]*1.6,m.c[1]*1.6,m.c[2]*1.6,0.5*tw*tw*edge); }
+    const x=m.x0+(m.x1-m.x0)*u;
+    if(Math.abs(x-R.camX)>900||tw<0.23) continue;
+    const star=tw>0.96&&m.w<0.25;
+    A.bb(x,m.y0+(m.y1-m.y0)*v,m.z0+(m.z1-m.z0)*w,star?4:1,m.c[0],m.c[1],m.c[2],
+      (star?0.67:0.27)*Math.ceil(tw*tw*5)*0.2*edge,star?GX.FX.STAR:GX.FX.SQ); }
   // checkpoints: unlit, a dim mark; lit, a cool glow (and a burst as it lights)
-  for(const c of W.cps){ const b=c.lit&&R.cp&&R.cp.i===W.cps.indexOf(c)?(R.cpT||0):0;
-    if(c.lit) A.fl(c.x,0.6,c.z,36+60*b,22+30*b,0.35,0.6,1.3,0.16+0.06*Math.sin(now*3)+0.4*b); else A.fl(c.x,0.6,c.z,22,13,0.5,0.45,0.35,0.08+0.04*Math.sin(now*2)); }
+  for(let i=0;i<W.cps.length;i++){
+    const c=W.cps[i], b=c.lit&&R.cp&&R.cp.i===i?(R.cpT||0):0;
+    D.fl(c.x,c.markY,c.z,17,17,0.035,0.025,0.08,0.61,GX.FX.DISC);
+    if(c.lit){
+      A.fl(c.x,c.markY,c.z,10,12,0.35,1.2,1.6,0.86,GX.FX.PAW);
+      A.fl(c.x,0.6,c.z,36+60*b,22+30*b,0.35,0.6,1.3,0.16+0.06*Math.sin(now*3)+0.4*b);
+      if(b>0){ const r=18+40*(1-b); A.fl(c.x,c.markY,c.z,r,r,0.34,0.88,1.55,b*0.6,GX.FX.RING); }
+    } else A.fl(c.x,c.markY,c.z,10,12,1,0.85,0.63,0.3+0.08*Math.sin(now*2),GX.FX.PAW);
+  }
+  drawPrints();
   if(R.msg!=='ending'||R.endCat) drawNine(dt,now);
   GX.drawParts(D,A);
-  GX.drawRain(A,dt,R.camX,R.camZ,W.def&&W.def.look.rainTint);
+  GX.drawRain(A,dt,R.camX,R.camZ,W.def&&W.def.look.rainTint,Q.level);
   D.end(); A.end();
-  // the camera: along the strip, the whole depth in view, shaking in smooth waves
-  const sh=R.shake||0, w1=now*41, w2=now*67;
-  const ox=sh*0.5*(0.62*Math.sin(w1)+0.38*Math.sin(w2*1.37+1.1)), oy=sh*0.5*(0.62*Math.sin(w1*1.13+2.3)+0.38*Math.sin(w2+0.4));
-  const lz=R.camZ, ly=26+R.camY;
-  cam.position.set(R.camX+ox,R.camH+oy+R.camY,lz+R.camD); cam.lookAt(R.camX+ox,ly+oy,lz);
-  GX.updateLights(R.camX,ly,lz,dt,now);
-  // the picture: the focus on Nine (her height on the screen), the stage's colour
-  const lk=W.def?W.def.look:{};
-  if(post&&Q.post){
-    const fy=focusY();
-    const pp=postParams; pp.time=now; pp.focusY=fy; pp.exposure=lk.exposure||1;
-    pp.sat=lk.sat===undefined?1:lk.sat; pp.contrast=lk.contrast||1.04; pp.vig=lk.vig===undefined?0.45:lk.vig;
-    pp.tint=lk.tint?GX.lin(lk.tint).map(v=>v*1.0):[1,1,1]; pp.lift=lk.lift?GX.lin(lk.lift):[0,0,0];
-    pp.bloom1=(lk.bloom===undefined?0.55:lk.bloom); pp.bloom2=pp.bloom1*0.7; pp.thr=lk.thr||0.9;
-    pp.dofT=lk.dofT===undefined?0.85:lk.dofT; pp.dofB=lk.dofB===undefined?0.6:lk.dofB;
-    pp.flash=R.flash; pp.fade=R.fade;
-    post.render(scene,cam,pp);
-  } else {
-    renderer.toneMapping=T.ACESFilmicToneMapping; renderer.toneMappingExposure=(lk.exposure||1)*1.05;
-    renderer.setRenderTarget(null); renderer.render(scene,cam);
-  }
+  post.render(scene,cam,W.def?W.def.look:{},R.flash,R.fade);
 }
-const postParams={thr:0.9,knee:0.45,band:0.08,rampT:0.34,rampB:0.42,grain:0.03};
-function focusY(){ const p=NX.project(N.x,N.y+20,N.z); const H=window.innerHeight||390; return Math.max(0.2,Math.min(0.8,1-p[1]/H)); }
 
 // ---------------------------------------------------------------- the flow of a game
 // title → (prologue) → a stage's story and card → play → the card with the time → your side of
@@ -577,13 +666,13 @@ function stageCleared(){
 function titleSim(dt){
   R.titleT=(R.titleT||0)+dt; N.idle=9;
   for(const g of W.gims){ const Ty=NX.G[g.type]; if(Ty.title) Ty.title(g,dt); }
-  R.camX=camClampX(N.x)-60+60*Math.sin(R.titleT*0.12); R.camZ=lookZ(N.z); R.camY=0;
+  R.camX=N.x-R.viewW*0.275+10*Math.sin(R.titleT*0.22); R.camZ=lookZ(N.z); R.camY=0;
 }
 function toTitle(){
   R.msg='title'; P().setHud(false); R.fade=0; R.endCat=false; if(renderer) size();
   enterStage(0,{title:true}); const t=W.def.titleSpot||{x:W.goal.x-70,z:96,dir:6};
   Object.assign(N,{x:t.x,z:t.z,y:0,dir:t.dir,idle:9,ground:true,dead:0,fade:0,clear:false});
-  R.titleT=0; R.camX=camClampX(N.x)-60;
+  R.titleT=0; R.camX=N.x-R.viewW*0.275; R.camZ=lookZ(N.z);
   const el=document.getElementById('titleScreen'); if(el){ el.classList.remove('hide'); el.style.display=''; }
   const U=window.NX_UI; if(U&&U.onTitle) U.onTitle();
   if(AU&&AU.ready) AU.music('title');
@@ -619,11 +708,14 @@ NX.markCleared=function(){ const p=loadProgress(); p.reached=NX.STAGES.length; p
 function controls(){
   const keys={};
   const upd=()=>{ R.input.x=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0); R.input.z=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0); };
-  window.addEventListener('keydown',e=>{ if(e.repeat) return; keys[e.code]=true;
+  window.addEventListener('keydown',e=>{
+    // Range keys, checkboxes and native Enter/Space clicks belong to menus.
+    if(e.repeat||e.defaultPrevented||R.paused||R.msg==='title'||e.target.closest?.('button,input,.sheet')) return;
+    keys[e.code]=true;
     if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ'||e.code==='Enter'){ e.preventDefault();
       if(R.msg==='story'){ ui('ui-page'); P().skipStory(); } else if(R.msg==='ending'){ if(NX.endingTap) NX.endingTap(); } else if(!R.msg&&e.code!=='Enter'){ R.input.jump=true; R.input.hold=true; } }
     upd(); });
-  window.addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ') R.input.hold=!!(keys.Space||keys.KeyZ||keys.KeyJ); upd(); });
+  window.addEventListener('keyup',e=>{ if(!keys[e.code]) return; keys[e.code]=false; if(e.code==='Space'||e.code==='KeyZ'||e.code==='KeyJ') R.input.hold=!!(keys.Space||keys.KeyZ||keys.KeyJ); upd(); });
   P().wire(n=>n==='page'?ui('ui-page'):n==='retry'?ui('ui-start'):snd(n));
   const base=document.getElementById('stickBase'), knob=document.getElementById('stickKnob'), jb=document.getElementById('jump');
   let sid=null, sx=0, sy=0; const jids=new Set();
@@ -637,7 +729,13 @@ function controls(){
     base.style.transform='translate3d('+bx+'px,'+by+'px,0)'; knob.style.transform='translate3d('+(bx+x-sx)+'px,'+(by+y-sy)+'px,0)'; };
   const jumpSide=x=>R.swap?x<=window.innerWidth*0.4:x>=window.innerWidth*0.6;
   R.jumps=0; try{ if(localStorage.getItem('nekonine.extra.learned')) document.body.classList.add('learned'); }catch(_){}
-  const release=()=>{ sid=null; jids.clear(); R.input.x=R.input.z=0; R.input.hold=false; show(false); jb.classList.remove('on'); };
+  const release=()=>{
+    sid=null; jids.clear();
+    for(const code in keys) keys[code]=false;
+    R.input.x=R.input.z=R.jumpBuf=0; R.input.hold=R.input.jump=false;
+    show(false); jb.classList.remove('on');
+  };
+  window.addEventListener('blur',release);
   R.releaseTouch=release;
   window.addEventListener('touchstart',e=>{ document.body.classList.add('touch');
     for(const t of e.changedTouches){
@@ -665,22 +763,13 @@ function controls(){
 
 // ---------------------------------------------------------------- the frame
 // The game steps in 1/120 s slices; the picture is drawn once a refresh (every other on 120 Hz
-// screens). If the phone cannot keep up, the picture gets fewer pixels, then loses its glow and
-// focus (Q), and climbs back after a while of easy frames.
-const PACE={base:0,buf:[],skip:false,n:0,lastDraw:0,acc:0,cnt:0,winT:0,cool:2.5,pend:0,good:0,fails:{},ups:0};
+// screens). Under load step down grid, glow and shadow budgets together.
+// Palette, depth strokes, cutouts and the game's timing never switch off.
+const PACE={base:0,buf:[],skip:false,n:0,lastDraw:0,acc:0,cnt:0,winT:0,cool:2.5,pend:0,good:0,ups:0};
 R.pace=PACE;
 function paceFrame(ms){
   if(ms>0&&ms<80){ const b=PACE.buf; b.push(ms); if(b.length>=31){ b.sort((x,y)=>x-y); const m=b[15]; b.length=0; PACE.base=PACE.base?Math.min(PACE.base,m):m; PACE.skip=PACE.base<11; } }
   PACE.n++; return PACE.n%((PACE.skip?2:1)*(R.msg==='title'?2:1))===0;
-}
-function qualityDown(){
-  const i=DPR_STEPS.indexOf(Q.dpr);
-  if(Q.msaa&&Q.dpr<=1.5){ Q.msaa=0; return true; }
-  if(i>=0&&i<DPR_STEPS.length-1&&Math.min(Q.dpr,window.devicePixelRatio||1)>1.25){ Q.dpr=DPR_STEPS[i+1]; return true; }
-  if(Q.shadow>1024){ Q.shadow=1024; GX.setShadowSize(1024); return true; }
-  if(Q.post){ Q.post=false; return true; }
-  if(i>=0&&i<DPR_STEPS.length-1&&Math.min(Q.dpr,window.devicePixelRatio||1)>1){ Q.dpr=DPR_STEPS[i+1]; return true; }
-  return false;
 }
 function paceDrawn(now){
   const d=now-PACE.lastDraw; PACE.lastDraw=now;
@@ -690,10 +779,15 @@ function paceDrawn(now){
   if(PACE.winT<2000) return;
   const avg=PACE.acc/PACE.cnt, target=PACE.base*(PACE.skip?2:1);
   PACE.acc=PACE.cnt=PACE.winT=0; PACE.avg=avg;
-  if(avg>target*1.3){ PACE.good=0; const k=JSON.stringify(Q); PACE.fails[k]=(PACE.fails[k]||0)+1; if(qualityDown()){ size(); PACE.cool=3; } return; }
+  if(avg>target*1.3){
+    PACE.good=0;
+    if(Q.level>0){ setTier(Q.level-1); size(); PACE.cool=3; }
+    return;
+  }
   PACE.good=avg<target*1.06?PACE.good+1:0;
-  const i=DPR_STEPS.indexOf(Q.dpr), up=i>0?DPR_STEPS[i-1]:0;
-  if(PACE.good>=4&&up&&PACE.ups<3&&up<=Math.max(1,window.devicePixelRatio||1)&&Q.post){ Q.dpr=up; PACE.ups++; PACE.good=0; size(); PACE.cool=3; }
+  if(PACE.good>=4&&Q.level<2&&PACE.ups<3){
+    setTier(Q.level+1); PACE.ups++; PACE.good=0; size(); PACE.cool=3;
+  }
 }
 let elStory=null, elOver=null;
 function covered(){ if(!elStory){ elStory=document.getElementById('story'); elOver=document.getElementById('gameOverScreen'); }
@@ -708,24 +802,22 @@ function vis(dt){
 R.setPaused=function(on){ on=!!on; if(on===R.paused) return; R.paused=on; R.pauseDrawn=false; if(R.releaseTouch) R.releaseTouch(); R.input.jump=false;
   const S=window.NX_SOUND; if(S&&S.pause) S.pause(on); };
 R.toTitle=()=>{ R.setPaused(false); P().hideQuote(); if(AU&&AU.stopMusic) AU.stopMusic(1.2); toTitle(); };
-NX.sim=sim; NX.draw=d=>draw(d); NX.info=()=>({r:renderer.info,scene,cam}); NX.respawn=respawn; NX.buildStage=buildStage;
+NX.sim=sim; NX.draw=d=>draw(d); NX.info=()=>({r:renderer.info,scene,cam,pixel:post.info}); NX.respawn=respawn; NX.buildStage=buildStage;
 NX.scene=()=>scene; NX.cam=()=>cam; NX.renderer=()=>renderer; NX.drawFx=()=>({D,A});
 
 // ---------------------------------------------------------------- start
 function init(img){
-  const touch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
   const q=new URLSearchParams(location.search);
   renderer=GX.init(document.getElementById('view'));
-  Q.dpr=touch?1.5:Math.min(2,window.devicePixelRatio||1); Q.msaa=GX.webgl2&&!touch?4:0; Q.shadow=touch?1024:2048;
   if(window.NX_UI&&window.NX_UI.applyQuality) window.NX_UI.applyQuality();
-  if(q.has('q')){ const v=+q.get('q'); NX.fixedQ=true; if(v<=0){ Q.post=false; Q.dpr=1; Q.msaa=0; Q.shadow=1024; } else if(v===1){ Q.post=true; Q.dpr=1.25; Q.msaa=0; Q.shadow=1024; } else { Q.post=true; Q.dpr=Math.min(2,window.devicePixelRatio||1); Q.msaa=GX.webgl2?4:0; Q.shadow=2048; } }
+  if(q.has('q')) NX.setQuality(Number(q.get('q')));
   scene=new T.Scene();
-  cam=new T.PerspectiveCamera(30,16/9,40,7000);
+  cam=new T.OrthographicCamera(-1,1,1,-1,1,4097);
   GX.lights(scene,{pool:touch?5:6,shadowSize:Q.shadow});
-  try{ post=new GX.Post(renderer); if(!post.float&&!q.has('q')){ /* without float targets the glow has no headroom: keep it, but lighter */ } }catch(e){ post=null; Q.post=false; }
-  const cv=document.createElement('canvas'); cv.width=img.width; cv.height=img.height; cv.getContext('2d').drawImage(img,0,0);
+  post=new GX.Post(renderer);
+  const cv=document.createElement('canvas'); cv.width=img.width; cv.height=img.height; cv.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0);
   SHEET[0]=img.width; SHEET[1]=img.height;
-  sheetTex=new T.CanvasTexture(cv); sheetTex.colorSpace=T.SRGBColorSpace; sheetTex.magFilter=T.NearestFilter; sheetTex.minFilter=T.LinearFilter; sheetTex.generateMipmaps=false;
+  sheetTex=new T.CanvasTexture(cv); sheetTex.colorSpace=T.SRGBColorSpace; sheetTex.magFilter=T.NearestFilter; sheetTex.minFilter=T.NearestFilter; sheetTex.generateMipmaps=false;
   try{ findEyes(cv.getContext('2d')); }catch(_){}
   try{ auxTex=makeAux(cv.getContext('2d')); }catch(_){ auxTex=null; }
   D=new GX.Dyn(scene,420,false,2); A=new GX.Dyn(scene,900,true,4);

@@ -15,6 +15,18 @@ function onGroundOver(x0,z0,x1,z1){ const n=N(); return n.ground&&n.y<1&&n.x>x0&
 // a group of meshes that moves: a Builder's quads under one pivot
 function part(K,fill,o){ const g=new T.Group(); K.add(g); const b=new GX.Builder(); fill(b); b.build(g,Object.assign({cast:true,moves:true},o||{})); return g; }
 NX.part=part;
+// The same four notches bracket the danger area, without marking a hidden
+// trap before it is triggered. Dark underprint keeps amber legible on tile.
+NX.warnFrame=function(D,A,x0,z0,x1,z1,strength){
+  const w=Math.min(14,(x1-x0)*0.34), h=Math.min(18,(z1-z0)*0.34);
+  for(const sx of [-1,1]) for(const sz of [-1,1]){
+    const x=sx>0?x0:x1, z=sz>0?z0:z1, cx=x+sx*w/2, cz=z+sz*h/2;
+    D.fl(cx,1,z,w/2+1.4,3.5,0.15,0.022,0.04,0.91,GX.FX.SQ);
+    D.fl(x,1,cz,2.5,h/2+1.5,0.15,0.022,0.04,0.91,GX.FX.SQ);
+    A.fl(cx,1,z,w/2,1.8,1.7,0.58,0.08,strength,GX.FX.SQ);
+    A.fl(x,1,cz,1.25,h/2,1.7,0.58,0.08,strength,GX.FX.SQ);
+  }
+};
 // the dark inside of a hole (walls and a bottom far down), so an open trapdoor shows a shaft
 function well(K,x0,z0,x1,z1,depth,mat){ const B=K.S, d=-(depth||130), m=mat||GX.plain('wellside','#16131c');
   B.quad(m,[x0,d,z0],[x1,d,z0],[x1,0,z0],[x0,0,z0],{ao:[0.1,0.1,0.75,0.75]});
@@ -55,9 +67,12 @@ G.trapdoor={
       if(n.x>g.x0-6&&n.x<g.x1+6&&n.z>g.z0-6&&n.z<g.z1+6){ n.pitKind=d.kind||'trapdoor'; n.vy=Math.min(n.vy,0); } } }
     if(g.st==='open') g.t+=dt;
   },
-  draw(g,dt){
+  draw(g,dt,D,A){
     let a=0;
-    if(g.st==='creak') a=0.03*Math.sin(g.t*90);
+    if(g.st==='creak'){
+      a=0.03*Math.sin(g.t*90);
+      NX.warnFrame(D,A,g.x0,g.z0,g.x1,g.z1,0.83);
+    }
     else if(g.st==='open'){ const k=Math.min(1,g.t/0.22); a=1.5*back(k); }
     g.L.rotation.z=-a; g.R.rotation.z=a;
   }

@@ -8,8 +8,15 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
 function gear(K,x,y,z,r,teeth,col,list,speed){
   const o=new T.Group(); o.position.set(x,y,z); o.rotation.x=PI/2; K.add(o); const g=new T.Group(); o.add(g);
   const b=new GX.Builder(), m=GX.plain('gear:'+col,col,{shiny:70,spec:0.5});
-  b.cyl(m,0,0,0,r*0.82,r*0.82,6,24,{}); b.cyl(GX.plain('gearhub','#3a2a1a'),0,6,0,r*0.22,r*0.22,4,12,{});
-  for(let i=0;i<teeth;i++){ const a=i/teeth*PI*2, tx=Math.cos(a)*r*0.92, tz=Math.sin(a)*r*0.92; b.box(m,tx-3,0,tz-3,tx+3,6,tz+3,{ao:1}); }
+  const hub=GX.plain('gearhub','#3a2a1a'), lug=Math.max(3,r*0.09);
+  b.cyl(m,0,0,0,r*0.86,r*0.86,6,24,{});
+  b.cyl(hub,0,6,0,r*0.22,r*0.22,4,12,{});
+  b.cyl(m,0,10,0,r*0.09,r*0.09,1,8,{capTint:[1.5,1.3,1]});
+  // Teeth share the rim rather than floating clear of it. Inset spoke holes use the same batch.
+  for(let i=0;i<teeth;i++){ const a=i/teeth*PI*2, tx=Math.cos(a)*r*0.9, tz=Math.sin(a)*r*0.9;
+    b.box(m,tx-lug,0,tz-lug,tx+lug,5.9,tz+lug,{ao:1}); }
+  for(let i=0;i<6;i++){ const a=i*PI/3;
+    b.cyl(hub,Math.cos(a)*r*0.53,6,Math.sin(a)*r*0.53,r*0.17,r*0.17,0.5,8,{}); }
   b.build(g,{cast:false,moves:true}); list.push({g,speed}); }
 
 // ================================================================= 8 時計塔
@@ -38,18 +45,38 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
       const kit=KIT(), WX=COLS*TILE, WZ=320;
       const wall=GX.mat('clock:wall','bricks',['#7a5a44','#3a2a20'],40,{}), wood=GX.mat('clock:panel','vboards',['#5a3e28'],40,{});
       const fake={x0:902,x1:958,y0:0,y1:112}, real={x0:1672,x1:1728,y0:0,y1:112};
-      kit.backWall(K,-40,WX+40,240,[fake,real,{x0:80,x1:200,y0:120,y1:200}],{mat:wall,lower:[wood,60],cap:GX.plain('clock:beam','#3a281a'),thick:26});
+      kit.backWall(K,-40,WX+40,240,[fake,real],{mat:wall,lower:[wood,60],cap:GX.plain('clock:beam','#3a281a'),thick:26});
       kit.sideWall(K,-26,0,0,WZ,70,wood); kit.sideWall(K,WX,WX+26,0,WZ,70,wood);
       // the great clock face seen from behind (its glass lit by the town), the gears that drive it
-      const face=GX.decal('clockback',96,96,(c,W,H)=>{ c.fillStyle='#e8d8b0'; c.beginPath(); c.arc(W/2,H/2,W/2-1,0,7); c.fill(); c.strokeStyle='#6a5030'; c.lineWidth=2;
-        for(let i=0;i<12;i++){ const a=i/12*Math.PI*2; c.beginPath(); c.moveTo(W/2+Math.cos(a)*W*0.34,H/2+Math.sin(a)*H*0.34); c.lineTo(W/2+Math.cos(a)*W*0.44,H/2+Math.sin(a)*H*0.44); c.stroke(); }
-        c.lineWidth=3; c.beginPath(); c.moveTo(W/2,H/2); c.lineTo(W/2+W*0.05,H*0.2); c.moveTo(W/2,H/2); c.lineTo(W*0.75,H*0.58); c.stroke(); });
-      K.B.quad(GX.decalMat('glow0'),[560,60,-2],[720,60,-2],[720,220,-2],[560,220,-2],{uv:face,tint:[1.1,0.95,0.75]});
-      K.light(640,140,60,'#ffe0a8',2600,420,{}); K.glow(640,140,4,120,'#ffd890',0.12);
-      K.stageGears=[]; gear(K,380,160,2,46,16,'#8a6a3a',K.stageGears,0.4); gear(K,452,118,2,28,10,'#a8843a',K.stageGears,-0.66); gear(K,880,170,2,38,14,'#7a5a30',K.stageGears,-0.3);
-      gear(K,1180,150,2,52,18,'#8a6a3a',K.stageGears,0.25); gear(K,1260,104,2,30,10,'#a8843a',K.stageGears,-0.44); gear(K,1460,160,2,40,14,'#7a5a30',K.stageGears,0.35);
+      K.W.clockBeat=Math.floor(K.R.t*2);
+      const face=GX.decal('clockback',96,96,(c,W,H)=>{
+        // Concentric stepped rims and a pair of dark hands, drawn on integer texels.
+        for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+          const r=Math.hypot(x-48,y-48); if(r>47) continue;
+          c.fillStyle=r>44?'#422940':r>42?'#edb861':r>40||Math.abs(r-29)<0.65?'#93613d':r>30?'#ffd594':'#f2bb72';
+          c.fillRect(x,y,1,1);
+        }
+        c.fillStyle='#492937';
+        for(let i=0;i<60;i++){ const a=i*PI/30, major=i%5===0;
+          for(let j=major?32:37;j<=38;j++) c.fillRect(47+Math.round(Math.cos(a)*j),47+Math.round(Math.sin(a)*j),major?3:1,major?3:1); }
+        for(let j=0;j<=33;j++){ c.fillRect(47+Math.round(j*0.18),47-j,3,3);
+          if(j<23) c.fillRect(47+j,47+Math.round(j*0.35),3,3); }
+        c.fillRect(44,44,9,9); c.fillStyle='#edb861'; c.fillRect(47,47,3,3);
+      });
+      // Beside the spring: the dial clears the housing and stays below
+      // the upper crop on wide phones. No change to the collider or path.
+      K.B.card(GX.decalMat('glow0'),734,92,2,46,46,face,{tint:[0.95,0.82,0.65]});
+      K.light(734,94,60,'#ffe0a8',2200,340,{}); K.glow(734,92,4,82,'#ffd890',0.12);
+      K.stageGears=[];
+      gear(K,312,92,2,42,16,'#ae8246',K.stageGears,0.4);
+      gear(K,246,70,2,28,10,'#bd9245',K.stageGears,-0.6);
+      gear(K,821,92,2,38,14,'#a67843',K.stageGears,-0.3);
+      gear(K,1196,92,2,47,18,'#ae8246',K.stageGears,0.25);
+      gear(K,1270,71,2,30,10,'#bd9245',K.stageGears,-0.39);
+      gear(K,1460,97,2,40,14,'#a67843',K.stageGears,0.35);
       // the shaft going up, ropes; lamps on the posts
-      for(let x=100;x<WX;x+=260){ K.B.box(GX.plain('clock:post','#3a281a'),x-6,0,0,x+6,240,10,{ao:1});
+      for(let x=100;x<WX;x+=260){ if(Math.abs(x-640)<70) continue;
+        K.B.box(GX.plain('clock:post','#3a281a'),x-6,0,0,x+6,240,10,{ao:1});
         K.B.box(GX.plain('clock:lamp','#2a2018'),x-5,110,10,x+5,124,18,{ao:1}); K.glow(x,117,20,14,'#ffc070',0.5,{flick:0.06}); K.light(x,116,30,'#ffb860',1500,300,{flick:0.06}); }
       // the narrow way to the spring: the movement's housings either side
       const hs=GX.mat('clock:housing','vboards',['#4a3424'],40,{});
@@ -66,7 +93,12 @@ function gear(K,x,y,z,r,teeth,col,list,speed){
       K.motes(0,WX,10,230,0,WZ,40,'#ffd8a0');
     },
     draw(K,dt){ for(const q of K.stageGears||[]) q.g.rotation.y+=q.speed*dt; const d=K.stage8Door; if(!d) return; const R=NX.R, k=NX.N.clear?Math.min(1,R.clearT/0.45):0; d.set(R.msg==='title'?0:k); },
-    ambience(S,R){ if(S.tone&&!R.msg&&Math.floor(R.t*2)!==Math.floor((R.t-1/120)*2)) S.tone(Math.floor(R.t*2)%2?1800:1500,0.05,0.02,'square',0); },
+    // Ambience runs ~20 Hz, not on every 1/120 s physics tick. Don't miss the half-second boundary.
+    ambience(S,R,N,W){
+      const beat=Math.floor(R.t*2);
+      if(!R.msg&&beat!==W.clockBeat) S.sfx(beat%2?'clock-tick':'clock-tock',0.9);
+      W.clockBeat=beat;
+    },
     gims:[
       {type:'pendulum',x:300,zc:160,amp:124,period:2.2,phase:0,top:420,y:24,r:22},
       {type:'pendulum',x:460,zc:160,amp:124,period:2.2,phase:PI,top:420,y:24,r:22},

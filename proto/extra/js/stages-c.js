@@ -105,8 +105,15 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
     build(K){
       const kit=KIT(), WX=COLS*TILE, WZ=320;
       // the town behind: a far skyline in the rain, and the next buildings' tops
-      const sky=GX.decal('roofsky',256,96,(c,W,H)=>KIT().paintNight(c,W,H,'rain'));
-      K.S.quad(GX.decalMat('flat'),[-600,-40,-700],[WX+600,-40,-700],[WX+600,520,-700],[-600,520,-700],{uv:sky,tint:[0.7,0.75,0.95]});
+      // Far buildings below the roof line: the old skyline was above the
+      // frustum. Repeat four low-res blocks at their painted aspect instead
+      // of stretching one small postcard across the entire course.
+      const sky=GX.decal('roofsky',384,128,(c,W,H)=>KIT().paintNight(c,W,H,'rain'));
+      const m=GX.decalMat('flat');
+      for(let x=-600;x<WX+600;x+=768){
+        K.S.quad(m,[x,-535,-700],[x+768,-535,-700],[x+768,-215,-700],[x,-215,-700],
+          {uv:sky,tint:[0.66,0.76,0.98]});
+      }
       // the parapet at the back of each roof, the edge in front; pipes, tanks, units
       for(const [a,b] of [[0,480],[560,920],[1000,1440],[1520,WX]]){
         K.box(GX.mat('roof:parapet','concrete',['#6a6e76'],40,{}),a,0,-14,b,26,0,{solid:true});
@@ -193,10 +200,21 @@ function grid(cols,f){ const m=[]; for(let r=0;r<8;r++){ let s=''; for(let c=0;c
       K.light(1300,-160,160,'#9ac0ff',1800,420,{});
       // lamps along the platform's roof (cool), a few flickering; signs hanging; the clock
       for(let x=100;x<WX;x+=200){ if(x>1040&&x<1560) continue; K.B.box(GX.plain('st:tube','#f0fff6',{glow:1.6}),x-40,190,40,x+40,192,48,{ao:1}); K.light(x,170,120,'#e8fff0',2200,420,{flick:x===500?0.3:0}); }
-      const sgn=GX.decal('stsign',80,24,(c,W,H)=>{ c.fillStyle='#f4f4f0'; c.fillRect(0,0,W,H); c.fillStyle='#2a5a3a'; c.fillRect(0,H-5,W,5); c.fillStyle='#1a1a1a'; c.font='bold 12px sans-serif'; c.textAlign='center'; c.fillText('ねこのまち',W/2,13); c.font='7px sans-serif'; c.fillText('NEKONOMACHI',W/2,H-7); });
-      for(const x of [260,1180]){ K.B.box(GX.plain('sgnback','#e8e8e4'),x-42,150,-2,x+42,176,2,{ao:1}); K.B.quad(GX.decalMat('lit'),[x-40,151,2.2],[x+40,151,2.2],[x+40,175,2.2],[x-40,175,2.2],{uv:sgn}); }
-      K.B.cyl(GX.plain('stclock','#f4f4f0'),960,160,1,16,16,2,16,{}); const ck=GX.decal('stclockface',32,32,(c,W,H)=>{ c.fillStyle='#f4f4f0'; c.fillRect(0,0,W,H); c.strokeStyle='#1a1a1a'; c.lineWidth=2; c.beginPath(); c.moveTo(16,16); c.lineTo(16,6); c.moveTo(16,16); c.lineTo(19,16); c.stroke(); });
-      K.B.quad(GX.decalMat('lit'),[946,146,3.2],[974,146,3.2],[974,174,3.2],[946,174,3.2],{uv:ck});
+      // Below the lamps, above the bench and never over the crossing.
+      const sgn=GX.decal('stsign',96,36,(c,W,H)=>{
+        c.fillStyle='#f4f4f0'; c.fillRect(0,0,W,H);
+        c.fillStyle='#167468'; c.fillRect(0,H-6,W,6);
+        c.fillStyle='#11172a'; c.textAlign='center';
+        c.font='bold 16px sans-serif'; c.fillText('ねこのまち',W/2,17);
+        c.font='bold 9px sans-serif'; c.fillText('NEKONOMACHI',W/2,27);
+      });
+      const frame=GX.plain('sgnback','#344552');
+      for(const x of [158,1180]){
+        for(const dx of [-45,45]) K.B.box(frame,x+dx-1,134,-1,x+dx+1,200,2,{ao:1});
+        K.B.box(frame,x-67,88,-2,x+67,136,2,{ao:1});
+        K.B.card(GX.decalMat('lit'),x,112,2.2,64,22,sgn);
+      }
+      kit.wallClock(K,960,106,0,12);
       K.look(960,60,40,'0時12分　最終はもう出た');
       // benches, vending machines, a timetable, a bin
       for(const x of [140,420,1720]){ K.box(GX.plain('bench','#4a7a9a',{shiny:30}),x-40,14,10,x+40,22,36,{solid:true,sfc:'metal'}); for(const lx of [x-34,x+30]) K.B.box(GX.plain('benchleg','#3a3e44'),lx,0,14,lx+4,14,32,{ao:1}); }

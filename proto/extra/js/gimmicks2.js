@@ -75,7 +75,7 @@ G.fall={
     if(g.st==='fall'&&g.d.spin) g.m.rotation.y+=dt*g.d.spin;
     if(g.st==='warn'||g.st==='fall'){ const k=g.st==='warn'?Math.min(1,g.t/(g.d.warn||0.65))*0.55:0.55+0.45*(1-clamp(g.y/(g.d.h||360),0,1));
       D.fl(g.x,0.7,g.z,g.rx*(0.5+0.8*k),g.rz*(0.5+0.8*k),0.01,0.01,0.02,0.2+0.6*k);
-      A.fl(g.x,0.8,g.z,g.rx*1.6,g.rz*1.6,0.6,0.12,0.06,0.07*k*(0.6+0.4*Math.sin(R().t*30)),GX.FX.RING); }
+      NX.warnFrame(D,A,g.x-g.rx,g.z-g.rz,g.x+g.rx,g.z+g.rz,0.56+0.44*k); }
     if(g.st==='down'&&!g.k.stay&&g.t<6) D.fl(g.x,0.5,g.z,g.rx*1.3,g.rz*1.1,0.12,0.08,0.06,0.5*Math.max(0,1-g.t/6));
   }
 };
@@ -202,7 +202,10 @@ G.press={
   draw(g,dt,D,A,now){ const d=g.d, sh=g.st==='warn'?Math.sin(now*70)*1.2:0;
     g.m.position.set(d.x+sh,g.y,0);
     const k=1-g.y/g.top; D.fl(d.x,0.65,(g.z0+g.z1)/2,g.w*0.5*(0.8+0.4*k),(g.z1-g.z0)*0.5,0.01,0.01,0.02,0.25+0.5*k);
-    if(g.st==='warn') A.fl(d.x,0.8,(g.z0+g.z1)/2,g.w*0.7,(g.z1-g.z0)*0.52,1.2,0.3,0.1,0.08+0.06*Math.sin(now*24));
+    if(g.st==='warn'){
+      NX.warnFrame(D,A,d.x-g.w/2,g.z0,d.x+g.w/2,g.z1,0.84);
+      A.fl(d.x,0.8,(g.z0+g.z1)/2,g.w*0.7,(g.z1-g.z0)*0.52,1.2,0.3,0.1,0.13+0.06*Math.sin(now*14));
+    }
   }
 };
 
@@ -246,11 +249,21 @@ G.spikes={
     g.u+=((up?1:g.st==='warn'||g.st==='armed'?0.12:0)-g.u)*Math.min(1,dt*(up?30:8));
     if(g.u>0.5&&hits(d.x0,d.x1,d.z0,d.z1,0,14,2)) NX.die('spike',{vy:380,parts:'spark'});
   },
-  draw(g){ g.m.position.y=-17+17*g.u; }
+  draw(g,dt,D,A,now){
+    g.m.position.y=-17+17*g.u;
+    if(g.st==='warn'||g.st==='armed'){
+      const d=g.d;
+      NX.warnFrame(D,A,d.x0,d.z0,d.x1,d.z1,0.86);
+      for(let z=d.z0+16;z<d.z1-8;z+=32) for(const x of [d.x0+5,d.x1-5]){
+        D.fl(x,1,z,3.8,9,0.18,0.03,0.02,0.88,GX.FX.SQ);
+        A.fl(x,1,z,1.7,6,1.6,0.47,0.08,0.65+0.2*Math.sin(now*11),GX.FX.SQ);
+      }
+    }
+  }
 };
 
 // ================================================================ a laser across the floor
-// Emitters at the back wall and the front edge; a thin flicker as it warms, then the beam. Low:
+// Emitters at the back wall and the front edge; dashed as it warms, then continuous. Low:
 // she can jump it.
 G.laser={
   make(d,K){ const g={d,y:d.y||12};
@@ -263,8 +276,21 @@ G.laser={
     if(p==='on'&&hits(d.x-3,d.x+3,0,W().WZ,0,g.y+3,3)) NX.die('laser',{vy:360,parts:'spark',flash:'#ff6040'});
   },
   draw(g,dt,D,A,now){ const d=g.d, z0=8, z1=W().WZ-8;
-    if(g.p==='warn'){ const f=0.3+0.7*(Math.sin(now*60)>0?1:0.3); A.beam(d.x,g.y,z0,d.x,g.y,z1,0.5,1.6,0.25,0.15,0.5*f); g.l.i=150*f; for(const z of [z0,z1]) A.bb(d.x,g.y,z,6+4*Math.sin(now*30),2,0.4,0.2,0.6); }
-    else if(g.p==='on'){ A.beam(d.x,g.y,z0,d.x,g.y,z1,1.6,2.6,0.6,0.4,1); A.beam(d.x,g.y,z0,d.x,g.y,z1,7,1.6,0.2,0.1,0.25); A.fl(d.x,0.6,(z0+z1)/2,10,(z1-z0)/2,1.4,0.2,0.1,0.22); g.l.i=1400;
+    if(g.p==='warn'){
+      const f=0.78+0.22*Math.sin(now*12);
+      for(let z=z0;z<z1;z+=22){
+        const end=Math.min(z1,z+11);
+        D.beam(d.x,g.y,z,d.x,g.y,end,3.1,0.11,0.006,0.024,0.97,GX.FX.SQ);
+        A.beam(d.x,g.y,z,d.x,g.y,end,1.25,1.6,0.48,0.05,f,GX.FX.SQ);
+      }
+      g.l.i=150*f; for(const z of [z0,z1]) A.bb(d.x,g.y,z,9*f,2,0.4,0.2,0.6);
+    }
+    else if(g.p==='on'){
+      // Pure additive white vanishes against the clinic floor. Lay an ink
+      // rail first; the bright core is narrower than the 6-unit hitbox.
+      D.beam(d.x,g.y,z0,d.x,g.y,z1,3.15,0.24,0.008,0.04,0.96,GX.FX.SQ);
+      A.beam(d.x,g.y,z0,d.x,g.y,z1,1.3,2.6,0.56,0.25,1,GX.FX.SQ);
+      A.beam(d.x,g.y,z0,d.x,g.y,z1,8,1.6,0.2,0.1,0.16); A.fl(d.x,0.6,(z0+z1)/2,10,(z1-z0)/2,1.4,0.2,0.1,0.22); g.l.i=1400;
       for(const z of [z0,z1]) A.bb(d.x,g.y,z,12,2.2,0.5,0.3,0.7); }
     else g.l.i=0;
   }
@@ -283,11 +309,25 @@ G.arc={
     if(p==='on'&&hits(d.x-8,d.x+8,d.z0,d.z1,0,48,2)) NX.die('electric',{vy:400,parts:'spark',flash:'#b8e8ff'});
   },
   draw(g,dt,D,A,now){ const d=g.d;
-    if(g.p==='on'){ g.l.i=1800*(0.6+0.4*Math.random());
-      for(let k=0;k<3;k++){ let px=d.x, py=42, pz=d.z0; const n=10; for(let i=1;i<=n;i++){ const t=i/n, z=d.z0+(d.z1-d.z0)*t, y=i===n?42:18+Math.random()*26, x=d.x+(i===n?0:(Math.random()-0.5)*14);
-          A.beam(px,py,pz,x,y,z,k?0.6:1.2,1.4,2.0,2.6,k?0.5:0.95); px=x; py=y; pz=z; } }
+    if(g.p==='on'){
+      const cel=Math.floor(R().t*10)+d.x;
+      g.l.i=1800*(0.74+0.26*GX.hsh(cel));
+      let px=d.x, py=42, pz=d.z0;
+      for(let i=1;i<=12;i++){
+        const z=d.z0+(d.z1-d.z0)*i/12;
+        const y=i===12?42:18+Math.floor(GX.hsh(cel*29+i)*26);
+        const x=i===12?d.x:d.x+Math.round((GX.hsh(cel*31+i)-0.5)*12);
+        D.beam(px,py,pz,x,y,z,3.6,0.025,0.09,0.38,0.92,GX.FX.SQ);
+        A.beam(px,py,pz,x,y,z,1.5,0.78,1.6,2.4,0.98,GX.FX.SQ);
+        px=x; py=y; pz=z;
+      }
       A.fl(d.x,0.6,(d.z0+d.z1)/2,26,(d.z1-d.z0)/2,0.6,1.1,1.8,0.18); }
-    else { g.l.i=g.p==='warn'?300*Math.random():0; if(g.p==='warn') for(const z of [d.z0,d.z1]) A.bb(d.x,42,z,5+3*Math.random(),1.2,1.8,2.4,0.7); }
+    else { const k=0.75+0.25*Math.sin(now*13); g.l.i=g.p==='warn'?300*k:0;
+      if(g.p==='warn'){
+        NX.warnFrame(D,A,d.x-8,d.z0+8,d.x+8,d.z1-8,k);
+        for(const z of [d.z0,d.z1]) A.bb(d.x,42,z,12*k,1.2,1.8,2.4,0.7);
+      }
+    }
   }
 };
 
@@ -309,7 +349,10 @@ G.shutter={
     if(g.st==='rise'){ g.y=Math.min(g.h,g.y+120*dt); if(g.y>=g.h) g.st='done'; }
     g.boxes=g.y<g.h-1?[{x0:d.x-3,x1:d.x+3,z0:g.z0,z1:g.z1,y0:g.y,y1:g.y+g.h,top:false}]:null;
   },
-  draw(g){ g.m.position.y=g.y; }
+  draw(g,dt,D,A){
+    g.m.position.y=g.y;
+    if(g.st==='warn') NX.warnFrame(D,A,g.d.x-4,g.z0+8,g.d.x+4,g.z1-8,0.88);
+  }
 };
 
 // ================================================================ things shot across
@@ -360,22 +403,52 @@ G.crumble={
       if(!d.noWell) NX.well(K,x0,z0,x0+TILE,z0+TILE,d.depth||160);
       g.list.push({c,r,x0,z0,mesh,st:'ok',t:0,y:0,vy:0}); }
     return g; },
-  reset(g){ for(const q of g.list){ q.st='ok'; q.t=0; q.y=0; q.vy=0; q.mesh.position.set(q.x0,0,q.z0); q.mesh.rotation.set(0,0,0); q.mesh.visible=true; } g.all=false; },
+  reset(g){ for(const q of g.list){ q.st='ok'; q.t=0; q.y=0; q.vy=0; q.mesh.position.set(q.x0,0,q.z0); q.mesh.rotation.set(0,0,0); q.mesh.visible=true; } g.all=g.dropSound=false; },
   sim(g,dt){ const d=g.d, n=N(), delay=d.delay||(g.kind==='glass'?0.16:g.kind==='rotten'?0.2:0.34);
     const onGround=n.ground&&n.y<1&&!n.dead;
+    // A 2 x 8 plate is one impact, not 16 simultaneous copies of the same sample.
+    // Coalesce only tiles of this patch on this physics tick; successive steps still sound.
+    let crackX,fallX;
     for(const q of g.list){
       if(q.st==='ok'&&onGround&&n.x>q.x0-2&&n.x<q.x0+TILE+2&&n.z>q.z0-2&&n.z<q.z0+TILE+2){
-        if(g.kind==='drop'){ if(!g.all){ g.all=true; for(const o of g.list){ o.st='shake'; o.t=0; } F().snd('crack',0.9,q.x0); } }
-        else { q.st='shake'; q.t=0; F().snd(g.kind==='glass'?'glass':'crack',g.kind==='glass'?0.45:0.7,q.x0); if(g.kind==='glass') GX.emit('glass',q.x0+20,1,q.z0+20,3,40,30); } }
+        if(g.kind==='drop'){ if(!g.all){ g.all=true; for(const o of g.list){ o.st='shake'; o.t=0; } crackX=q.x0; } }
+        else { q.st='shake'; q.t=0; crackX=q.x0; if(g.kind==='glass') GX.emit('glass',q.x0+20,1,q.z0+20,3,40,30); } }
       if(q.st==='shake'){ q.t+=dt; if(q.t>=delay){ q.st='fall'; q.t=0; q.vy=0; NX.Kit.cutCell(q.c,q.r,true);
-          F().snd(g.kind==='glass'?'glass':g.kind==='drop'?'dropfloor':'floorbreak',0.85,q.x0);
-          GX.emit(g.kind==='glass'?'glass':'chip',q.x0+20,0,q.z0+20,g.kind==='glass'?14:8,90,60); GX.emit('dust',q.x0+20,0,q.z0+20,6,80,20,true);
+          if(fallX===undefined||Math.abs(n.x-q.x0)<Math.abs(n.x-fallX)) fallX=q.x0;
+          GX.emit(g.kind==='glass'?'glass':'chip',q.x0+20,0,q.z0+20,g.kind==='glass'?14:g.kind==='drop'?3:8,90,60);
+          GX.emit('dust',q.x0+20,0,q.z0+20,g.kind==='drop'?2:6,80,20,true);
           if(n.x>q.x0-NX.K.CR&&n.x<q.x0+TILE+NX.K.CR&&n.z>q.z0-NX.K.CR&&n.z<q.z0+TILE+NX.K.CR) n.pitKind=g.kind==='glass'?'dropfloor:glass':g.kind==='drop'?'dropfloor':'dropfloor:crumble'; } }
       if(q.st==='fall'){ q.t+=dt; q.vy-=1500*dt; q.y+=q.vy*dt; if(q.y<-260) { q.st='gone'; q.mesh.visible=false; } }
     }
+    if(crackX!==undefined) F().snd(g.kind==='glass'?'glass':'crack',g.kind==='glass'?0.45:g.kind==='drop'?0.9:0.7,crackX);
+    // A whole-patch trigger may straddle two ticks when the foot lands midway through list.
+    if(fallX!==undefined&&!g.dropSound){
+      F().snd(g.kind==='glass'?'glass':g.kind==='drop'?'dropfloor':'floorbreak',0.85,fallX);
+      if(g.kind==='drop') g.dropSound=true;
+    }
   },
-  draw(g,dt,D,A,now){ for(const q of g.list){ if(q.st==='shake'){ const a=0.8+q.t*6; q.mesh.position.set(q.x0+Math.sin(now*80+q.c)*a*0.5,Math.sin(now*61)*0.4,q.z0); }
-      else if(q.st==='fall'){ q.mesh.position.set(q.x0,q.y,q.z0); q.mesh.rotation.x=q.t*(q.c%2?1.4:-1.2); q.mesh.rotation.z=q.t*(q.r%2?0.8:-0.9); if(g.kind==='glass') q.mesh.visible=false; } } }
+  draw(g,dt,D,A,now){
+    const rect=g.kind==='drop'&&g.d.rect;
+    if(rect&&g.all&&g.list[0].st==='shake'){
+      const x=rect.c*TILE, z=rect.r*TILE, end=x+rect.w*TILE;
+      NX.warnFrame(D,A,x,z,end,z+rect.h*TILE,0.9);
+      for(let i=0;i<rect.h;i++){
+        const row=z+(i+0.5)*TILE;
+        A.fl(x+3,1,row,1.6,9,1.5,0.45,0.09,0.74,GX.FX.SQ);
+        A.fl(end-3,1,row,1.6,9,1.5,0.45,0.09,0.74,GX.FX.SQ);
+      }
+    }
+    for(const q of g.list){
+      if(q.st==='shake'){
+        const a=0.8+q.t*6;
+        q.mesh.position.set(q.x0+Math.sin(now*80+q.c)*a*0.5,Math.sin(now*61)*0.4,q.z0);
+        if(!rect) NX.warnFrame(D,A,q.x0+2,q.z0+2,q.x0+TILE-2,q.z0+TILE-2,0.73);
+      } else if(q.st==='fall'){
+        q.mesh.position.set(q.x0,q.y,q.z0); q.mesh.rotation.x=q.t*(q.c%2?1.4:-1.2); q.mesh.rotation.z=q.t*(q.r%2?0.8:-0.9);
+        if(g.kind==='glass') q.mesh.visible=false;
+      }
+    }
+  }
 };
 
 // ================================================================ a platform that moves (over a drop)
@@ -401,22 +474,33 @@ G.platform={
 // ================================================================ a moving belt (it may turn round)
 G.belt={
   make(d,K){ const g={d,v:d.v,warn:0,flipped:false};
-    const base=GX.mat('beltrubber','grate',['#2a2c30'],20,{}); const m=base.clone(); m.map=base.map.clone(); m.map.needsUpdate=true; m.userData=Object.assign({},base.userData); g.mat=m;
+    const base=GX.mat('beltrubber','grate',['#2a2c30'],20,{}); const m=K.disposable(base.clone());
+    m.map=K.disposable(base.map.clone()); m.map.needsUpdate=true; m.userData=Object.assign({},base.userData); g.mat=m;
     K.S.box(m,d.x0,-0.6,d.z0,d.x1,0.6,d.z1,{ao:1});
     for(const z of [d.z0-5,d.z1]) K.box(GX.plain('beltside','#8a8e96',{shiny:50}),d.x0,0,z,d.x1,8,z+5,{solid:true,sfc:'metal'});
-    g.arrows=[]; for(let x=d.x0+30;x<d.x1-20;x+=60) g.arrows.push(x);
+    g.scroll=0;
     return g; },
-  reset(g){ g.v=g.d.v; g.warn=0; g.flipped=false; g.px=undefined; },
+  reset(g){ g.v=g.d.v; g.scroll=g.warn=0; g.flipped=false; g.px=undefined; },
   sim(g,dt){ const d=g.d, n=N();
     if(d.flipAt!==undefined&&!g.flipped&&g.warn<=0&&crossed(g,d.flipAt)){ g.warn=d.flipWarn||0.45; tone(500,0.4,0.05,'square',300,n.x); }
     if(g.warn>0){ g.warn-=dt; if(g.warn<=0){ g.flipped=true; g.v=d.v2===undefined?-d.v:d.v2; F().snd('gearshift',1,n.x); F().shake(3); } }
+    g.scroll=(g.scroll+g.v*dt+60)%60;
     if((n.ground||n.y<0)&&n.y<2&&n.y>-40&&!n.dead&&n.x>d.x0&&n.x<d.x1&&n.z>d.z0&&n.z<d.z1){ n.push=[g.v,0]; n.belt=true; }
     const S=SND(); if(S&&S.hum&&!R().msg) S.hum('belt'+d.x0,0.12*Math.max(0,1-Math.abs((d.x0+d.x1)/2-n.x)/600),220,{type:'lowpass',osc:30,oscV:0.2});
   },
-  draw(g,dt,D,A,now){ const d=g.d; if(g.mat.map) g.mat.map.offset.x-=g.v*dt/20;
-    const red=g.warn>0&&Math.floor(now*10)%2; const c=red?[2,0.3,0.15]:[0.4,1.4,0.6];
-    for(const x of g.arrows){ const ph=((now*g.v/60)%1+1)%1; for(let k=0;k<2;k++){ const z=(d.z0+d.z1)/2, ax=x+Math.sign(g.v)*(k*12+ph*10-10);
-      A.fl(ax,0.9,z,4,9,c[0],c[1],c[2],0.5,GX.FX.SOFT); } }
+  draw(g,dt,D,A,now){
+    // Scroll from simulation distance, not wall time multiplied by the new
+    // velocity: the pattern keeps its place when the belt reverses.
+    const d=g.d, z=(d.z0+d.z1)/2, dir=Math.sign(g.v);
+    g.mat.map.offset.x=-g.scroll/20;
+    const warn=g.warn>0, c=warn?[1.65,0.34,0.065]:[0.19,1.24,0.54], a=warn?0.68+0.22*Math.sin(now*16):0.65;
+    for(let x=d.x0+g.scroll;x<d.x1;x+=60){
+      for(let j=-3;j<=3;j++){
+        const ax=x+dir*(6-Math.abs(j)*4);
+        if(ax<d.x0+3||ax>d.x1-3) continue;
+        A.fl(ax,1.1,z+5*j,3,2.6,c[0],c[1],c[2],a,GX.FX.SQ);
+      }
+    }
   }
 };
 
@@ -432,8 +516,15 @@ G.wind={
     if(n.windT>0){ n.windT-=dt; if(n.y<-4&&!n.dead) n.pitKind='wind'; }
   },
   draw(g,dt,D,A,now){ const d=g.d; if(g.p!=='on'&&g.p!=='warn') return; const k=g.p==='on'?1:0.3;
-    for(let i=0;i<14;i++){ const u=((now*(1.4+i%3*0.3)+i*0.137)%1), x=d.x0+((i*97)%100)/100*(d.x1-d.x0), z=d.z0+u*(d.z1-d.z0), y=8+((i*37)%30);
-      A.beam(x,y,z,x-(d.dir[0]||0)*40,y,z-(d.dir[1]||0)*40,0.7,0.8,0.85,1,0.16*k); }
+    const dx=d.dir[0]||0, dz=d.dir[1]||0;
+    for(let i=0;i<14;i++){
+      const u=(R().t*(1.1+i%3*0.24)+i*0.137)%1, v=(i*37%100)/100;
+      const x=d.x0+(dx?(dx<0?1-u:u):v)*(d.x1-d.x0);
+      const z=d.z0+(dz?(dz<0?1-u:u):v)*(d.z1-d.z0), y=8+i*31%28;
+      const len=Math.min(28+i%4*7,u*(dx?d.x1-d.x0:d.z1-d.z0)), a=k*Math.min(1,u*6,(1-u)*6);
+      A.beam(x,y,z,x-dx*len,y,z-dz*len,1.2,0.66,0.84,1,0.25*a,GX.FX.SQ);
+      A.beam(x,y,z,x-dx*len*0.25,y,z-dz*len*0.25,1.2,0.68,0.94,1,0.36*a,GX.FX.SQ);
+    }
   }
 };
 
@@ -450,13 +541,25 @@ G.lightning={
         if(Math.hypot(n.x-g.x,n.z-g.z)<(d.r||26)&&n.y<60) NX.die('lightning',{vy:420,flash:'#dfe8ff',parts:'spark'}); } }
     else if(g.st==='strike'){ if(g.t<=0){ g.st='idle'; g.t=d.every||1.6; } }
     for(const s of g.scar) s.t-=dt;
+    while(g.scar.length&&g.scar[0].t<=0) g.scar.shift();
   },
   draw(g,dt,D,A,now){ const r=g.d.r||26;
     for(const s of g.scar) if(s.t>0) D.fl(s.x,0.6,s.z,r*0.9,r*0.6,0.02,0.02,0.03,0.6*Math.min(1,s.t));
-    if(g.st==='aim'||g.st==='lock'){ const lk=g.st==='lock', k=lk?1:1-Math.max(0,g.t)/(g.d.lock||1.4), rr=r*(1.6-0.6*k), bl=lk&&Math.floor(now*16)%2;
-      A.fl(g.x,0.9,g.z,rr,rr*0.62,1.8,lk?(bl?0.3:1.6):0.9,lk?0.2:0.4,0.55,GX.FX.RING);
-      A.fl(g.x,0.9,g.z,2,rr*0.7,1.8,0.6,0.3,0.4,GX.FX.SQ); A.fl(g.x,0.9,g.z,rr*1.1,1.2,1.8,0.6,0.3,0.4,GX.FX.SQ); }
-    if(g.st==='strike'){ let px=g.x+(Math.random()-0.5)*80, py=640, pz=g.z-160; for(let i=1;i<=9;i++){ const t=i/9, x=g.x+(i===9?0:(Math.random()-0.5)*40*(1-t)), y=640*(1-t), z=g.z-160*(1-t);
+    if(g.st==='aim'||g.st==='lock'){
+      // RING's bright contour is at 78% of its quad. Projection, not a
+      // second z scale here, foreshortens the circular damage footprint.
+      const lk=g.st==='lock', rr=r/0.78;
+      D.fl(g.x,0.9,g.z,rr,rr,0.2,0.018,0.02,0.88,GX.FX.RING);
+      A.fl(g.x,0.9,g.z,rr,rr,1.8,lk?0.29:0.88,0.07,0.72,GX.FX.RING);
+      const d=lk?r:r+Math.max(0,g.t)/(g.d.lock||1.4)*16;
+      for(const side of [-1,1]){
+        A.fl(g.x,0.9,g.z+side*d,1.7,7,1.8,1.1,0.5,0.86,GX.FX.SQ);
+        A.fl(g.x+side*d,0.9,g.z,6,2.4,1.8,1.1,0.5,0.86,GX.FX.SQ);
+      }
+      if(lk) A.fl(g.x,0.9,g.z,r,r,1.3,0.24,0.07,0.22,GX.FX.DISC);
+    }
+    if(g.st==='strike'){ const cel=Math.floor(g.t*13);
+      let px=g.x+(GX.hsh(cel)-0.5)*80, py=640, pz=g.z-160; for(let i=1;i<=9;i++){ const t=i/9, x=g.x+(i===9?0:(GX.hsh(cel*10+i)-0.5)*40*(1-t)), y=640*(1-t), z=g.z-160*(1-t);
         A.beam(px,py,pz,x,y,z,2.6,2.2,2.4,2.8,1); A.beam(px,py,pz,x,y,z,10,1.2,1.4,2,0.3); px=x; py=y; pz=z; }
       A.fl(g.x,0.8,g.z,r*3,r*2,1.6,1.7,2,0.6); }
   }
@@ -521,7 +624,8 @@ G.ceilspikes={
 G.shadow={
   make(d,K){ const g={d,buf:[],head:0};
     g.cl=NX.catClone(0x07050a,W().root); g.cl.mesh.visible=false; return g; },
-  reset(g){ g.armed=false; g.px=undefined; g.buf.length=0; g.cl.mesh.visible=false; g.on=false; g.fade=0; },
+  reset(g){ g.armed=false; g.px=undefined; g.buf.length=0; g.cl.mesh.visible=false; g.on=g.gone=false; g.fade=0;
+    g.sx=g.sy=g.sz=undefined; g.sp=0; },
   sim(g,dt){ const d=g.d, n=N();
     if(!g.armed){ if(crossed(g,d.at)){ g.armed=true; g.t=0; tone(110,1.2,0.05,'sine',70,n.x); } else return; }
     if(n.dead) return; g.t+=dt;
@@ -535,7 +639,8 @@ G.shadow={
   },
   draw(g,dt,D,A,now){ const c=g.cl; if(!g.on||g.fade<=0.01){ c.mesh.visible=false; return; }
     c.mesh.visible=true; const pose=g.sp>30?'walk'+(Math.floor(now*9)%4):'idle'; c.set('n'+g.dir+'_'+pose);
-    const ct=Math.cos(c.tilt()); c.mesh.position.set(g.sx,g.sy,g.sz); c.mesh.scale.set(1,1/ct,1); c.mat.opacity=g.fade; c.mat.transparent=true;
+    const ct=Math.cos(c.tilt()); c.mesh.position.set(g.sx,g.sy,g.sz); c.mesh.scale.set(1,1/ct,1);
+    c.mat.opacity=g.fade; c.mat.alphaTest=0.5*g.fade;
     if(Math.random()<dt*24) GX.emit('shadow',g.sx+(Math.random()-0.5)*20,g.sy+10+Math.random()*20,g.sz,1,20,30);
     D.fl(g.sx,0.6,g.sz+2,18,10,0.01,0,0.02,0.6*g.fade);
     const ey=c.eyes('n'+g.dir+'_'+pose); if(ey) for(const e of ey){ const ex=(e[0]-26)*c.k, ely=((40-e[1])*c.k-c.f)/ct; A.bb(g.sx+ex,g.sy+ely+1.6*Math.sin(c.tilt()),g.sz+ct*1.6,3.4,2.4,0.3,0.25,g.fade); A.bb(g.sx+ex,g.sy+ely,g.sz+2,10,1.4,0.1,0.1,0.25*g.fade); }
@@ -546,12 +651,19 @@ G.shadow={
 G.lantern={
   make(d,K){ const g={d,k:d.lit?1:0};
     K.box(GX.plain('lanpost','#2a2420'),d.x-2,0,d.z-2,d.x+2,48,d.z+2,{solid:true});
-    K.B.box(GX.plain('lanframe','#3a3028'),d.x-7,48,d.z-7,d.x+7,64,d.z+7,{ao:1});
+    // The old closed box concealed all six faces of its emissive glass.
+    const rim=GX.plain('lanframe','#594330'), b=K.B;
+    b.box(rim,d.x-7,47,d.z-7,d.x+7,50,d.z+7,{ao:1});
+    b.box(rim,d.x-9,62,d.z-9,d.x+9,65,d.z+9,{ao:1});
+    b.box(rim,d.x-5,65,d.z-5,d.x+5,68,d.z+5,{ao:1});
+    for(const i of [-6,6]) for(const j of [-6,6]){
+      b.box(rim,d.x+i-1,50,d.z+j-1,d.x+i+1,62,d.z+j+1,{ao:1});
+    }
     g.glass=GX.plain('langlass'+d.x,'#ffd080',{glow:1}); g.gc=GX.lin('#ffd080'); K.B.box(g.glass,d.x-5.5,50,d.z-5.5,d.x+5.5,62,d.z+5.5,{ao:1});
     g.l=K.light(d.x,56,d.z+10,d.col||'#ffb860',0,d.range||380,{flick:0.08}); return g; },
   reset(g){ g.k=g.d.lit||g.keep?1:g.k>0.99?1:0; },
   sim(g,dt){ const d=g.d, n=N(); if(g.k<1&&!n.dead&&Math.hypot(n.x-d.x,n.z-d.z)<(d.reach||90)){ if(g.k===0){ F().snd('lamp',0.8,d.x); GX.emit('ember',d.x,58,d.z,10,60,80); } g.k=Math.min(1,g.k+dt*1.6); if(g.k>=1) g.keep=true; } },
-  draw(g,dt,D,A,now){ const d=g.d, f=0.85+0.15*Math.sin(now*9+d.x); g.l.i=(d.i||2600)*g.k; const gk=0.25+2.4*g.k*f; g.glass.color.setRGB(g.gc[0]*gk,g.gc[1]*gk,g.gc[2]*gk);
+  draw(g,dt,D,A,now){ const d=g.d, f=0.85+0.15*Math.sin(now*9+d.x); g.l.i=(d.i||2600)*g.k; const gk=0.045+1.8*g.k*f; g.glass.color.setRGB(g.gc[0]*gk,g.gc[1]*gk,g.gc[2]*gk);
     if(g.k>0){ A.bb(d.x,57,d.z+1,12,1.8,1.2,0.5,0.5*g.k*f); A.bb(d.x,57,d.z+1,46,1.4,0.8,0.35,0.12*g.k); A.fl(d.x,0.6,d.z+20,90,60,1.2,0.7,0.3,0.09*g.k); } }
 };
 })();

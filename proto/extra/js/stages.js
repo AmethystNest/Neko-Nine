@@ -28,7 +28,7 @@ const rep=(s,n)=>s.repeat(n);
     slabMat:()=>GX.mat('hall:slab','boards',['#4a3424',{h:8,long:true}],80,{}),
     start:{x:72,z:206}, cps:[{x:1196,z:206}],
     goal:{x:1830,z:30,w:20,d:24,exit:[0,-1]},
-    titleSpot:{x:1770,z:120,dir:6},
+    titleSpot:{x:1770,z:120,dir:7},
     look:{
       // the moon behind the flat: through the window, long shadows toward you
       key:{dir:[-0.3,0.75,-0.55],color:'#a4b2e0',i:2.4},
@@ -72,7 +72,7 @@ const rep=(s,n)=>s.repeat(n);
       // ---- the hall: a night light low on the wall, a clock, the bathroom door, towels
       K.B.box(GX.plain('nl','#f0e8d8',{glow:1.2}),1094,18,0,1106,30,3,{});
       K.light(1100,26,18,'#ffb870',900,240,{}); K.glow(1100,24,4,16,'#ffc890',0.55); K.glow(1100,0.6,40,70,'#ffb070',0.12,{flat:true,d:40});
-      K.B.cyl(GX.plain('clockrim','#3a2a20'),1260,140,1,15,15,3,18,{}); K.B.cyl(GX.plain('clockface','#efe8d4'),1260,143,2,13,13,0.5,18,{});
+      kit.wallClock(K,1260,101,9,0);
       const bd=GX.mat('bathdoor','vboards',['#b89a74'],40,{});
       K.B.box(bd,1380,0,0,1440,118,3,{}); K.B.box(GX.plain('doorframe','#3a2a1e'),1374,0,0,1446,124,2,{ao:1});
       K.B.box(GX.plain('knob','#c9b26a',{shiny:60}),1430,54,3,1434,58,6,{ao:1});
@@ -98,8 +98,12 @@ const rep=(s,n)=>s.repeat(n);
       K.S.quad(GX.mat('doormat','fabric',['#5a5048'],40,{}),[1800,0.35,64],[1860,0.35,64],[1860,0.35,18],[1800,0.35,18]);
       // the checkpoint's cushion
       kit.cushion(K,1196,206);
-      // the light of the corridor under the door
-      K.glow(1830,0.6,8,30,'#ffd9a0',0.18,{flat:true,d:8});
+      // Follow the amber slit to the three letters, then the door.
+      K.light(1830,24,18,'#ffbf70',940,168,{});
+      K.glow(1830,1,2,25,'#ffe8a3',0.9,{flat:true,d:2,cell:GX.FX.SQ});
+      K.glow(1810,0.65,61,0,'#ffcb83',0.23,{quad:[27,0,0,20,0,-60],cell:GX.FX.FADE});
+      K.glow(1810,0.6,54,81,'#ffb97b',0.12,{flat:true,d:72});
+      K.motes(1760,1850,2,80,4,110,17,'#ffda9c');
     },
     // the door opens as she reaches it
     draw(K,dt){ const d=K.stage1Door; if(!d) return; const R=NX.R, k=NX.N.clear?Math.min(1,R.clearT/0.45):0; d.set(R.msg==='title'?0:k); },

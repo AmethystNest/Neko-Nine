@@ -86,11 +86,13 @@ function buildYou(K){
   FRAMES.forEach((f,i)=>{ g.save(); g.translate(i*FW,0); g.beginPath(); g.rect(0,0,FW,FH); g.clip(); paintYou(g,f[0],f[1],f[2]); g.restore(); });
   // hard pixel edges, as Nine's
   const id=g.getImageData(0,0,cv.width,cv.height), d=id.data; for(let i=3;i<d.length;i+=4) d[i]=d[i]>=120?255:0; g.putImageData(id,0,0);
-  const tex=new T.CanvasTexture(cv); tex.colorSpace=T.SRGBColorSpace; tex.magFilter=T.NearestFilter; tex.minFilter=T.LinearFilter; tex.generateMipmaps=false;
+  const tex=new T.CanvasTexture(cv); tex.colorSpace=T.SRGBColorSpace; tex.magFilter=tex.minFilter=T.NearestFilter; tex.generateMipmaps=false;
   const w=FW*PK, h=FH*PK, geo=new T.PlaneGeometry(w,h); geo.translate(0,h/2-2*PK,0);
   const mat=new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.5});
+  GX.spriteInk(mat);
   const mesh=new T.Mesh(geo,mat); mesh.castShadow=true;
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:3201,map:tex,alphaTest:0.5});
+  K.disposable(tex); K.disposable(mat); K.disposable(mesh.customDepthMaterial);
   mesh.position.set(YOU.x-(HIP-FW/2)*PK,0,YOU.z); K.add(mesh);
   const Y={mesh,mat,geo,frame:-1,set(i){ if(Y.frame===i) return; Y.frame=i; const u0=i/FRAMES.length, u1=(i+1)/FRAMES.length, uv=geo.attributes.uv;
     uv.setXY(0,u0,1); uv.setXY(1,u1,1); uv.setXY(2,u0,0); uv.setXY(3,u1,0); uv.needsUpdate=true; }};
@@ -153,7 +155,14 @@ const DEF={
   // you are lit by what falls where you sit (never quite black), with a soft shadow on the boards
   draw(K,dt,D,A){ if(!YOUP) return; const c=GX.lightAt(YOU.x-22,46,YOU.z+8,LIT), lum=Math.max(c[0],c[1],c[2]), lo=0.1, k=lum<lo?lo/Math.max(lum,1e-4):1;
     YOUP.mat.color.setRGB(Math.min(2,c[0]*k*1.2+0.01),Math.min(2,c[1]*k*1.2+0.012),Math.min(2,c[2]*k*1.2+0.02));
-    D.fl(YOU.x-26,0.6,YOU.z+3,58,15,0.02,0.015,0.05,0.5); },
+    D.fl(YOU.x-26,0.6,YOU.z+3,58,15,0.02,0.015,0.05,0.5);
+    // On the outside of the window, behind the muntins. Fade with the rain bus.
+    if(E.rain>0.01) for(let i=0;i<10;i++){
+      const t=(E.t*(0.94+i%4*0.18)+i*0.39)%1;
+      const x=444+(i*37%97)-4*t, y=154-74*t;
+      A.q(x,y,-18,1.2,0,0,0.35,5,0,0.52,0.74,1,0.34*E.rain,GX.FX.RAIN);
+    }
+  },
   ambience(S,R){ if(R.msg==='ending'&&E.rain>0.01) S.loop('rainwin','rain-window',0.55*E.rain,0,1,4800); },
   gims:[]
 };
@@ -185,10 +194,10 @@ function startEnding(){
   if(AU&&AU.stopMusic) AU.stopMusic(1.2);
   NX.buildStage(DEF);
   const S=window.NX_SOUND; if(S&&S.stage) S.stage(DEF);
-  Object.assign(E,{on:true,t:0,phase:'enter',light:0,lightTo:0,rain:1,look:0,lookTo:0,hand:0,handTo:0,closer:false,idx:-1,lineAt:0,shown:0,
+  Object.assign(E,{on:true,t:0,phase:'enter',light:0,lightTo:0,rain:1,look:0,lookTo:0,hand:0,handTo:0,closer:false,opened:false,path2:false,closeDone:false,idx:-1,lineAt:0,shown:0,
     lines:lines(E.stats.deaths,E.stats.lives),path:[[DOOR_X,40],[NINE_AT.x-90,NINE_AT.z+6],[NINE_AT.x,NINE_AT.z]],pi:0,doorK:0,music:false,mew:false,credits:false,tapAt:0});
   applyLight(0);
-  Object.assign(n,{x:DOOR_X,z:-30,y:0,vx:0,vz:0,vy:0,dir:2,ground:true,walk:0,land:0,dead:0,clear:false,idle:0,fade:1,sq:0,sqv:0,spawn:0,on:null});
+  Object.assign(n,{x:DOOR_X,z:-30,y:0,vx:0,vz:0,vy:0,dir:2,ground:true,walk:0,step:0,land:0,dead:0,clear:false,idle:0,fade:1,sq:0,sqv:0,spawn:0,on:null});
   r.fade=1; r.shake=0;
   cam(true,0);
   const el=document.getElementById('endingText'); if(el){ el.className=''; el.textContent=''; }
@@ -217,7 +226,12 @@ function walk(dt,sp){
   if(d<2){ E.pi++; return !E.path[E.pi]; }
   const v=Math.min(sp,d*6); n.vx=dx/d*v; n.vz=dz/d*v; n.x+=n.vx*dt; n.z+=n.vz*dt; n.walk+=v*dt;
   const a=Math.atan2(dz,dx); n.dir=((Math.round(a/(PI/4))%8)+8)%8;
-  const st=Math.floor(n.walk/14)%4; if(st!==n.step&&(st===0||st===2)){ const S=window.NX_SOUND; if(S&&S.paw&&n.fade<0.5) S.paw('wood',0.55); } n.step=st;
+  const st=Math.floor(n.walk/14)%4;
+  if(st!==n.step&&(st===0||st===2)&&n.fade<0.5){
+    const S=window.NX_SOUND; if(S&&S.paw) S.paw('wood',0.55);
+    NX.fx.pawPrint('wood',st);
+  }
+  n.step=st;
   n.idle=0; return false;
 }
 

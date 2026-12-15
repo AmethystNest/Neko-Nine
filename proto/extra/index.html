@@ -5,14 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>nekoNine EXTRA 見下ろしの夜</title>
-<meta name="claude:search" content="A top-down HD-2D remake of the cat platformer Neko Nine: lead a black cat with nine lives through ten night stages full of traps, from a rainy alley and a rusty factory to the way home, then the ending. Pixel-art sprites stand in a lit 3D diorama with soft shadows, bloom and tilt-shift blur. Arrow keys and space, or touch controls on a phone held sideways.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Shippori+Mincho:wght@500;700&display=swap">
+<meta name="description" content="ネコナイン EXTRA 見下ろしの夜。月明かりの箱庭を黒猫のナインと歩くドット絵のアクションゲーム。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 12 12%27%3E%3Cpath fill=%27%23101327%27 d=%27M1 1h2v1h1v1h4V2h1V1h2v8H1z%27/%3E%3Cpath fill=%27%2355c5e4%27 d=%27M3 5h2v2H3zm4 0h2v2H7zM2 9h8v2H2z%27/%3E%3C/svg%3E">
 <style>
-html{--serif:'Shippori Mincho','Hiragino Mincho ProN','Yu Mincho',serif;--display:'Cormorant Garamond','Shippori Mincho',Georgia,serif}
+html{--serif:'Hiragino Mincho ProN','Yu Mincho','Noto Serif CJK JP',serif;--display:Georgia,'Times New Roman',var(--serif)}
 html,body{margin:0;height:100%;background:#050407;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#f3ead8}
-#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#view{position:fixed;top:0;left:0;display:block;image-rendering:crisp-edges;image-rendering:pixelated}
 /* ---- the flat game's HUD, story, toast and game over (index.html), copied as they are ---- */
 #msg{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(62px,calc(env(safe-area-inset-right) + 62px));
   padding:6px 10px;border-radius:999px;background:#0008;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;z-index:20}
@@ -25,8 +23,8 @@ html,body{margin:0;height:100%;background:#050407;overflow:hidden;touch-action:n
 #lifeHud.last .lifeCat:not(.lost){animation:heart 1s ease-in-out infinite}
 @keyframes heart{0%,100%{transform:scale(1)}15%{transform:scale(1.35)}30%{transform:scale(1)}}
 
-body.nohud #stickBase,body.nohud #stickKnob,body.nohud #jump,body.nohud #hint,body.nohud #vig,body.nohud #lifeHud,body.nohud #msg{opacity:0;pointer-events:none}
-#lifeHud,#msg,#vig{transition:opacity .4s ease}
+body.nohud #stickBase,body.nohud #stickKnob,body.nohud #jump,body.nohud #hint,body.nohud #lifeHud,body.nohud #msg{opacity:0;pointer-events:none}
+#lifeHud,#msg{transition:opacity .4s ease}
 #story{position:fixed;inset:0;z-index:40;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
   opacity:0;visibility:hidden;transition:opacity .6s ease,visibility .6s;padding:8vh 8vw;box-sizing:border-box;text-align:center}
 #story.show{opacity:1;visibility:visible}
@@ -124,13 +122,11 @@ body.swap #jump{right:auto;left:calc(22px + env(safe-area-inset-left))}
 #hint{position:fixed;left:calc(24px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));font:600 12px/1.4 var(--serif);letter-spacing:.08em;opacity:.6;pointer-events:none;z-index:12}
 body.swap #hint{left:auto;right:calc(24px + env(safe-area-inset-right))}
 body.moved #hint{opacity:0!important}
-/* the soft dark round the edges (drawn once; nothing redrawn per frame) */
-#vig{display:none;position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(ellipse 75% 70% at 50% 45%,rgba(0,0,0,0) 60%,rgba(4,3,10,.42) 100%)}
 /* pause, settings and the stage-clear card (the flat game's sheets) */
 #pauseBtn{position:fixed;top:max(6px,env(safe-area-inset-top));right:max(10px,calc(env(safe-area-inset-right) + 10px));width:44px;height:44px;padding:0;
   border-radius:12px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.5);color:#fff;font:700 14px/1 system-ui;letter-spacing:-1px;z-index:60;touch-action:manipulation}
 #pauseBtn:active{transform:scale(.94);background:rgba(255,255,255,.16)}
-body.nohud #pauseBtn{opacity:0;pointer-events:none}
+body.nohud #pauseBtn{opacity:0;visibility:hidden;pointer-events:none}
 .sheet{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;background:rgba(8,8,20,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);touch-action:manipulation}
 .sheet.show{display:flex}
 .sheet .box{min-width:min(86vw,320px);max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:18px 26px 16px;border-radius:16px;background:#17162c;border:1px solid #34305e;color:#efe9ff;display:flex;flex-direction:column;gap:8px}
@@ -163,7 +159,6 @@ body.nohud #pauseBtn{opacity:0;pointer-events:none}
 #turn{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#050407;font-size:18px;z-index:90}
 @media (orientation:portrait) and (pointer:coarse){ #turn{display:flex} }
 
-body.lowq #vig{display:block}
 #titleScreen{cursor:default}
 .titleMenu button[hidden]{display:none}
 #stageSel .list{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
@@ -174,7 +169,8 @@ body.lowq #vig{display:block}
 #endingText{position:fixed;left:50%;width:max-content;bottom:max(13vh,calc(env(safe-area-inset-bottom) + 40px));transform:translate(-50%,8px);z-index:31;max-width:86vw;text-align:center;
   font:500 clamp(17px,3vw,25px)/1.7 var(--serif);letter-spacing:.07em;color:#fff6e8;opacity:0;transition:opacity .7s ease,transform .7s ease;text-shadow:0 2px 14px rgba(0,0,0,.85);pointer-events:none}
 #endingText.on{opacity:1;transform:translate(-50%,0)}
-#endingText.you{color:#c4cbff;font-style:italic}
+#endingText{background:#08091bd9;padding:3px .85em 5px;box-shadow:0 2px #05061188;box-sizing:border-box}
+#endingText.you{color:#c9daff;font-style:italic}
 #credits{position:fixed;inset:0;z-index:60;background:#000;color:#f3ead8;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity 1.6s ease,visibility 1.6s;text-align:center}
 #credits.show{opacity:1;visibility:visible}
 #credits .roll{display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -187,11 +183,61 @@ body.lowq #vig{display:block}
 #credits .thanks{font:500 clamp(13px,2vw,16px)/1.8 var(--serif);letter-spacing:.12em;opacity:.75;margin-top:6px}
 #credits .rtap{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));right:max(22px,env(safe-area-inset-right));font:600 11px system-ui;letter-spacing:.2em;opacity:.35}
 #fail{position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;background:#050407;color:#f3ead8;font:600 15px/1.8 var(--serif);text-align:center;padding:8vw}
+/* Keep text at native resolution. Only the world is rasterised; the HUD
+   picks up its ink, moonlight and little brass highlights. */
+:root{--ink:#0b0c1b;--moon:#c9e2ff;--brass:#ffdd97;--edge:rgba(139,153,179,.55)}
+#lifeHud,#msg,#pauseBtn,#toast{
+  color:var(--moon);background:rgba(11,12,27,.87);border:1px solid var(--edge);border-radius:2px;
+  box-shadow:0 0 0 2px #060712b3,inset 0 -2px #2d335388;font-variant-numeric:tabular-nums}
+#lifeHud,#msg{padding:7px 10px}
+#lifeHud{border-left:3px solid var(--brass)}
+#msg{font-size:11px;line-height:12px;letter-spacing:.13em}
+#pauseBtn{color:#fff2c7}
+#toast{max-width:86vw;white-space:normal;text-align:center;box-sizing:border-box}
+#toast:not(.you){color:#fff2c7}
+#jump{border-radius:9px;box-shadow:inset 0 -4px #10132755,0 0 0 2px #06071255;
+  border:2px solid #c9e2ff77;background:#10132770;color:#eff9ff;letter-spacing:.06em}
+#jump.on{background:#3b67b6b0}
+#stickBase,#stickKnob{border-color:#c9e2ff70}
+#titleScreen{background:linear-gradient(90deg,#060712fc 0%,#060712ed 24%,#06071278 52%,#06071200 85%)}
+.titleName{background-image:linear-gradient(110deg,#c9e2ff,#72a5ff 48%,#b3b0fc 87%);filter:drop-shadow(0 3px 0 #202442)}
+.titleSub{display:flex;align-items:center;color:#fff2c7}
+.titleSub::before{content:'';width:4px;height:4px;margin:0 16px 0 5px;background:var(--brass);
+  box-shadow:-4px 0 var(--brass),4px 0 var(--brass),0 -4px var(--brass),0 4px var(--brass)}
+.titleMenu button{min-height:40px;-webkit-tap-highlight-color:transparent}
+.titleMenu button:active{color:var(--brass)}
+.titleMenu button::before{border-radius:0;background:var(--brass);box-shadow:-4px 0 #a57d4c}
+.sheet{background:#060712ba;backdrop-filter:none;-webkit-backdrop-filter:none}
+.sheet .box{border-radius:3px;background:#101327;border:2px solid #50597a;box-shadow:0 0 0 3px #060712}
+.sheet button.item:focus-visible,#pauseBtn:focus-visible,#retryBtn:focus-visible{outline:2px dashed var(--brass);outline-offset:2px}
+.sheet input[type=range]{min-width:0}
+@media (orientation:landscape) and (min-width:500px) and (max-height:490px){
+  #settings .box{
+    width:min(620px,91vw);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:6px clamp(16px,5vw,36px);padding:15px clamp(12px,3vw,24px)}
+  #settings h2,#settings .note{grid-column:1/-1}
+  #settings label{grid-template-columns:5.5em minmax(0,1fr) 2.4em;gap:6px}
+  #settings label,#settings button.item{min-height:min(44px,13vh)}
+  #btnSettingsClose{grid-column:2;justify-self:end;color:var(--brass);padding-inline:12px}
+}
+@media (max-height:330px){
+  #settings .box{gap:3px 16px;padding-block:10px}
+  #settings label{font-size:13px}
+  #stageSel .box{gap:3px;padding-block:8px}
+  #stageSel .list{row-gap:2px}
+  #stageSel button.item{font-size:14px;padding-block:2px}
+}
+@media (max-height:370px){
+  .titleMenu{margin-top:10px;gap:2px}
+  .titleMenu button{min-height:32px;padding:4px 2px}
+  .titleBest{margin-top:5px}
+  .titleName{font-size:clamp(44px,16vh,58px)}
+  #credits .roll{gap:8px}
+}
 </style>
 </head>
 <body class="nohud">
 <canvas id="view"></canvas>
-<div id="vig"></div>
 <div id="lifeHud" aria-label="残機 9"><div id="lifeCats"></div></div>
 <div id="msg">STAGE 1</div>
 <button id="pauseBtn" type="button" aria-label="一時停止">❚❚</button>
@@ -239,7 +285,7 @@ body.lowq #vig{display:block}
   <div class="rin rrow"><span>ミス</span><b id="rMiss"></b></div>
   <div class="rin rbest" id="rBest"></div>
 </div><div class="rtap">TAP ▶</div></div>
-<div id="pause" class="sheet" aria-hidden="true"><div class="box">
+<div id="pause" class="sheet" role="dialog" aria-modal="true" aria-label="一時停止" aria-hidden="true"><div class="box">
   <h2>Pause</h2>
   <div class="pinfo" id="pauseInfo"></div>
   <button class="item" id="btnResume" type="button">つづける</button>
@@ -247,12 +293,12 @@ body.lowq #vig{display:block}
   <button class="item" id="btnPauseSettings" type="button">設定</button>
   <button class="item" id="btnQuit" type="button">タイトルへもどる</button>
 </div></div>
-<div id="stageSel" class="sheet" aria-hidden="true"><div class="box">
+<div id="stageSel" class="sheet" role="dialog" aria-modal="true" aria-label="ステージ選択" aria-hidden="true"><div class="box">
   <h2>Stage</h2>
   <div class="list" id="stageList"></div>
   <button class="item" id="btnSelClose" type="button">とじる</button>
 </div></div>
-<div id="settings" class="sheet" aria-hidden="true"><div class="box">
+<div id="settings" class="sheet" role="dialog" aria-modal="true" aria-label="設定" aria-hidden="true"><div class="box">
   <h2>Settings</h2>
   <label for="volMusic">BGM<input id="volMusic" type="range" min="0" max="100" step="5"><span class="val" id="volMusicV"></span></label>
   <label for="volSe">効果音<input id="volSe" type="range" min="0" max="100" step="5"><span class="val" id="volSeV"></span></label>

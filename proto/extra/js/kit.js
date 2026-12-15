@@ -46,7 +46,7 @@ KIT.sideWall=function(K,x0,x1,z0,z1,h,mat,o){ o=o||{}; K.box(mat,x0,0,z0,x1,h,z1
 KIT.window=function(K,x,y0,w,h,o){
   o=o||{}; const fm=o.frame||GX.plain('winframe','#d8d2c4'), d=-20;
   const sky=GX.decal('sky:'+(o.sky||'night')+w+'x'+h,Math.round(w),Math.round(h),(c,W,H)=>KIT.paintNight(c,W,H,o.sky||'night'));
-  K.B.quad(GX.decalMat('lit'),[x-w/2,y0,d],[x+w/2,y0,d],[x+w/2,y0+h,d],[x-w/2,y0+h,d],{uv:sky,tint:[1.4,1.4,1.6]});
+  K.B.card(GX.decalMat('glow0'),x,y0+h/2,d,w/2,h/2,sky);
   // the glass's own faint light, and the outside's light coming in
   K.glow(x,y0+h*0.5,d+2,Math.max(w,h)*0.55,o.glowCol||'#6f86d8',0.12);
   const B=K.B, t=3;
@@ -54,7 +54,14 @@ KIT.window=function(K,x,y0,w,h,o){
   B.box(fm,x-w/2,y0+h,d,x+w/2,y0+h+t,2,{ao:1}); B.box(fm,x-w/2-6,y0-t-3,d,x+w/2+6,y0,9,{ao:1});
   B.box(fm,x-1.2,y0,d+1,x+1.2,y0+h,d+4,{ao:1}); if(o.bars!==false) B.box(fm,x-w/2,y0+h*0.5-1.2,d+1,x+w/2,y0+h*0.5+1.2,d+4,{ao:1});
   if(o.curtain){ const cm=GX.mat('curtain:'+o.curtain,'fabric',[o.curtain],40,{});
-    B.box(cm,x-w/2-14,y0-12,2,x-w/2+8,y0+h+14,7,{ao:0.8}); B.box(cm,x+w/2-8,y0-12,2,x+w/2+14,y0+h+14,7,{ao:0.8});
+    for(const side of [-1,1]){
+      const edge=x+side*w/2;
+      B.box(cm,edge-11+3*side,y0-12,2,edge+11+3*side,y0+h+14,7,{ao:0.8});
+      for(const i of [-4,4,12]){
+        const fold=edge+i*side;
+        B.box(cm,fold-2,y0-14,7,fold+2,y0+h+14,10,{tint:[1.25,1.35,1.55]});
+      }
+    }
     B.box(GX.plain('rod','#6a5a48'),x-w/2-20,y0+h+14,3,x+w/2+20,y0+h+17,6,{ao:1}); }
   if(o.patch!==false) KIT.windowLight(K,x,y0,w,h,o);
 };
@@ -79,18 +86,55 @@ KIT.windowLight=function(K,x,y0,w,h,o){
 };
 // the night outside a window: sky, far buildings with a few lit windows, sometimes the moon
 KIT.paintNight=function(c,W,H,kind){
-  const g=c.createLinearGradient(0,0,0,H);
-  if(kind==='dawn'){ g.addColorStop(0,'#3a4a7a'); g.addColorStop(1,'#c88a7a'); }
-  else if(kind==='rain'){ g.addColorStop(0,'#1a2036'); g.addColorStop(1,'#2c3350'); }
-  else { g.addColorStop(0,'#0e1430'); g.addColorStop(1,'#26305a'); }
-  c.fillStyle=g; c.fillRect(0,0,W,H);
-  if(kind!=='rain'){ c.fillStyle='rgba(255,250,230,.9)'; c.beginPath(); c.arc(W*0.72,H*0.24,Math.max(2,H*0.08),0,Math.PI*2); c.fill();
-    c.fillStyle='rgba(255,250,230,.12)'; c.beginPath(); c.arc(W*0.72,H*0.24,Math.max(4,H*0.18),0,Math.PI*2); c.fill(); }
-  let x=0, s=W*7+H; const r=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
-  while(x<W){ const bw=6+r()*14, bh=H*(0.25+r()*0.4); c.fillStyle='#0a0d1c'; c.fillRect(x,H-bh,bw,bh);
-    for(let yy=H-bh+3;yy<H-2;yy+=4) for(let xx=x+2;xx<x+bw-2;xx+=3) if(r()<0.22){ c.fillStyle=r()<0.7?'#ffd98a':'#9fd0ff'; c.fillRect(xx,yy,1,1); }
-    x+=bw+1; }
-  if(kind==='rain'){ c.strokeStyle='rgba(180,200,255,.25)'; c.lineWidth=1; for(let i=0;i<W*0.6;i++){ const xx=r()*W, yy=r()*H; c.beginPath(); c.moveTo(xx,yy); c.lineTo(xx-1,yy+4); c.stroke(); } }
+  const wet=kind==='rain', r=GX.rng(W*17+H), pick=n=>Math.floor(r()*n);
+  const sky=kind==='dawn'?['#3b4674','#655282','#946787','#dc9079','#f1bc8b']:
+    wet?['#121a32','#1c2d4e','#303d62','#44577a','#61829a']:
+        ['#101632','#1c2955','#2d4276','#415996','#655a91'];
+  // Fixed integer texels: short checker transitions, no translucent outlines.
+  sky.forEach((tone,i)=>{
+    const y=Math.floor(H*i*0.15);
+    c.fillStyle=tone; c.fillRect(0,y,W,H-y);
+    if(i) for(let j=1;j<=2;j++) for(let x=j%2;x<W;x+=2*j) c.fillRect(x,y-j,1,1);
+  });
+  if(!wet){
+    c.fillStyle='#91b8df';
+    for(let i=0;i<W*H/350;i++) c.fillRect(pick(W),pick(H*0.42),1,1);
+    const mx=Math.floor(W*0.72), my=Math.floor(H*0.26), rad=Math.max(3,Math.round(H*0.08));
+    const disc=(radius,tone)=>{
+      c.fillStyle=tone;
+      for(let y=-radius;y<=radius;y++){
+        const w=Math.floor(Math.sqrt((radius+0.35)**2-y*y));
+        c.fillRect(mx-w,my+y,2*w+1,1);
+      }
+    };
+    disc(2*rad,'#c8deff16'); disc(rad+2,'#c8deff30'); disc(rad,'#fff2ca');
+    c.fillStyle='#ead6bb'; c.fillRect(mx-2,my+1,2,2); c.fillRect(mx,my+3,2,1);
+  }
+  for(const near of [false,true]){
+    const ink=near?'#101529':'#233356', rim=near?'#2a3450':'#3d5278';
+    for(let x=-3;x<W;){
+      const w=8+pick(near?21:13), y=Math.floor(H*((near?0.54:0.38)+r()*0.22));
+      c.fillStyle=ink; c.fillRect(x,y,w,H-y); c.fillRect(x+2,y-3,w>>1,3);
+      if(r()<0.38){
+        c.fillRect(x+4,y-9,1,6); c.fillRect(x+2,y-7,5,1);
+        c.fillStyle='#eb8272'; c.fillRect(x+4,y-10,1,1);
+      }
+      c.fillStyle=rim; c.fillRect(x,y,w,1); c.fillRect(x,y,1,H-y);
+      for(let yy=y+3;yy<H-2;yy+=5) for(let xx=x+2;xx<x+w-2;xx+=4){
+        const k=r();
+        if(k>0.5) continue;
+        c.fillStyle=near?(k<0.1?'#ffc179':k<0.24?'#88bbdf':rim):(k<0.14?'#7b91bd':rim);
+        c.fillRect(xx,yy,near?2:1,2);
+      }
+      x+=w+1;
+    }
+  }
+  if(wet){
+    c.fillStyle='#a8d4ff35';
+    for(let i=0;i<W*0.35;i++){
+      const x=pick(W),y=pick(H); c.fillRect(x,y,1,2); c.fillRect(x-1,y+2,1,2);
+    }
+  }
 };
 
 // a door in the back wall (its hole must be cut in the wall): frame, the door on a hinge, a light
@@ -170,7 +214,24 @@ KIT.catBed=function(K,x,z,r){ const B=K.B; B.cyl(m('bed'),x,0,z,r,r*0.92,10,16,{
   B.cyl(m('bed'),x,9.6,z,r,r*0.8,0.4,16,{open:true,tint:[1.15,1.1,1.05]}); B.cyl(GX.mat('catbed:in','fabric',['#d8ccb8'],40,{}),x,0,z,r*0.8,r*0.8,4,16,{}); };
 KIT.bowl=function(K,x,z){ K.B.cyl(GX.plain('bowl','#d8d4cc',{shiny:50}),x,0,z,7,9,4,10,{}); K.B.cyl(GX.plain('bowlin','#5a4a3a'),x,3.4,z,6,6,0.8,10,{}); };
 KIT.plant=function(K,x,z,s){ s=s||1; const B=K.B; B.cyl(m('pot'),x,0,z,8*s,10*s,14*s,8,{});
-  for(let i=0;i<7;i++){ const a=i*2.4, rr=6+i%3*3; B.box(m('plant'),x+Math.cos(a)*rr*s-3,14*s+i*3*s,z+Math.sin(a)*rr*0.6*s-3,x+Math.cos(a)*rr*s+3,22*s+i*4*s,z+Math.sin(a)*rr*0.6*s+3,{ao:0.85}); }
+  B.cyl(m('pot'),x,11*s,z,11*s,11*s,3*s,8,{tint:[1.5,1.3,1.25],capTint:[0.24,0.15,0.12]});
+  // A cutout grows from the centre of the pot instead of floating cubes.
+  const leaf=GX.decal('fern',19,20,c=>{
+    const pal=['','#132333','#265044','#43805c','#7fb874','#bfdc8a'];
+    const rows=[
+      '.........11........','........141........','..111..15421.......',
+      '..1431.14321..111..','..1543114321.1441..','..143321332114541..',
+      '...12331221144321..','....122113143321...','.....1111312221....',
+      '..1111..13111..111.','.1454431131..14341.','143323331314443321.',
+      '12112221113332221..','......1123211111...','...1144113123211...',
+      '..143321131.13431..','..1211..131..1111..','........131........',
+      '........121........','........111........'
+    ];
+    rows.forEach((row,j)=>{ for(let i=0;i<row.length;i++) if(row[i]!=='.'){
+      c.fillStyle=pal[row[i]]; c.fillRect(i,j,1,1);
+    } });
+  });
+  B.card(GX.decalMat('lit'),x,32*s,z,17*s,19*s,leaf,{tint:[1.65,1.65,1.55]});
   K.solid(x-10*s,z-10*s,x+10*s,z+10*s,30*s,{noAO:true}); };
 // a floor lamp; on: its bulb lights the room
 KIT.floorLamp=function(K,x,z,o){ o=o||{}; const B=K.B; B.cyl(GX.plain('lampbase','#2a2a2e'),x,0,z,7,7,2,10,{}); B.box(GX.plain('lamppole','#3a3a3e'),x-1,2,z-1,x+1,96,z+1,{ao:1});
@@ -198,10 +259,31 @@ KIT.photo=function(K,x,y,o){ o=o||{}; const r=GX.decal('photo:'+(o.kind||'you'),
   const B=K.B, w=o.w||26, h=o.h||20;
   B.box(GX.plain('photoframe','#6a4a2e'),x-w/2-3,y-h/2-3,0,x+w/2+3,y+h/2+3,3,{ao:1});
   B.quad(GX.decalMat('lit'),[x-w/2,y-h/2,3.2],[x+w/2,y-h/2,3.2],[x+w/2,y+h/2,3.2],[x-w/2,y+h/2,3.2],{uv:r,tint:[1.2,1.2,1.2]}); };
+// Wall-mounted dial. A cylinder's top would read as a horizontal shelf.
+KIT.wallClock=function(K,x,y,hour,minute){
+  const clock=GX.decal('dial:'+hour+':'+minute,32,32,c=>{
+    for(let j=0;j<32;j++) for(let i=0;i<32;i++){
+      const r=Math.hypot(i-15.5,j-15.5); if(r>15.8) continue;
+      c.fillStyle=r>14?'#291e24':r>12?'#c59761':'#fff3d6';
+      c.fillRect(i,j,1,1);
+    }
+    c.fillStyle='#251b26';
+    const mark=(turn,d)=>c.fillRect(15+Math.round(d*Math.sin(turn*2*Math.PI)),15-Math.round(d*Math.cos(turn*2*Math.PI)),2,2);
+    for(let j=0;j<12;j++) mark(j/12,10);
+    for(let j=0;j<=9;j++) mark(minute/60,j);
+    for(let j=0;j<=6;j++) mark((hour+minute/60)/12,j);
+  });
+  K.B.card(GX.decalMat('lit'),x,y,2,18,21,clock);
+};
 // a rug: a flat quad of cloth on the floor
-KIT.rug=function(K,x0,z0,x1,z1,c1,c2){ K.S.quad(GX.mat('rug:'+c1+c2,'rug',[c1,c2],60,{}),[x0,0.3,z1],[x1,0.3,z1],[x1,0.3,z0],[x0,0.3,z0]); };
+KIT.rug=function(K,x0,z0,x1,z1,c1,c2){ K.S.quad(GX.mat('rug:'+c1+c2,'rug',[c1,c2],60,{}),[x0,0.3,z1],[x1,0.3,z1],[x1,0.3,z0],[x0,0.3,z0],{uv:[0,0,1,1]}); };
 // a cushion where Nine starts again (a checkpoint)
-KIT.cushion=function(K,x,z,col){ const B=K.B, c=col||'#7a6a8c'; B.cyl(GX.mat('cpcushion:'+c,'fabric',[c],40,{}),x,0,z,18,16,7,16,{}); B.cyl(GX.plain('cpbutton','#d8c8a0'),x,7,z,2.5,2.5,0.6,8,{}); };
+KIT.cushion=function(K,x,z,col){
+  const B=K.B, c=col||'#7a6a8c';
+  B.cyl(GX.mat('cpcushion:'+c,'fabric',[c],40,{}),x,0,z,18,16,7,16,{});
+  B.cyl(GX.plain('cpbutton','#d8c8a0'),x,4,z,18,18,1.4,16,{open:true});
+  K.W.cpObj.push({x,z,y:7.6});
+};
 KIT.lightSwitch=function(K,x,y){ K.B.box(GX.plain('switch','#e8e4dc'),x-3,y-4,0,x+3,y+4,1.5,{ao:1}); };
 KIT.clock=function(K,x,y,r){ const B=K.B; B.cyl(GX.plain('clockface','#f0ead8'),x,0,0,r,r,2,16,{rot:0}); };
 // stairs of boxes, for things to climb: from (x0,z0), each step w wide, h higher
@@ -262,8 +344,24 @@ KIT.railing=function(K,x0,x1,z,h,col){ const m=GX.plain('railing:'+(col||'#6a707
   for(let x=x0;x<=x1;x+=24) K.B.box(m,x-1.2,0,z-1.2,x+1.2,h,z+1.2,{ao:1}); K.solid(x0,z-3,x1,z+3,h+40); };
 // a puddle: an uneven dark shape that shines (one of four shapes, by where it is)
 KIT.puddle=function(K,x,z,w,d){ const v=Math.abs(Math.round(x*3+z*7))%4;
-  const r=GX.decal('puddle'+v,64,40,(c,W,H)=>{ c.clearRect(0,0,W,H); c.fillStyle='#10141c'; let sd=v*977+13; const rn=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
-    for(let i=0;i<7;i++){ c.beginPath(); c.ellipse(W*(0.22+rn()*0.56),H*(0.3+rn()*0.4),W*(0.12+rn()*0.16),H*(0.16+rn()*0.18),0,0,7); c.fill(); } });
+  const r=GX.decal('puddle'+v,64,40,(c,W,H)=>{
+    const rn=GX.rng(v*977+13);
+    c.fillStyle='#151d31';
+    for(let i=0;i<7;i++){
+      const x=Math.round(W*(0.22+rn()*0.56)), y=Math.round(H*(0.3+rn()*0.4));
+      const a=7+Math.floor(rn()*10), b=6+Math.floor(rn()*7);
+      for(let j=-b;j<=b;j++){
+        const k=Math.round(a*Math.sqrt(1-j*j/(b*b)));
+        c.fillRect(x-k,y+j,2*k+1,1);
+      }
+    }
+    // Reflected, broken bands of light. Clip them to this puddle's silhouette.
+    c.globalCompositeOperation='source-atop';
+    for(let i=0;i<17;i++){
+      c.fillStyle=i%4?'#334260':'#667995';
+      c.fillRect(Math.floor(rn()*W),Math.floor(rn()*H),2+Math.floor(rn()*11),1);
+    }
+  });
   K.S.quad(GX.decalMat('wet'),[x-w,0.25,z+d],[x+w,0.25,z+d],[x+w,0.25,z-d],[x-w,0.25,z-d],{uv:r}); };
 KIT.manhole=function(K,x,z){ K.S.cyl(GX.mat('manhole','grate',['#4a4a4e',{hole:'#2a2a2c'}],20,{}),x,0,z,15,15,0.3,14,{}); };
 })();

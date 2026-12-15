@@ -1,7 +1,6 @@
-// nekoNine EXTRA: the look. Pixel textures painted in code, lit dioramas (one shadowing key light,
-// a small pool of point lights handed to the nearest lamps), soft glows and sparks in batches, rain,
-// and a short chain after the picture: a glow round bright things, a shallow focus at the top and the
-// bottom of the screen, the film's colour and grain. Nothing here knows about the game.
+// nekoNine EXTRA: the pixel plate. Code-painted materials and batched sprites,
+// one shadow-casting key, local lamps, camera-snapped low-res light and ink.
+// This file only takes care of the picture, never game state or hit tests.
 (function(){
 'use strict';
 const T=window.THREE, TAU=Math.PI*2;
@@ -49,9 +48,10 @@ const PAINT={
     for(let b=0;b<64/H;b++){ const k=0.9+p.r()*0.2, c=mul(B,k), y0=b*H;
       p.rect(0,y0,64,H,c);
       for(let i=0;i<3;i++){ const gy=y0+1+Math.floor(p.r()*(H-2)), gx=Math.floor(p.r()*64), gl=6+Math.floor(p.r()*18); for(let x=0;x<gl;x++) p.k(gx+x,gy,0.9); }
-      p.hl(0,y0,64,mul(c,1.08)); p.hl(0,y0+H-1,64,mul(c,0.74));
+      // A two-texel bevel survives the slanted floor's mip level.
+      p.hl(0,y0,64,mul(c,1.18)); p.hl(0,y0+H-2,64,mul(c,0.86)); p.hl(0,y0+H-1,64,mul(c,0.48));
       const j=Math.floor(p.r()*64), j2=(j+24+Math.floor(p.r()*16))%64;
-      for(const jx of o.long?[j]:[j,j2]){ p.vl(jx,y0,H-1,mul(c,0.72)); p.vl(jx+1,y0,H-1,mul(c,1.05)); }
+      for(const jx of o.long?[j]:[j,j2]){ p.vl(jx,y0,H-1,mul(c,0.48)); p.vl(jx+1,y0,H-1,mul(c,1.12)); }
       if(o.nails){ p.set(j+3,y0+2,mul(c,0.55)); p.set(j+3,y0+H-3,mul(c,0.55)); } }
     return p.noise(0.06); },
   // square tiles with grout lines; n to a side in 32 pixels
@@ -59,7 +59,7 @@ const PAINT={
     for(let ty=0;ty<n;ty++) for(let tx=0;tx<n;tx++){ const c=mul(B,0.94+p.r()*0.1); p.rect(tx*s,ty*s,s,s,c);
       p.hl(tx*s,ty*s+1,s-1,mul(c,1.07)); p.vl(tx*s+1,ty*s+1,s-2,mul(c,1.05));
       if(o.speck) for(let i=0;i<o.speck;i++) p.k(tx*s+2+p.r()*(s-3),ty*s+2+p.r()*(s-3),0.85); }
-    for(let i=0;i<n;i++){ p.hl(0,i*s,32,G); p.vl(i*s,0,32,G); }
+    for(let i=0;i<n;i++){ p.hl(0,i*s,32,mul(G,0.78)); p.vl(i*s,0,32,mul(G,0.78)); }
     return p.noise(o.noise||0.04); },
   plaster(base,o){ o=o||{}; const p=new Pix(32,32,o.seed||13).fill(base); p.noise(0.07); p.blot(3,5,0.05); return p; },
   // wallpaper: soft vertical stripes and a little repeated mark
@@ -100,9 +100,21 @@ const PAINT={
     for(let y=0;y<32;y++) for(let x=0;x<32;x++) if(y%2===0) p.k(x,y,0.9);
     for(let x=0;x<32;x++){ p.set(x,0,hex('#3a3426')); p.set(x,1,hex('#4a4232')); }
     return p.noise(0.05); },
-  rug(c1,c2,o){ o=o||{}; const p=new Pix(32,32,o.seed||22).fill(c1), C2=hex(c2);
-    for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.abs(((x+16)%32)-16)+Math.abs(((y+16)%32)-16); if(d%8===0||d%8===1) p.tint(x,y,C2,0.7); }
-    return p.noise(0.1); },
+  // One woven piece, not a crop of a repeating tile. Preserve whole
+  // diamonds at the corners and a double selvedge along the edge.
+  rug(c1,c2,o){
+    const p=new Pix(160,96,(o&&o.seed)||22), yarn=hex(c1);
+    const base=mul(yarn,0.72), thread=mul(hex(c2),1.16);
+    for(let y=0;y<p.h;y++) for(let x=0;x<p.w;x++){
+      const edge=Math.min(x,y,p.w-1-x,p.h-1-y);
+      const dx=Math.abs(x%16-7.5), dy=Math.abs(y%16-7.5);
+      const stitch=dx+dy, accent=(dx<=1||dy<=1)&&stitch<=3;
+      const value=edge<2?0:edge<4?0.92:edge<6?0.17:edge<8?0.65:
+        stitch===7||stitch===8?0.75:accent?1:stitch<6?0.05:0.22;
+      p.set(x,y,mix(base,thread,value));
+    }
+    return p.noise(0.045);
+  },
   water(o){ o=o||{}; const p=new Pix(64,64,o.seed||23).fill(o.c||'#14303a');
     for(let i=0;i<22;i++){ const x=p.r()*64, y=p.r()*64, l=3+p.r()*7; for(let s=0;s<l;s++) p.tint(x+s,y,'#8fd0d8',0.35+p.r()*0.2); }
     return p.noise(0.08); },
@@ -133,7 +145,7 @@ let maxAniso=1;
 function texOf(pix,o){ o=o||{};
   const t=new T.CanvasTexture(pix.canvas());
   t.colorSpace=T.SRGBColorSpace; t.magFilter=T.NearestFilter; t.minFilter=o.smooth?T.LinearMipmapLinearFilter:T.NearestMipmapLinearFilter;
-  t.wrapS=t.wrapT=T.RepeatWrapping; t.anisotropy=Math.min(4,maxAniso); t.generateMipmaps=true; return t; }
+  t.wrapS=t.wrapT=T.RepeatWrapping; t.anisotropy=o.smooth?Math.min(4,maxAniso):1; t.generateMipmaps=true; return t; }
 GX.texOf=texOf;
 // a material: a painter (name and its arguments), the world size one repeat of it covers, and how
 // it takes the light. Kept by key, so asking twice gives the same one.
@@ -258,6 +270,7 @@ BP.card=function(m,x,y,z,hw,hh,uv,o){ o=o||{};
 BP.build=function(parent,o){
   o=o||{}; const out=[];
   for(const [m,b] of this.parts){ if(!b.p.length) continue;
+    if(m.isMeshLambertMaterial||m.isMeshPhongMaterial) m.onBeforeCompile=paintLight;
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(b.p,3)); g.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(b.u,2)); g.setAttribute('color',new T.Float32BufferAttribute(b.c,3));
@@ -275,7 +288,7 @@ GX.Builder=Builder;
 // call each, however many quads), rebuilt every frame.
 const FXS=[256,256];
 const FX={SOFT:[0,0,64,64],SQ:[72,8,48,48],FADE:[128,0,64,64],RING:[192,0,64,64],BEAM:[0,64,64,64],STAR:[64,64,64,64],STREAK:[128,64,64,64],CONE:[192,64,64,64],
-  PANE:[0,128,64,64],PANE2:[64,128,64,64],LEAF:[128,128,64,64],DISC:[192,128,64,64],SHAFT:[0,192,64,64],GLINT:[64,192,64,64]};
+  PANE:[0,128,64,64],PANE2:[64,128,64,64],LEAF:[128,128,64,64],DISC:[192,128,64,64],SHAFT:[0,192,64,64],GLINT:[64,192,64,64],PAW:[128,192,64,64],RAIN:[192,192,64,64]};
 GX.FX=FX;
 let fxTex=null;
 function makeFxTex(){
@@ -318,7 +331,16 @@ function makeFxTex(){
   // a glint: a thin bright cross (on glass, water, metal)
   const gl=x.createRadialGradient(96,224,0,96,224,8); gl.addColorStop(0,'rgba(255,255,255,1)'); gl.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=gl; x.fillRect(80,208,32,32);
   for(const [ww,hh,aa] of [[60,2,0.6],[2,40,0.5]]){ const lg=x.createRadialGradient(96,224,0,96,224,30); lg.addColorStop(0,'rgba(255,255,255,'+aa+')'); lg.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=lg; x.fillRect(96-ww/2,224-hh/2,ww,hh); }
-  const t=new T.CanvasTexture(c); t.generateMipmaps=false; t.minFilter=T.LinearFilter; t.magFilter=T.LinearFilter; return t;
+  // Paw print and stepped raindrop, painted to integer texels in the two
+  // remaining cells. Upright on screen = toward -z when laid on the floor.
+  x.fillStyle='#fff';
+  const beans=['..##.##..','..##.##..','##.....##','##.###.##','..#####..','.#######.','.#######.','..##.##..'];
+  beans.forEach((row,y)=>{ for(let i=0;i<row.length;i++) if(row[i]==='#') x.fillRect(129+7*i,196+7*y,7,7); });
+  for(let i=0;i<8;i++){
+    x.fillStyle='rgba(255,255,255,'+[0.16,0.27,0.4,0.55,0.7,0.84,1,0.72][i]+')';
+    x.fillRect(204,192+i*8,40,8);
+  }
+  const t=new T.CanvasTexture(c); t.generateMipmaps=false; t.minFilter=t.magFilter=T.NearestFilter; return t;
 }
 // a batch of quads, rebuilt each frame
 function Dyn(scene,max,add,order){
@@ -344,7 +366,7 @@ DP.q=function(x,y,z,rx,ry,rz,ux,uy,uz,r,g,b,a,cell){
 };
 // facing the camera (it only slides, so "facing" is the same everywhere): BB_UY/UZ is screen-up
 let BB_UY=1, BB_UZ=0;
-DP.bb=function(x,y,z,s,r,g,b,a,cell,sy){ const h=s*(sy||1); this.q(x,y,z,s,0,0,0,BB_UY*h,BB_UZ*h,r,g,b,a,cell); };
+DP.bb=function(x,y,z,s,r,g,b,a,cell,sy){ const h=s*(sy||1); this.q(x,y,z,s,0,0,SLANT*BB_UZ*h,BB_UY*h,BB_UZ*h,r,g,b,a,cell); };
 // lying on the floor, w across and d deep, turned by ang
 DP.fl=function(x,y,z,w,d,r,g,b,a,cell,ang){
   if(!ang){ this.q(x,y,z,w,0,0,0,0,-d,r,g,b,a,cell); return; }
@@ -400,33 +422,60 @@ GX.stepParts=function(dt){
 GX.drawParts=function(D,A){
   for(const p of PARTS){ if(p.life<=0) continue;
     const K=p.k, f=Math.min(1,p.life/(p.max*0.45)), big=K===PKIND.puff||K===PKIND.air||K===PKIND.steam||K===PKIND.shadow, s=p.s*(K.sq?1:0.55+0.45*f)*(big?1.6-0.6*f:1);
-    const b=K.add?A:D, a=K.a*f, c=p.c;
-    if(K.sq){ const cs=Math.cos(p.rot)*s*0.5, sn=Math.sin(p.rot)*s*0.5; b.q(p.x,p.y,p.z,cs,sn*BB_UY,sn*BB_UZ,-sn,cs*BB_UY,cs*BB_UZ,c[0],c[1],c[2],a,FX.SQ); }
-    else b.bb(p.x,p.y,p.z,s,c[0],c[1],c[2],a,K.star?FX.STAR:FX.SOFT);
+    // Keep the flight continuous; snap the cel, not the underlying motion.
+    const b=K.add?A:D, a=K.a*Math.ceil(f*5)/5, c=p.c;
+    if(K.sq){
+      const rot=Math.round(p.rot/(TAU/8))*(TAU/8), size=Math.max(1.2,Math.round(s)*0.5);
+      const cs=Math.cos(rot)*size, sn=Math.sin(rot)*size, length=K===PKIND.feather||K===PKIND.leaf?1.7:1;
+      b.q(p.x,p.y,p.z,cs,sn*BB_UY,sn*BB_UZ,-sn*length,cs*length*BB_UY,cs*length*BB_UZ,c[0],c[1],c[2],a,FX.SQ);
+    } else if(K.star||K===PKIND.glow||K===PKIND.blue){
+      b.bb(p.x,p.y,p.z,Math.max(3,Math.round(s*1.3)),c[0],c[1],c[2],a,FX.STAR);
+    } else if(big) b.bb(p.x,p.y,p.z,Math.round(s),c[0],c[1],c[2],a,FX.SOFT);
+    else b.bb(p.x,p.y,p.z,Math.max(1.2,Math.round(s*0.45)),c[0],c[1],c[2],a*(K.add?1:0.65),K.add?FX.SQ:FX.DISC);
   }
 };
 GX.clearParts=function(){ for(const p of PARTS) p.life=0; };
 
 // ---------------------------------------------------------------- rain
 // Streaks round the camera, falling and slanting with the wind; where one lands, a small ring.
-const RAIN={on:0,drops:[],rings:[],wind:0};
-for(let i=0;i<320;i++) RAIN.drops.push({x:Math.random()*1400,y:Math.random()*420,z:Math.random()*700-260,v:900+Math.random()*350});
+const RAIN={on:0,drops:[],rings:[],wind:0,seed:rng(42)};
+GX.rainFloor=()=>true; // overridden by the game: the entire ripple must fit on solid floor
+for(let i=0;i<320;i++) RAIN.drops.push({x:0,y:0,z:0,v:0});
 for(let i=0;i<70;i++) RAIN.rings.push({x:0,z:0,t:9,y:0});
 let ringI=0;
-GX.rain=function(level,wind){ RAIN.on=level||0; RAIN.wind=wind||0; };
-GX.drawRain=function(A,dt,cx,cz,tint){
+GX.rain=function(level,wind){
+  RAIN.on=level||0; RAIN.wind=wind||0; RAIN.seed=rng(42); ringI=0;
+  for(const d of RAIN.drops) d.v=0;
+  for(const r of RAIN.rings) r.t=9;
+};
+GX.drawRain=function(A,dt,cx,cz,tint,quality){
   if(!RAIN.on) return;
-  const n=Math.floor(RAIN.drops.length*Math.min(1,RAIN.on/2)), c=tint||[0.55,0.62,0.85], x0=cx-700, wv=RAIN.wind;
+  const density=quality===0?0.5:quality===1?0.75:1;
+  const n=Math.floor(RAIN.drops.length*density*Math.min(1,RAIN.on/2)), c=tint||[0.55,0.62,0.85], x0=cx-700, wv=RAIN.wind, rnd=RAIN.seed;
   for(let i=0;i<n;i++){ const d=RAIN.drops[i];
+    if(!d.v){ d.v=840+rnd()*320; d.x=x0+rnd()*1400; d.z=cz-330+rnd()*700; d.y=rnd()*420; }
     d.y-=d.v*dt; d.x+=wv*dt;
     d.x=((d.x-x0)%1400+1400)%1400+x0;
     const gy=GX.groundAt(d.x,d.z);
-    if(d.y<Math.max(gy,-220)){ if(gy>-50&&i%2===0&&d.z>-40){ const r=RAIN.rings[ringI=(ringI+1)%RAIN.rings.length]; r.x=d.x; r.z=d.z; r.y=gy+0.6; r.t=0; }
-      d.y=380+Math.random()*80; d.z=cz-330+Math.random()*700; d.x=x0+Math.random()*1400; }
-    const L=16+d.v*0.012;
-    A.q(d.x,d.y,d.z,0.55,0,0,-wv*0.012,L,0,c[0],c[1],c[2],0.32,FX.STREAK);
+    if(d.y<Math.max(gy,-220)){
+      // Narrow rails and poles have collision tops high above the floor.
+      // Never project their hit rings onto the skyline or straddle an opening.
+      if(gy===0&&i%2===0&&GX.rainFloor(d.x,d.z)){
+        const r=RAIN.rings[ringI=(ringI+1)%RAIN.rings.length];
+        r.x=d.x; r.z=d.z; r.y=0.8; r.t=0;
+      }
+      d.y=380+rnd()*80; d.z=cz-330+rnd()*700; d.x=x0+rnd()*1400;
+    }
+    // A short, stepped glint survives minification. Keep near drops faint across the cat.
+    const L=d.v>1000?11:8;
+    A.q(d.x,d.y,d.z,1.25,0,0,-wv*L/d.v,L,0,c[0],c[1],c[2],d.z>cz?0.13:0.2,FX.RAIN);
   }
-  for(const r of RAIN.rings){ if(r.t>0.35) continue; r.t+=dt; const k=r.t/0.35; A.fl(r.x,r.y,r.z,2+9*k,1+4.5*k,c[0]*1.2,c[1]*1.2,c[2]*1.2,0.5*(1-k),FX.RING); }
+  for(const r of RAIN.rings){
+    if(r.t>=0.32) continue; r.t+=dt;
+    if(!GX.rainFloor(r.x,r.z)||GX.groundAt(r.x,r.z)!==0){ r.t=9; continue; }
+    const cell=Math.min(4,Math.floor(r.t/0.08));
+    A.fl(r.x,r.y,r.z,4+cell*2,3+cell*2,c[0],c[1],c[2],0.3-0.075*cell,FX.RING);
+  }
 };
 
 // ---------------------------------------------------------------- the lamps
@@ -456,7 +505,11 @@ GX.setLook=function(look){
   const f=look.fill||{}; L.fillCol=lin(f.color||'#8a9ad8'); L.fillI=f.i||0; const fd=f.dir||[0.15,0.45,1];
   L.fill.color.setRGB(L.fillCol[0],L.fillCol[1],L.fillCol[2]); L.fill.intensity=L.fillI; L.fill.position.set(fd[0]*100,fd[1]*100,fd[2]*100); L.fill.target.position.set(0,0,0);
   L.decay=look.decay||1.5; for(const p of L.pool) p.decay=L.decay;
+  // The darkest rooms need reflected moonlight on horizontal surfaces.
+  // Keep vertical pit faces, distant buildings and empty space dark.
+  moon.value=Math.min(1,Math.max(0,(0.7-L.keyI)*2.1));
   L.src.length=0;
+  for(const p of L.pool){ p.userData.src=null; p.userData.w=0; p.intensity=0; }
 };
 // a light: x,y,z, colour (hex), strength, reach; o.flick: how much it flickers; o.on: a function or bool
 GX.addLight=function(x,y,z,color,i,range,o){ const s=Object.assign({x,y,z,col:lin(color),i,range:range||500,flick:0,on:true,ph:Math.random()*10,cur:0},o||{}); L.src.push(s); return s; };
@@ -469,12 +522,12 @@ GX.updateLights=function(fx,fy,fz,dt,t){
   const k=L.key, D=L.keyDir, dist=900;
   k.position.set(fx+D[0]*dist,fy+D[1]*dist,fz+D[2]*dist); k.target.position.set(fx,fy,fz);
   const sc=k.shadow.camera; sc.left=-L.halfW; sc.right=L.halfW; sc.top=L.halfH; sc.bottom=-L.halfH; sc.near=200; sc.far=1900;
-  const texel=(2*L.halfW)/L.shadowSize;
+  const texel=(2*L.halfW)/L.shadowSize, row=(2*L.halfH)/L.shadowSize;
   // snap: move the focus to the shadow map's grid, measured across the light's own axes
   const up=Math.abs(D[1])>0.99?[0,0,1]:[0,1,0];
   let rx=up[1]*D[2]-up[2]*D[1], ry=up[2]*D[0]-up[0]*D[2], rz=up[0]*D[1]-up[1]*D[0]; const rl=Math.hypot(rx,ry,rz)||1; rx/=rl; ry/=rl; rz/=rl;
   const ux=D[1]*rz-D[2]*ry, uy=D[2]*rx-D[0]*rz, uz=D[0]*ry-D[1]*rx;
-  const pr=fx*rx+fy*ry+fz*rz, pu=fx*ux+fy*uy+fz*uz, sr=Math.round(pr/texel)*texel-pr, su=Math.round(pu/texel)*texel-pu;
+  const pr=fx*rx+fy*ry+fz*rz, pu=fx*ux+fy*uy+fz*uz, sr=Math.round(pr/texel)*texel-pr, su=Math.round(pu/row)*row-pu;
   const ox=rx*sr+ux*su, oy=ry*sr+uy*su, oz=rz*sr+uz*su;
   k.position.x+=ox; k.position.y+=oy; k.position.z+=oz; k.target.position.x+=ox; k.target.position.y+=oy; k.target.position.z+=oz;
   sc.updateProjectionMatrix();
@@ -511,94 +564,316 @@ GX.lightAt=function(x,y,z,out){
 };
 GX.extraLight=[];
 
-// ---------------------------------------------------------------- the picture after the picture
-const VS='varying vec2 vUv; void main(){ vUv=position.xy*0.5+0.5; gl_Position=vec4(position.xy,0.0,1.0); }';
-const FS_DOWN=`uniform sampler2D tSrc; uniform vec2 texel; varying vec2 vUv;
-void main(){ vec3 c=texture2D(tSrc,vUv+texel*vec2(-1.0,-1.0)).rgb+texture2D(tSrc,vUv+texel*vec2(1.0,-1.0)).rgb+texture2D(tSrc,vUv+texel*vec2(-1.0,1.0)).rgb+texture2D(tSrc,vUv+texel*vec2(1.0,1.0)).rgb;
-  gl_FragColor=vec4(c*0.25,1.0); }`;
-const FS_THR=`uniform sampler2D tSrc; uniform float thr; uniform float knee; varying vec2 vUv;
-void main(){ vec3 c=texture2D(tSrc,vUv).rgb; float l=max(c.r,max(c.g,c.b)); float s=clamp(l-thr+knee,0.0,2.0*knee); s=s*s/(4.0*knee+1e-4);
-  c*=max(s,l-thr)/max(l,1e-4); gl_FragColor=vec4(min(c,vec3(40.0)),1.0); }`;
-const FS_BLUR=`uniform sampler2D tSrc; uniform vec2 dir; varying vec2 vUv;
-void main(){ vec3 c=texture2D(tSrc,vUv).rgb*0.2270270270;
-  c+=(texture2D(tSrc,vUv+dir*1.3846153846).rgb+texture2D(tSrc,vUv-dir*1.3846153846).rgb)*0.3162162162;
-  c+=(texture2D(tSrc,vUv+dir*3.2307692308).rgb+texture2D(tSrc,vUv-dir*3.2307692308).rgb)*0.0702702703;
-  gl_FragColor=vec4(c,1.0); }`;
-const FS_COMP=`uniform sampler2D tMain; uniform sampler2D tDof; uniform sampler2D tB1; uniform sampler2D tB2;
-uniform vec2 res; uniform float time; uniform float focusY; uniform float band; uniform float rampT; uniform float rampB; uniform float dofT; uniform float dofB;
-uniform float bloom1; uniform float bloom2; uniform float exposure; uniform float sat; uniform float contrast; uniform float vig; uniform float grain;
-uniform vec3 tint; uniform vec3 lift; uniform vec3 flash; uniform float fade;
-varying vec2 vUv;
-vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
-vec3 toSRGB(vec3 c){ return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c)); }
-float hash(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
-void main(){
-  vec3 col=texture2D(tMain,vUv).rgb;
-  float dy=vUv.y-focusY;
-  float f=dy>0.0?dofT*smoothstep(band,band+rampT,dy):dofB*smoothstep(band,band+rampB,-dy);
-  col=mix(col,texture2D(tDof,vUv).rgb,clamp(f,0.0,1.0));
-  col+=texture2D(tB1,vUv).rgb*bloom1+texture2D(tB2,vUv).rgb*bloom2;
-  col=col*exposure*tint+flash;
-  col=aces(col);
-  float l=dot(col,vec3(0.2126,0.7152,0.0722));
-  col=mix(vec3(l),col,sat);
-  col=clamp((col-0.5)*contrast+0.5,0.0,1.0);
-  col+=lift*(1.0-col)*(1.0-col);
-  vec2 q=(vUv-0.5)*vec2(res.x/res.y,1.0);
-  col*=1.0-vig*smoothstep(0.42,1.15,length(q)*1.18);
-  col*=1.0-fade;
-  col=toSRGB(clamp(col,0.0,1.0));
-  col+=(hash(vUv*res+fract(time*7.13)*vec2(91.7,37.3))-0.5)*grain;
-  gl_FragColor=vec4(col,1.0);
-}`;
-function Post(renderer){
-  this.r=renderer; const gl=renderer.getContext(), w2=renderer.capabilities.isWebGL2;
-  const ext=n=>{ try{ return !!gl.getExtension(n); }catch(_){ return false; } };
-  this.float=w2?(ext('EXT_color_buffer_float')||ext('EXT_color_buffer_half_float')):(ext('OES_texture_half_float')&&ext('EXT_color_buffer_half_float'));
-  this.type=this.float?T.HalfFloatType:T.UnsignedByteType;
-  this.msaa=w2?4:0;
-  this.scene=new T.Scene(); this.cam=new T.OrthographicCamera(-1,1,1,-1,0,1);
-  const g=new T.BufferGeometry(); g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0, 3,-1,0, -1,3,0],3));
-  this.quad=new T.Mesh(g,null); this.quad.frustumCulled=false; this.scene.add(this.quad);
-  const M=(fs,u)=>new T.ShaderMaterial({vertexShader:VS,fragmentShader:fs,uniforms:u,depthTest:false,depthWrite:false});
-  this.mDown=M(FS_DOWN,{tSrc:{value:null},texel:{value:new T.Vector2()}});
-  this.mThr=M(FS_THR,{tSrc:{value:null},thr:{value:1},knee:{value:0.5}});
-  this.mBlur=M(FS_BLUR,{tSrc:{value:null},dir:{value:new T.Vector2()}});
-  this.mComp=M(FS_COMP,{tMain:{value:null},tDof:{value:null},tB1:{value:null},tB2:{value:null},res:{value:new T.Vector2(1,1)},time:{value:0},
-    focusY:{value:0.45},band:{value:0.1},rampT:{value:0.32},rampB:{value:0.4},dofT:{value:0.8},dofB:{value:0.55},bloom1:{value:0.5},bloom2:{value:0.35},
-    exposure:{value:1},sat:{value:1},contrast:{value:1.04},vig:{value:0.42},grain:{value:0.035},tint:{value:new T.Vector3(1,1,1)},lift:{value:new T.Vector3(0,0,0)},flash:{value:new T.Vector3(0,0,0)},fade:{value:0}});
-  this.targets=[]; this.samples=0; this.w=0; this.h=0;
-}
-Post.prototype.mk=function(w,h){ const t=new T.WebGLRenderTarget(w,h,{type:this.type,depthBuffer:false,stencilBuffer:false});
-  t.texture.minFilter=T.LinearFilter; t.texture.magFilter=T.LinearFilter; t.texture.generateMipmaps=false; this.targets.push(t); return t; };
-Post.prototype.setSize=function(w,h,samples){
-  if(w===this.w&&h===this.h&&samples===this.samples&&this.main) return;
-  for(const t of this.targets) t.dispose(); this.targets=[];
-  this.w=w; this.h=h; this.samples=samples;
-  this.main=new T.WebGLRenderTarget(w,h,{type:this.type,samples:samples,depthBuffer:true,stencilBuffer:false}); this.main.texture.minFilter=T.LinearFilter; this.main.texture.generateMipmaps=false; this.targets.push(this.main);
-  const qw=Math.max(1,Math.ceil(w/4)), qh=Math.max(1,Math.ceil(h/4)), ew=Math.max(1,Math.ceil(w/8)), eh=Math.max(1,Math.ceil(h/8));
-  this.q1=this.mk(qw,qh); this.q2=this.mk(qw,qh); this.b1=this.mk(qw,qh); this.b2=this.mk(qw,qh); this.c1=this.mk(ew,eh); this.c2=this.mk(ew,eh);
-  this.mComp.uniforms.res.value.set(w,h);
+// ---------------------------------------------------------------- the pixel plate
+// Orthographic cabinet projection. X and vertical edges stay straight; 3 pixels
+// into the floor mean one pixel across it. No vertex-by-vertex rounding of boxes
+// (it would open seams). Instead the camera moves in whole projected pixels.
+const INCLINE=0.6, UP=0.8, SLANT=INCLINE/3;
+const raster=new T.Vector2(1,1), origin=new T.Vector2(), snappedAim=new T.Vector3();
+GX.tilt=Math.atan2(INCLINE,UP);
+
+GX.grid=function(width,height,dpr,level){
+  const px=Math.max(1,Math.round(width*dpr)), py=Math.max(1,Math.round(height*dpr));
+  const aim=[194,252,326][level];
+  // The last enlarged pixel may run past the right/bottom edge. Crop it rather
+  // than fitting a fractional number of pixels into the display.
+  const scale=Math.max(1,Math.round(Math.min(px/1.9,py)/aim),
+    Math.ceil(px/[472,608,800][level]), Math.ceil(py/600));
+  return {w:Math.ceil(px/scale),h:Math.ceil(py/scale),scale};
 };
-Post.prototype.pass=function(m,target){ this.quad.material=m; this.r.setRenderTarget(target); this.r.render(this.scene,this.cam); };
-Post.prototype.blur=function(a,b,spread){ const m=this.mBlur, u=m.uniforms;
-  u.tSrc.value=a.texture; u.dir.value.set(spread/a.width,0); this.pass(m,b);
-  u.tSrc.value=b.texture; u.dir.value.set(0,spread/a.height); this.pass(m,a); };
-Post.prototype.render=function(scene,cam,P){
-  const r=this.r;
-  r.setRenderTarget(this.main); r.render(scene,cam);
-  const d=this.mDown.uniforms; d.tSrc.value=this.main.texture; d.texel.value.set(1/this.w,1/this.h); this.pass(this.mDown,this.q1);
-  const t=this.mThr.uniforms; t.tSrc.value=this.q1.texture; t.thr.value=P.thr; t.knee.value=P.knee; this.pass(this.mThr,this.b1);
-  this.blur(this.q1,this.q2,1.25);
-  this.blur(this.b1,this.b2,1.0);
-  d.tSrc.value=this.b1.texture; d.texel.value.set(0.5/this.b1.width,0.5/this.b1.height); this.pass(this.mDown,this.c1);
-  this.blur(this.c1,this.c2,1.5); this.blur(this.c1,this.c2,2.5);
-  const u=this.mComp.uniforms;
-  u.tMain.value=this.main.texture; u.tDof.value=this.q1.texture; u.tB1.value=this.b1.texture; u.tB2.value=this.c1.texture;
-  for(const k in P){ if(u[k]===undefined) continue; const v=P[k]; if(Array.isArray(v)) u[k].value.set(v[0],v[1],v[2]); else u[k].value=v; }
-  this.pass(this.mComp,null);
+GX.frameCamera=function(cam,x,y,z,distance){
+  const unit=2*Math.tan(Math.PI/12)*distance/raster.y;
+  origin.set(Math.round((x-SLANT*z)/unit-raster.x/2),
+             Math.round((UP*y-INCLINE*z)/unit-raster.y/2));
+  z=Math.round(z/unit)*unit;
+  const cx=(origin.x+raster.x/2)*unit+SLANT*z;
+  const cy=((origin.y+raster.y/2)*unit+INCLINE*z)/UP;
+  cam.position.set(cx,cy+INCLINE*distance,z+UP*distance);
+  cam.rotation.x=-GX.tilt;
+  cam.right=unit*raster.x/2; cam.left=-cam.right;
+  cam.top=unit*raster.y/2; cam.bottom=-cam.top;
+  cam.updateProjectionMatrix();
+  // ortho x' = x - SLANT*z in world axes (rather than leaning every lamp).
+  const p=cam.projectionMatrix.elements;
+  p[4]=SLANT*INCLINE/cam.right;
+  p[8]=-SLANT*UP/cam.right;
+  p[12]=p[8]*distance;
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  cam.updateMatrixWorld();
+  return snappedAim.set(cx,cy,z);
+};
+// Translate the entire cutout by its anchor's rounding error. Do NOT snap the
+// individual corners, change its UVs, the physics, or the shadow camera.
+GX.spriteInk=function(m){
+  const prepare=m.onBeforeCompile, key=m.customProgramCacheKey();
+  m.onBeforeCompile=function(shader,renderer){
+    prepare.call(this,shader,renderer);
+    shader.uniforms.nxRaster={value:raster};
+    shader.vertexShader='uniform vec2 nxRaster;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',`#include <project_vertex>
+      vec2 pivot=(projectionMatrix*modelViewMatrix[3]).xy;
+      vec2 px=(pivot*0.5+0.5)*nxRaster;
+      gl_Position.xy+=(floor(px+0.5)-px)*2.0/nxRaster;`);
+  };
+  m.customProgramCacheKey=()=>'pixel-cutout:'+key;
+  return m;
+};
+
+// A small deck of hand-picked ramps. Shared anchors keep rooms related. Mist
+// and moonlight lean blue, while sodium lamps, hot metal and signs stay distinct.
+// Build the nearest-colour cube once, NOT a search over every swatch per pixel.
+const RAMPS=[
+  '060712 0b0c1b 101327 171b34 202442 2d3353 3b4463 50597a 697494 8b99b3 a7b7cc c5d3de e2e8ed fffaf0',
+  '111126 1b1933 272140 382c50 4c3c63 654f77 806590 a689ad c6abc8 ead7de',
+  '111932 17254a 23366b 304d91 3b67b6 5587de 72a5ff 99c3ff c9e2ff eff9ff',
+  '111d29 152c42 19435d 205978 2b7898 389ec1 55c5e4 8be7f2 c4faff',
+  '0c1a23 122934 173c48 24575d 347273 49988c 62b9a1 8edbbb c8f6d8',
+  '142025 23332e 354a3b 4f6847 70895b 96ac68 bbd786 d8eeaa',
+  '231820 35232b 503430 694739 866244 a57d4c cd9c58 f4c26e ffdd97 fff2c7',
+  '281723 43232c 643232 894239 b05e40 d97b46 ff9f57 ffc487 ffe3bb',
+  '31132a 511f36 782e45 a23b4e cf4a56 ff5f5a ff8875 ffa599 ffd2bd',
+  '28132c 49213d 6f2e59 a33973 d85193 f47bb6 f5a7ce ffcfe8',
+  '1c1731 2c2452 443472 594895 7865bc 988ce5 b3b0fc e0dcff',
+  '1b1824 29242e 39333e 504651 675e69 857780 a99899 c6b4b1 e2d1c4 f9e8d9',
+  '10141d 1b202b 272f39 38434b 505a62 69757c 879298 a0adb2 bcc9c7 dbe1d9',
+  '161633 252346 3e3b67 54527e 696a93 7f85a6 9498b9',
+  '23132a 30182f 402036 50293d 653447 834357 a65b68',
+  '2d1a27 392130 492b35 593741 724755 935b63 ac7776',
+  '131b2b 22304a 313e56 414e68 5c6a83 6c7d9c 879db7',
+  '122c33 1a3b40 28504c 37625b 49766a 6a9681 93af99 b1c1ac',
+  '100e28 231749 382e77 295db5 248cef 16b6ff 73e1ff ffffff',
+  '50343b 64454c 80585d 926c69 ac846e cda078 efbd88',
+  '392932 523c44 725459 886861 977562 be9474 d5b691',
+  'fff06c ffd135 ef6350 9affb5 29efc7 4cdcff 2691ff ff8ceb'
+];
+const SWATCHES=RAMPS.flatMap(r=>r.split(' ').map(c=>hex('#'+c)));
+function makeCube(){
+  // 48 slices packed 6 across and 8 down (works on small WebGL canvases).
+  const n=48, d=new Uint8Array(n*n*n*4);
+  for(let b=0;b<n;b++) for(let g=0;g<n;g++) for(let r=0;r<n;r++){
+    const R=r*255/(n-1), G=g*255/(n-1), B=b*255/(n-1);
+    let best=Infinity, chosen;
+    for(let i=0;i<SWATCHES.length;i++){
+      const c=SWATCHES[i], x=R-c[0], y=G-c[1], z=B-c[2];
+      // Costly hue changes (especially jumping between warm and cool
+      // ramps) are worse than a small error in value.
+      const dist=0.26*x*x+0.51*y*y+0.23*z*z+0.22*((x-y)*(x-y)+(y-z)*(y-z));
+      if(dist<best){ best=dist; chosen=c; }
+    }
+    let pos=4*(r+(b%6)*n+6*n*(g+Math.floor(b/6)*n));
+    d[pos++]=chosen[0]; d[pos++]=chosen[1]; d[pos++]=chosen[2]; d[pos++]=255;
+  }
+  const t=new T.DataTexture(d,6*n,8*n,T.RGBAFormat,T.UnsignedByteType);
+  t.minFilter=t.magFilter=T.NearestFilter; t.generateMipmaps=false; t.needsUpdate=true;
+  return t;
+}
+
+// Material pass. Quantise incident diffuse light (not the paint or emissive
+// detail). A cool, three-value fill respects the actual face normals, so the
+// near edge of a wall still reads in low light, even on the cheapest tier.
+const moon={value:0};
+function paintLight(shader){
+  shader.uniforms.nxAnchor={value:origin};
+  shader.uniforms.nxMoon=moon;
+  shader.fragmentShader='uniform vec2 nxAnchor; uniform float nxMoon;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`
+    #include <aomap_fragment>
+    vec3 bounce=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
+    vec3 incoming=bounce/max(diffuseColor.rgb,vec3(0.002));
+    float v=max(max(incoming.r,incoming.g),incoming.b);
+    float stepL=floor(sqrt(v)*7.0+0.5)/7.0;
+    float tone=mix(1.0,stepL*stepL/max(v,0.001),0.65);
+    vec3 face=inverseTransformDirection(normal,viewMatrix);
+    float sky=floor(2.0*max(dot(face,vec3(-0.32,0.79,0.51)),0.0)+0.5);
+    vec3 fill=vec3(0.011,0.017,0.039)*(0.4+sky*0.65);
+    fill+=vec3(0.33,0.37,0.60)*nxMoon*max(face.y,0.0);
+    reflectedLight.directDiffuse=bounce*tone;
+    reflectedLight.indirectDiffuse=diffuseColor.rgb*fill;
+    #ifdef PHONG
+      // Break glossy vertical pools up into short, horizontal pixel runs.
+      // The gloss stays on wet surfaces only and follows the world, not time.
+      if(face.y>0.85){
+        vec2 p=floor(gl_FragCoord.xy+nxAnchor);
+        vec2 cell=vec2(floor((p.x+mod(p.y*7.0,13.0))/13.0),p.y);
+        vec3 h=fract(cell.xyx*vec3(0.1031,0.11369,0.13787));
+        h+=dot(h,h.yzx+19.19);
+        float glint=fract((h.x+h.y)*h.z);
+        reflectedLight.directSpecular*=0.69+0.23*step(0.16,glint)+0.42*step(0.79,glint);
+      }
+      reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(1.4));
+    #endif
+  `);
+}
+const VS='varying vec2 vUv; void main(){ vUv=position.xy*0.5+0.5; gl_Position=vec4(position.xy,0.0,1.0); }';
+// Only the highlights are diffused; artwork itself never goes through a blur.
+// Decimating *after* extraction keeps one-pixel sparks from disappearing.
+const GLOW=`
+  uniform sampler2D plate;
+  uniform float threshold;
+  uniform vec2 stepUV;
+  varying vec2 vUv;
+  vec3 pool(vec2 d){
+    vec3 a=texture2D(plate,vUv+d*stepUV).rgb;
+    return min(a,vec3(2.5))*smoothstep(threshold*0.45,threshold,max(max(a.r,a.g),a.b));
+  }
+  void main(){
+    gl_FragColor=vec4((pool(vec2(-1.0,-1.0))+pool(vec2(1.0,-1.0))+
+      pool(vec2(-1.0,1.0))+pool(vec2(1.0,1.0)))*0.25,1.0);
+  }`;
+const SPREAD=`
+  uniform sampler2D tSrc; uniform vec2 dir; varying vec2 vUv;
+  void main(){
+    vec3 c=texture2D(tSrc,vUv).rgb*0.227027;
+    c+=(texture2D(tSrc,vUv+dir*1.3846).rgb+texture2D(tSrc,vUv-dir*1.3846).rgb)*0.316216;
+    c+=(texture2D(tSrc,vUv+dir*3.2308).rgb+texture2D(tSrc,vUv-dir*3.2308).rgb)*0.070270;
+    gl_FragColor=vec4(c,1.0);
+  }`;
+const INK=`
+  uniform sampler2D plate, gloss, cube;
+  uniform vec2 stepUV, anchor;
+  uniform float depthUnits, bloom, exposure, sat, contrast, vig, fade;
+  uniform vec3 tint, lift, flash;
+  varying vec2 vUv;
+  #ifdef NX_Z
+    uniform highp sampler2D zPlate;
+    float depthAt(vec2 p){ return texture2D(zPlate,p).x; }
+  #else
+    // Legacy WebGL without a sampleable depth attachment: one-sided luma ink.
+    float depthAt(vec2 p){ return -dot(texture2D(plate,p).rgb,vec3(0.26,0.62,0.12)); }
+  #endif
+
+  // 4x4 ordered screen in *projected world pixels*, not a time-varying grain.
+  float bayer2(vec2 p){ return mod(2.0*p.x+3.0*p.y,4.0); }
+  float dither(vec2 p){
+    vec2 q=mod(floor(p),4.0);
+    return (4.0*bayer2(mod(q,2.0))+bayer2(floor(q*0.5))-7.5)/16.0;
+  }
+  vec3 swatch(vec3 c){
+    vec3 i=floor(clamp(c,0.0,1.0)*47.0+0.5);
+    vec2 cell=i.xy+48.0*vec2(mod(i.z,6.0),floor(i.z/6.0));
+    return texture2D(cube,(cell+0.5)/vec2(288.0,384.0)).rgb;
+  }
+  void main(){
+    vec2 x=vec2(stepUV.x,0.0), y=vec2(0.0,stepUV.y);
+    vec3 raw=texture2D(plate,vUv).rgb;
+    // In ortho, depth is linear. Opposite samples cancel the slope of an
+    // unbroken floor, so there is no false outline on glancing faces. Put
+    // the dark stroke on the *far* side, never inside thin rods or Nine.
+    float z=depthAt(vUv);
+    vec4 dn=(vec4(depthAt(vUv-x),depthAt(vUv+x),depthAt(vUv-y),depthAt(vUv+y))-z)*depthUnits;
+    float nearest=min(min(dn.x,dn.y),min(dn.z,dn.w));
+    float ink=smoothstep(2.0,3.5,-nearest);
+    float crease=smoothstep(1.25,2.1,max(-dn.x-dn.y,-dn.z-dn.w));
+    float rim=smoothstep(1.25,2.5,max(dn.w,dn.x))*(1.0-ink);
+    #ifdef NX_Z
+      // The far drop into a pit also gets a single cool pixel on its near lip.
+      float drop=max(max(dn.x,dn.y),max(dn.z,dn.w));
+      rim=max(rim,0.62*smoothstep(20.0,60.0,drop)*(1.0-ink));
+    #endif
+    // Leave hot light sources and the centre lines of warning beams alone.
+    float hot=smoothstep(0.32,1.0,max(max(raw.r,raw.g),raw.b));
+    ink=max(ink,crease*0.58)*(1.0-hot*0.8);
+    // A bright floor must not bleach the dark fur in front of it.
+    float gate=smoothstep(0.006,0.14,max(max(raw.r,raw.g),raw.b));
+    vec3 value=(raw+texture2D(gloss,vUv).rgb*bloom*(0.035+0.965*gate))*exposure*tint;
+    // Deep toe, long shoulder. Keep dim inks legible without making the night grey.
+    vec3 c=pow(max(value/(value+0.41),0.0),vec3(0.79));
+    c=mix(vec3(dot(c,vec3(0.26,0.62,0.12))),c,sat*1.38);
+    c=(c-0.24)*(1.0+(contrast-1.0)*0.62)+0.24;
+    c+=(sqrt(lift)*0.28+vec3(0.012,0.014,0.033))*(1.0-c)*(1.0-c);
+    c+=rim*(vec3(0.054,0.072,0.104)+0.12*c);
+    c=mix(c,vec3(0.025,0.03,0.075),ink*0.66);
+    vec2 q=(vUv-0.5)*vec2(1.45,1.0);
+    c*=1.0-vig*0.6*smoothstep(0.33,0.9,length(q));
+    // Flat ink inside the brightest marks. Cap flashes in the palette too.
+    float stipple=dither(gl_FragCoord.xy+anchor);
+    c+=stipple*mix(0.025,0.002,max(ink,hot))*smoothstep(0.0,0.02,max(max(raw.r,raw.g),raw.b));
+    c=mix(c,vec3(1.0),clamp(flash*1.2,0.0,1.0));
+    gl_FragColor=vec4(swatch(c)*(1.0-clamp(fade,0.0,1.0)),1.0);
+  }`;
+
+function Post(renderer){
+  this.r=renderer;
+  const gl=renderer.getContext(), gl2=renderer.capabilities.isWebGL2;
+  this.depth=gl2||!!gl.getExtension('WEBGL_depth_texture');
+  this.float=gl2&&!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
+  // One screen triangle reused by all passes. Keep renderer.info useful:
+  // count the world + shadows + post, rather than just the last triangle.
+  this.scene=new T.Scene(); this.cam=new T.OrthographicCamera(-1,1,1,-1,0,1);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
+  this.quad=new T.Mesh(g,null); this.quad.frustumCulled=false; this.scene.add(this.quad);
+  const make=(fs,u,defines)=>new T.ShaderMaterial({
+    vertexShader:VS,fragmentShader:fs,uniforms:u,defines:defines||{},depthTest:false,depthWrite:false
+  });
+  const stepUV={value:new T.Vector2()}, plate={value:null};
+  this.mGlow=make(GLOW,{plate,stepUV,threshold:{value:0.85}});
+  this.mSpread=make(SPREAD,{tSrc:{value:null},dir:{value:new T.Vector2()}});
+  this.mInk=make(INK,{
+    plate,stepUV,zPlate:{value:null},gloss:{value:null},cube:{value:makeCube()},anchor:{value:origin},
+    depthUnits:{value:1},bloom:{value:0},exposure:{value:1},sat:{value:1},contrast:{value:1},
+    vig:{value:0},fade:{value:0},flash:{value:new T.Vector3()},tint:{value:new T.Vector3()},
+    lift:{value:new T.Vector3()}
+  },this.depth?{NX_Z:1}:{});
+  this.targets=[]; this.info={colors:SWATCHES.length,depth:this.depth,passes:0};
+  renderer.info.autoReset=false;
+}
+Post.prototype.setSize=function(grid,level){
+  const {w,h,scale}=grid, info=this.info;
+  info.scale=scale;
+  if(info.w===w&&info.h===h&&info.level===level) return;
+  for(const t of this.targets) t.dispose();
+  this.targets.length=0;
+  Object.assign(info,{w,h,level,hdr:this.float});
+  raster.set(w,h);
+  const plate=new T.WebGLRenderTarget(w,h,{
+    type:info.hdr?T.HalfFloatType:T.UnsignedByteType,
+    minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:true,stencilBuffer:false
+  });
+  if(this.depth) plate.depthTexture=new T.DepthTexture(w,h,T.UnsignedIntType);
+  this.plate=plate; this.targets.push(plate);
+  const u=this.mInk.uniforms;
+  u.plate.value=plate.texture; u.zPlate.value=plate.depthTexture;
+  u.stepUV.value.set(1/w,1/h);
+  this.light=null; this.temp=null;
+  if(level){
+    const dim=level===2?3:4;
+    const halo=()=>{
+      const target=new T.WebGLRenderTarget(Math.ceil(w/dim),Math.ceil(h/dim),{
+        type:info.hdr?T.HalfFloatType:T.UnsignedByteType,
+        minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,stencilBuffer:false
+      });
+      this.targets.push(target); return target;
+    };
+    this.light=halo(); this.temp=halo();
+  }
+  u.gloss.value=this.light?this.light.texture:plate.texture;
+};
+Post.prototype.pass=function(material,target){
+  this.quad.material=material;
+  this.r.setRenderTarget(target); this.r.render(this.scene,this.cam);
+  this.info.passes++;
+};
+Post.prototype.render=function(scene,cam,look,flash,fade){
+  const r=this.r, t=this.light, u=this.mInk.uniforms;
+  r.info.reset(); this.info.passes=1;
+  r.setRenderTarget(this.plate); r.render(scene,cam);
+  if(t){
+    this.mGlow.uniforms.threshold.value=look.thr||0.85;
+    this.pass(this.mGlow,t);
+    const b=this.mSpread.uniforms;
+    b.tSrc.value=t.texture; b.dir.value.set(1/t.width,0); this.pass(this.mSpread,this.temp);
+    b.tSrc.value=this.temp.texture; b.dir.value.set(0,1/t.height); this.pass(this.mSpread,t);
+  }
+  u.depthUnits.value=this.depth?(cam.far-cam.near)*raster.y/(cam.top-cam.bottom):8;
+  u.bloom.value=t?(look.bloom===undefined?0.5:look.bloom)*0.42:0;
+  u.exposure.value=look.exposure||1; u.sat.value=look.sat===undefined?1:look.sat;
+  u.contrast.value=look.contrast||1.04; u.vig.value=look.vig===undefined?0.45:look.vig;
+  u.tint.value.fromArray(lin(look.tint||'#fff')); u.lift.value.fromArray(lin(look.lift||'#000'));
+  u.flash.value.fromArray(flash); u.fade.value=fade;
+  this.pass(this.mInk,null);
 };
 GX.Post=Post;
+
 
 // ---------------------------------------------------------------- setting up
 GX.init=function(canvas,o){
