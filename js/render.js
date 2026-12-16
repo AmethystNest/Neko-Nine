@@ -12,6 +12,8 @@ function rng(seed){ let s=seed>>>0||1; return ()=>{ s^=s<<13; s>>>=0; s^=s>>17; 
 function rect(g,c,x,y,w,h){ g.fillStyle=c; g.fillRect(x,y,w,h); }
 function line(g,c,lw,pts){ g.strokeStyle=c; g.lineWidth=lw; g.beginPath(); g.moveTo(pts[0],pts[1]); for(let i=2;i<pts.length;i+=2) g.lineTo(pts[i],pts[i+1]); g.stroke(); }
 function circ(g,c,x,y,r){ g.fillStyle=c; g.beginPath(); g.arc(x,y,r,0,TAU); g.fill(); }
+// drawing far off the screen is skipped for these (see R.offScreen); the pad is in world units
+const CULL_PAD=300, CULL_KINDS=new Set(['trapdoor','dropfloor','fallblock','lightfloor']);
 function glow(g,x,y,r,col,a){
   const gr=g.createRadialGradient(x,y,0,x,y,r);
   gr.addColorStop(0,col.replace('A',a)); gr.addColorStop(1,col.replace('A',0));
@@ -1054,9 +1056,11 @@ P.Shutter.prototype.draw=function(g,w,T){
   rect(g,'#30353a',x-8,this.top-8,W_+16,8); rect(g,'#4a5056',x-8,this.top-8,W_+16,2);
 };
 P.Collapse.prototype.draw=function(g,w,T){
+  const seen=R.seen;
   for(const t of this.tiles){
     const s=t.s;
     if(t.dy>WH) continue;
+    if(seen && (s.x+s.w<seen.L||s.x>seen.R)) continue;
     if(!t.falling){
       T.floor(g,s.x,G,s.w,WH+60-G);
       // cracks just ahead of the collapse
@@ -1738,7 +1742,10 @@ const R={
     g.drawImage(this.cache,Math.round(-cam*v.scale*this.dpr)/this.dpr,0,this.cache.width/this.dpr,this.cache.height/this.dpr);
     g.restore();
 
+    // the part of the world on screen, with room to spare: floors and blocks far outside it are not drawn
+    this.seen={L:cam-sx/v.scale-CULL_PAD,R:cam+(this.W-sx)/v.scale+CULL_PAD};
     const homeT=this.playLayer(g,w,T,ui,dt);
+    this.seen=null;
     if(T.rain) this.drawRain(g,w,v,cam,dt);
     g.restore();
 
@@ -1838,6 +1845,13 @@ const R={
   // Everything that moves, drawn in world units into g (already transformed): the 2D frame uses it,
   // and so does the 3D view, which draws it onto the plane the cat walks in. o.skip leaves out ents
   // that the caller draws itself; o.before runs just before the ents.
+  // Only floors and blocks that stay in their column (they move up and down, never sideways) are
+  // skipped, and only by the 2D view (this.seen is set in frame): everything else is always drawn.
+  offScreen(e){
+    const s=this.seen;
+    if(!s||!CULL_KINDS.has(e.kind)||typeof e.x!=='number'||typeof e.w!=='number') return false;
+    return e.x+e.w<s.L||e.x>s.R;
+  },
   playLayer(g,w,T,ui,dt,o={}){
     this.dynBack(g,w,T);
     // doors sit in the background: arrows, bells and falling things pass in front of them
@@ -1849,7 +1863,7 @@ const R={
     }
     for(const e of w.ents) if(e.kind==='fakedoor') e.draw(g,w,T);
     if(o.before) o.before(g);
-    for(const e of w.ents) if(e.draw && !e.front && e.kind!=='fakedoor' && !(o.skip&&o.skip(e))) e.draw(g,w,T);
+    for(const e of w.ents) if(e.draw && !e.front && e.kind!=='fakedoor' && !(o.skip&&o.skip(e)) && !this.offScreen(e)) e.draw(g,w,T);
     if(ui.cp) drawCheckpoint(g,ui.cp,w.t,this.whiteOf(this.imgs.sit));
     if(ui.known && ui.known.size){ for(const e of w.ents){ if(!ui.known.has(e.idx)||!e.hintRect) continue; const r=e.hintRect(w); if(r) drawHint(g,r,w.t); } }
     const homeT=(w.def.final&&w.cleared)?w.clearT:-1;
@@ -1857,7 +1871,7 @@ const R={
     if(homeT>=0 && w.def.goalStyle!=='owner') this.drawHomeLight(g,w,homeT,dt);
     this.drawGhosts(g,w,dt);
     this.drawCat(g,w,ui);
-    for(const e of w.ents) if(e.draw && e.front && !(o.skip&&o.skip(e))) e.draw(g,w,T);
+    for(const e of w.ents) if(e.draw && e.front && !(o.skip&&o.skip(e)) && !this.offScreen(e)) e.draw(g,w,T);
     this.drawParts(g,dt);
     return homeT;
   },
@@ -2066,6 +2080,16 @@ const R={
     });
     g.restore();
   },
+  // The soft disc the darkness is cut with: full strength at the middle, 0.7 at 60% out, none at the
+  // edge (the gradient each hole used to build for itself). Drawn with globalAlpha = the hole's strength.
+  holeSprite(){
+    if(this._holeSpr) return this._holeSpr;
+    const S=128, c=document.createElement('canvas'); c.width=c.height=S;
+    const x=c.getContext('2d'), gr=x.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);
+    gr.addColorStop(0,'rgba(0,0,0,1)'); gr.addColorStop(0.6,'rgba(0,0,0,0.7)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle=gr; x.fillRect(0,0,S,S);
+    return (this._holeSpr=c);
+  },
   drawDark(w,v,cam,sx,sy,o){
     o=o||{};
     // The darkness is all soft edges, so it is painted at half the screen's CSS size (an eighth of the
@@ -2078,9 +2102,7 @@ const R={
     const d=c.getContext('2d');
     d.setTransform(1,0,0,1,0,0);
     d.globalCompositeOperation='source-over';
-    // a stage can lift its darkness a little (Another Side stage 9): thinner night, wider pools of light
-    const lift=(o.alpha===undefined&&w.def.darkLift)||null;
-    const A=o.alpha===undefined?(lift?lift.alpha:0.965):o.alpha;
+    const A=o.alpha===undefined?0.965:o.alpha;
     if(o.clearTo===undefined){ d.fillStyle=`rgba(2,2,6,${A})`; d.fillRect(0,0,c.width,c.height); }
     else d.clearRect(0,0,c.width,c.height);
     d.setTransform(k,0,0,k,0,0);
@@ -2094,17 +2116,20 @@ const R={
     d.globalCompositeOperation='destination-out';
     // holes off the screen are skipped (the motes are spread over the whole stage)
     const L=cam-sx/v.scale, Rr=L+this.W/v.scale;
-    const hole=(x,y,r,a)=>{ if(x+r<L||x-r>Rr) return; const gr=d.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`rgba(0,0,0,${a})`); gr.addColorStop(0.6,`rgba(0,0,0,${a*0.7})`); gr.addColorStop(1,'rgba(0,0,0,0)'); d.fillStyle=gr; d.fillRect(x-r,y-r,r*2,r*2); };
+    // every hole is the same soft disc (made once, see holeSprite) stamped at its size and strength:
+    // a picture blit instead of building and filling a new gradient for each of the 30-odd holes a frame
+    const spr=this.holeSprite();
+    const hole=(x,y,r,a)=>{ if(x+r<L||x-r>Rr) return; d.globalAlpha=a; d.drawImage(spr,x-r,y-r,r*2,r*2); };
     const P=w.P;
-    const cr=lift?lift.cat:1, lr=lift?lift.light:1;
-    hole(P.x,P.y-24+(o.catDy||0),(P.dead?90:170)*cr,1);
-    for(const e of w.ents) if(e.kind==='light') hole(e.x,e.y,e.r*lr,0.9);
+    hole(P.x,P.y-24+(o.catDy||0),P.dead?90:170,1);
+    for(const e of w.ents) if(e.kind==='light') hole(e.x,e.y,e.r,0.9);
     if(w.goal) hole(w.goal.x,G-40,150,0.95);
     for(const gh of this.ghosts) hole(gh.x,gh.y-16,50,0.5);
     const r=rng(3);
     if(o.motes!==false) for(let i=0;i<26;i++){ const x=r()*w.W, y=120+r()*260; hole(x+Math.sin(w.t+i)*12,y+Math.cos(w.t*0.7+i)*8,26,0.5); }
     for(const e of w.ents) if(e.kind==='fallblock' && (e.st==='wait'||e.st==='fall')) hole(e.x+e.w/2,G,60,0.6);
     if(o.holes) for(const h of o.holes) hole(h[0],h[1],h[2],h[3]);
+    d.globalAlpha=1;
     const g=this.g; g.save(); g.setTransform(1,0,0,1,0,0); g.imageSmoothingEnabled=true; g.drawImage(c,0,0,cw,ch,0,0,cw/k*this.dpr,ch/k*this.dpr); g.restore();
   },
   // ?debug: solids, hazards, hurtbox and trigger lines, plus a small status readout.

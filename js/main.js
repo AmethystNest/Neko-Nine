@@ -228,7 +228,7 @@ function showStory(lines,card,then,you){
   const skip=document.createElement('div'); skip.className='skip'; skip.textContent=(IS_TOUCH()?'TAP':'CLICK')+' ▶'; el.appendChild(skip);
   // coming from an opaque screen (title, game over), cover at once so nothing old shows through
   el.classList.toggle('instant',storyInstant); storyInstant=false;
-  el.classList.add('show');
+  el.classList.add('show'); coverShown(el);
   storyStage=0; storyOpenedAt=performance.now();
   const nodes=lines.map(t=>{ const d=document.createElement('div'); d.className='line'; d.textContent=t; box.appendChild(d); return d; });
   let i=0;
@@ -453,7 +453,7 @@ function showGameOver(){
   icons.forEach(el=>{ el.src=ICON; el.classList.remove('vanish'); });
   over.querySelector('.retryNote').textContent=RESTART_FROM_STAGE1?stageNo(0)+' から':(stageNo(S.stage)+(M.cpReached?' の道しるべから':' から'));
   over.classList.remove('retryMoment');
-  over.classList.add('show','lifeCount'); over.setAttribute('aria-hidden','false');
+  over.classList.add('show','lifeCount'); over.setAttribute('aria-hidden','false'); coverShown(over);
   $('retryBtn').disabled=false;
   const settle=300, step=260;
   icons.forEach((el,i)=>goTimers.push(setTimeout(()=>{ el.classList.add('vanish'); AU.play('life'); },settle+i*step)));
@@ -599,7 +599,7 @@ function showCredits(){
   for(let i=0;i<LIVES;i++){ const im=document.createElement('img'); im.src=ICON; if(i>=S.lives) im.classList.add('used'); lv.appendChild(im); }
   const m=Math.floor(S.playTime/60), s=Math.floor(S.playTime%60);
   c.querySelector('.stats').innerHTML=`死んだ回数　${S.deaths}<br>残った命　${S.lives} / ${LIVES}<br>プレイ時間　${m}:${String(s).padStart(2,'0')}`;
-  c.classList.add('show');
+  c.classList.add('show'); coverShown(c);
   S.mode='credits';
   AU.setRain(0);
 }
@@ -1080,6 +1080,13 @@ function govern(dtms,workms,active){
   gov.bad=(late>0.2||wk>12)?(gov.bad||0)+1:0;
   if(gov.bad>=2 && R.dpr>1){ gov.bad=0; R.dprCap=R.dpr>1.5?1.5:1; R.resize(); gov.lowered=(gov.lowered||0)+1; }
 }
+// The full-screen black screens (the story, game over, the credits) and how long each takes to fade in.
+const COVERS=[['story',700],['gameOverScreen',500],['credits',2100]];
+function coverShown(el){ el._shownAt=performance.now(); }
+function covered(now){
+  for(const [id,ms] of COVERS){ const el=$(id); if(el.classList.contains('show') && el._shownAt!==undefined && now-el._shownAt>=ms) return true; }
+  return false;
+}
 function loop(now){
   const t0=performance.now(), dtms=now-last;
   const steps=pacer.frame(now);
@@ -1104,8 +1111,11 @@ function loop(now){
   const busy=input.left||input.right||input.jump;
   S.ui.idleT=(active&&!busy&&w&&!w.P.dead)?(S.ui.idleT||0)+dt:0;
   S.ui.sleep=!!S.paused;
+  // nothing under a black screen that has finished fading in (or the turn-your-phone screen) can be
+  // seen, so the game picture under it is not redrawn: the same screen, less work for the phone
+  const unseen=portrait||covered(now);
   try{
-    if(w && (S.mode==='play'||S.mode==='dying'||S.mode==='story'||S.mode==='gameover')){
+    if(w && !unseen && (S.mode==='play'||S.mode==='dying'||S.mode==='story'||S.mode==='gameover')){
       if(!frame3D(w,S.ui,rdt)) R.frame(w,S.ui,rdt);
       R.overlay(w,S.ui,now);
       if(R.debug) R.drawDebug(w,S.ui,steps);
@@ -1113,7 +1123,7 @@ function loop(now){
     if($('titleScreen').style.display!=='none' && window.NEKO_TITLE.cv) window.NEKO_TITLE.frame(dt);
     if(S.mode==='ending'||S.mode==='credits'){
       endingStep(dt);
-      R.ending(END,dt);
+      if(!unseen) R.ending(END,dt);
     }
   }catch(err){ if(!loop.warned){ loop.warned=true; console.error(err); } }
   const workms=performance.now()-t0;
