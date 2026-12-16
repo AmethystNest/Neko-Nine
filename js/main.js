@@ -341,7 +341,7 @@ function syncMercyUI(){
 }
 function startStage(i,fresh){
   if(fresh!==false && (fresh || S.stage!==i)){ M.deaths=0; M.known=new Map(); M.cpOn=false; M.cpReached=false; R.trail=null; M.t0=S.playTime; M.gameOvers=0; M.wingMode=false; }
-  S.stage=i;
+  S.stage=i; S.overAt=0;
   useLook(S.loop);
   if(want3D(stageDef(i))) load3D();
   S.world=new E.World(stageDef(i),spawnOpts());
@@ -369,7 +369,9 @@ function onDeath(ev){
   if(S.lives<=0){
     S.ui.deathQuote='';
     S.mode='dying';
-    setTimeout(showGameOver,900);
+    // counted on the game clock, so a pause (or leaving the app) during the fall holds the game over
+    // until play resumes, and quitting to the title cancels it
+    S.overAt=S.clock+0.9;
   }else{
     S.ui.deathQuote=deathQuoteFor(S.lives,ev);
     writeSave({fallGag:S.fallGag});
@@ -560,7 +562,7 @@ function startEnding(){
   const prev=loadSave();
   writeSave({cleared:true,clears:clearsOf(prev)+1,dawnDone:dawnOf(prev)||dawn,stage:0,deaths:0,playTime:0});
   wantTheme();
-  Object.assign(END,{t:0,catX:40,catWalking:true,door:0,light:0,lookUp:0,rainStop:dawn?1:0,fade:1,white:fromDoor?1:0,idx:-1,lineAt:0,phase:'enter',dawn,sun:0,sunUp:false,turn:0,turnTo:0});
+  Object.assign(END,{t:0,catX:40,catWalking:true,door:0,light:0,lookUp:0,rainStop:dawn?1:0,fade:1,white:fromDoor?1:0,idx:-1,lineAt:0,phase:'enter',dawn,sun:0,sunUp:false,lightOn:false,turn:0,turnTo:0});
   if(dawn) AU.setRain(0);
   END.lines=endingLines(dawn,S.deaths,Math.max(1,S.lives));
   AU.play('door');
@@ -908,7 +910,7 @@ $('btnHelpClose').addEventListener('click',()=>sheet('help',false));
 $('btnNewsClose').addEventListener('click',e=>{ e.stopPropagation(); closeNews(); });
 $('btnQuit').addEventListener('click',()=>{
   S.paused=false; sheet('pause',false); sheet('settings',false); sheet('help',false);
-  S.respawnAt=0; S.clearAt=0;
+  S.respawnAt=0; S.clearAt=0; S.overAt=0;
   AU.held=false;
   if(AU.ctx && AU.ready) AU.ctx.resume();
   toTitle();
@@ -1100,6 +1102,7 @@ function loop(now){
     for(const h of steps){ S.playTime+=h; S.clock+=h; stepWorld(w,h); }
     if(S.mode==='play') checkMercy();
     if(S.respawnAt && S.clock>=S.respawnAt){ S.respawnAt=0; respawn(); }
+    if(S.overAt && S.clock>=S.overAt){ S.overAt=0; showGameOver(); }
     if(S.clearAt && S.clock>=S.clearAt){
       S.clearAt=0;
       if(stageDef(S.stage).final){ if(S.loop===3) startPrequelEnd(); else startEnding(); }
