@@ -32,14 +32,4 @@ jobs:
         run: node tests/prequel.test.js
       - name: Extra stages at 144 Hz steps
         run: DT=144 node tests/prequel.test.js
-      - name: Stage 1 in two lanes (preview)
-        run: node tests/lanes.test.js
-      - name: Stage 1 in two lanes at 144 Hz steps
-        run: DT=144 node tests/lanes.test.js
-      - name: Stages 2-10 in two lanes, paper gimmicks (preview)
-        run: node tests/lanes-paper.test.js && DT=144 node tests/lanes-paper.test.js && DT=180 node tests/lanes-paper.test.js
-      - name: Dawn lap and extra stages in two lanes, paper gimmicks (preview)
-        run: node tests/lanes-paper-laps.test.js && DT=144 node tests/lanes-paper-laps.test.js && DT=180 node tests/lanes-paper-laps.test.js
-      - name: Lane button feel and lane sounds (preview)
-        run: node tests/lanefeel.test.js && DT=144 node tests/lanefeel.test.js
       # save.test.js needs a real browser (Playwright) and skips itself without one.

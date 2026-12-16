@@ -70,19 +70,11 @@ const TRAP_QUOTES={
   // the extra stages
   'spike:pour':   ["雨どい　仕事しすぎ","滝に打たれるにはまだ早い"],
   'dropfloor:box':["段ボールは濡れると弱い","箱入り猫になりそこねた"],
-  'dropfloor:tile':["瓦も滑る","屋根の上は猫の領分のはずなのに"],
-  // stage 1 in two lanes (preview)
-  'robo':         ["ゴミじゃないです　猫です","お掃除ロボに吸われかけた"],
-  'scissors':     ["切り取り線じゃないです","しっぽだけは切らないで"],
-  'paperplane':   ["紙飛行機に撃墜された","よく飛ぶなあ　感心してる場合じゃない"],
-  'paperplane:train':["紙の電車でもちゃんと痛い","駆け込み乗車はおやめください"],
-  'stamp':        ["肉球のハンコ　押されたのはこっち","確認済みにされた"],
-  'eraser':       ["消されかけた","ここに猫はいませんでした"],
-  'lanepit':      ["穴がついてきた","逃げた先に穴が先回りしてた"]
+  'dropfloor:tile':["瓦も滑る","屋根の上は猫の領分のはずなのに"]
 };
 // Falling into any pit, trapdoor or moving floor runs this gag in order (once per playthrough).
 const FALL_GAG=["次回作　鳥で","まだ猫です","鳥の企画通った？","羽だけでも先に実装して","もう飛べる気がしてきた","飛べませんでした"];
-const FALL_KEYS=new Set(['trapdoor','pit','dropfloor','dropfloor:crumble','dropfloor:glass','dropfloor:ledge','dropfloor:box','dropfloor:tile','lanepit','fall']);
+const FALL_KEYS=new Set(['trapdoor','pit','dropfloor','dropfloor:crumble','dropfloor:glass','dropfloor:ledge','dropfloor:box','dropfloor:tile','fall']);
 // How often a trap line wins over the random pool.
 const TRAP_QUOTE_RATE=0.5;
 // How often the "lives left" line is used when there is one for this count.
@@ -154,9 +146,6 @@ const KANA_NUM=['ひとつ','ふたつ','みっつ','よっつ','いつつ','む
 function clearsOf(sv){ return sv.clears||(sv.cleared?1:0); }
 // the dawn is only reached by clearing the second lap (older saves: judged by the lap last cleared)
 function dawnOf(sv){ return sv.dawnDone!==undefined?!!sv.dawnDone:(clearsOf(sv)>=2&&sv.loop===2); }
-// A chapter opens in two lanes once it has been cleared the usual way (?lanes opens them all).
-function lanesOpen(sv,lap){ return lap===3?!!sv.preDone:lap===2?dawnOf(sv):clearsOf(sv)>=1; }
-function lanesFor(lap){ return LANES_ON&&(LANES_FORCED||lanesOpen(loadSave(),lap||S.loop)); }
 // The recorded song (4.5MB) is only heard after the first clear (second lap's ending, the title after
 // the dawn). Until then nothing of it is downloaded; after it, the offline cache picks it up too.
 function wantTheme(){
@@ -171,8 +160,6 @@ const _stageDefCache={};
 function lapStages(lap){ return lap===3?PREQUEL:STAGES; }
 function stageNo(i,lap){ return ((lap||S.loop)===3?'EXTRA ':'STAGE ')+(i+1); }
 function stageDef(i){
-  // preview with ?lanes: every lap in two lanes (the first lap, the dawn, the extra)
-  if(lanesFor(S.loop)){ const NS=window.NEKO_STORY, LN=S.loop===3?NS.LANES_EXTRA:S.loop===2?NS.LANES_DAWN:NS.LANES; if(LN&&LN[i]) return LN[i]; }
   if(S.loop===3) return PREQUEL[i];
   const d=STAGES[i];
   if(!(S.loop===2&&d.loop2)) return d;
@@ -194,7 +181,7 @@ const S={
   ui:{deathQuote:'',snapCam:true,lastLife:false,thunder:()=>AU.thunder()},
   respawnAt:0, diedAt:0, clearAt:0, playTime:0, clock:0, paused:false, fallGag:0, loop:1
 };
-const input={left:false,right:false,jump:false,press:false,lane:0};
+const input={left:false,right:false,jump:false,press:false};
 let imgs=null, ICON='', kittenImgs=null;
 // in the extra stages Nine is a kitten with nothing around its neck yet
 function useLook(lap){
@@ -282,20 +269,10 @@ const R3_ON=!QS.has('2d') && (PREVIEW||QS.has('3d'));
 // Ink Studio art (prototype): with ?ink on the preview build, the prequel's kitten, the alley's props
 // and its floor are pixel sprites baked from Ink Studio models (tools/ink). Physics stays as it is.
 const INK_ON=PREVIEW && QS.has('ink');
-// Two lanes is its own mode (LANES_NAME on the title screen). A chapter opens in it once that
-// chapter has been cleared the usual way. A run remembers which mode it was started in (save.lanes),
-// so つづきから carries on in it. ?lanes on the preview build turns it on for every chapter.
-const LANES_NAME='Another Side';
-const LANES_FORCED=PREVIEW && QS.has('lanes');
-let LANES_ON=LANES_FORCED || !!loadSave().lanes;
 const INK={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
-// Two lanes (prototype): with ?lanes on the preview build, stage 1 has a front lane and a back lane
-// along the wall (one tap on the lane button, or the S / down key). Drawn by js/lanes.js; the physics is the
-// usual engine. Every lap has its two-lane version (js/stages.js LANES, LANES_DAWN, LANES_EXTRA).
-const LANES={state:0,r3:0}; // state as INK; r3: 0 none, 2 three.js ready, -1 flat only
 const R3={state:0}; // 0 not loaded, 1 loading, 2 ready, -1 unavailable
 function loadScript(src){ return new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=src; s.async=true; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
-function want3D(def){ return R3_ON && R3.state>=0 && def && !def.lanes && def.theme==='alleyEve' && INK.state!==1; }
+function want3D(def){ return R3_ON && R3.state>=0 && def && def.theme==='alleyEve' && INK.state!==1; }
 function loadInk(){
   if(!INK_ON||INK.state) return;
   INK.state=1;
@@ -310,34 +287,6 @@ function load3D(){
   loadScript('js/vendor/three.min.js').then(()=>loadScript('js/render3d.js'))
     .then(()=>{ const r=window.NEKO_R3; R3.state=(r&&r.init(R))?2:-1; })
     .catch(()=>{ R3.state=-1; });
-}
-function setLanesRun(on){
-  LANES_ON=LANES_FORCED||!!on;
-  if(LANES_ON){ makeLaneBtn(); loadLanes(); }
-}
-function loadLanes(){
-  if(!LANES_ON||LANES.state) return;
-  LANES.state=1;
-  loadScript('js/ink-hall.js').then(()=>loadScript('js/ink-kitten.js').catch(()=>{})).then(()=>loadScript('js/ink-things.js').catch(()=>{})).then(()=>loadScript('js/lanes.js')).then(()=>window.NEKO_LANES.load())
-    .then(()=>{
-      LANES.state=2;
-      if(!R3_ON){ LANES.r3=-1; return; }
-      const t=window.THREE?Promise.resolve():loadScript('js/vendor/three.min.js');
-      return t.then(()=>{ LANES.r3=window.NEKO_LANES.init3d(R)?2:-1; }).catch(()=>{ LANES.r3=-1; });
-    })
-    .catch(()=>{ LANES.state=-1; });
-}
-// the two-lane stage needs its renderer; until it has loaded the usual view draws it (flat, one lane)
-function frameLanes(w,ui,dt){
-  if(!w.def.lanes||LANES.state!==2) return false;
-  const L=window.NEKO_LANES, keep=R.imgs;
-  // the extra: the kitten with nothing round its neck yet (until its sheet is in, the usual one)
-  R.imgs=w.def.kitten?(L.kitten||keep):L.cat;
-  try{
-    if(LANES.r3===2&&L.frame3d(R,w,ui,dt)) return true;
-    if(LANES.r3===2) LANES.r3=-1;
-    return L.frame2d(R,w,ui,dt);
-  }finally{ R.imgs=keep; }
 }
 function frame3D(w,ui,dt){
   if(R3.state!==2||!want3D(w.def)) return false;
@@ -357,7 +306,6 @@ function enterStage(i,withStory){
   AU.setRain(0);
   const def=stageDef(i);
   if(want3D(def)) load3D();
-  if(def.lanes) loadLanes();
   // a retry keeps this stage's mercy (checkpoint, trap hints); a new stage starts fresh
   const go=()=>startStage(i,withStory==='retry'?false:!!withStory);
   const card={no:stageNo(i)+(S.loop===2?'　·　夜明け':''),name:def.name};
@@ -396,7 +344,6 @@ function startStage(i,fresh){
   S.stage=i;
   useLook(S.loop);
   if(want3D(stageDef(i))) load3D();
-  if(stageDef(i).lanes) loadLanes();
   S.world=new E.World(stageDef(i),spawnOpts());
   rollFlap(S.world);
   R.ghosts=[]; R.parts=[];
@@ -465,9 +412,7 @@ function toast(text){
 // Per-stage records, kept per lap in the save as rec['<lap>-<stage>']={d,t}: the fewest misses and
 // the shortest play time for one clear. A run counts from entering the stage until its door,
 // game overs and retries included, so the record is what it really took.
-// the two-lane stages are new stages: their records are kept apart (rec['L<lap>-<stage>']) so they
-// never overwrite or hide the flat game's
-function recKey(lap,stage,lanes){ return ((lanes===undefined?lanesFor(lap):lanes)?'L':'')+lap+'-'+stage; }
+function recKey(lap,stage){ return lap+'-'+stage; }
 function fmtTime(t){ const m=Math.floor(t/60), s=t-m*60; return m+':'+(s<10?'0':'')+s.toFixed(1); }
 function recordClear(){
   if(S.noSave) return;
@@ -706,13 +651,11 @@ function toTitle(){
   const sv=loadSave();
   const has=sv.stage>0;
   $('btnStart').hidden=has; $('btnContinue').hidden=!has; $('btnNew').hidden=!has;
-  $('btnContinue').innerHTML='つづきから<small>'+stageNo(sv.stage||0,sv.loop)+(sv.lanes&&lanesOpen(sv,sv.loop||1)?' ・ '+LANES_NAME:'')+'</small>';
+  $('btnContinue').innerHTML='つづきから<small>'+stageNo(sv.stage||0,sv.loop)+'</small>';
   t.classList.toggle('cleared',!!sv.cleared);
   $('btnSelect').hidden=!sv.cleared;
   $('btnArchive').hidden=!((sv.seen1||0)>0||clearsOf(sv)>0);
   $('lapTabs').hidden=clearsOf(sv)<1;
-  $('btnLanes').hidden=!(LANES_FORCED||lanesOpen(sv,1));
-  $('btnLanes').textContent=LANES_NAME;
   $('lapTab3').hidden=!dawnOf(sv);
   useLook(1);
   window.NEKO_TITLE.cleared=!!sv.cleared;
@@ -765,17 +708,16 @@ function titleTap(e,fromStage,picked,lap){
 }
 // After the first ending, a new game asks which night to walk: the first, or the dawn.
 function newGame(e){
-  setLanesRun(false);
   if(clearsOf(loadSave())>=1){ e.stopPropagation(); AU.unlock(); $('btnLap3').hidden=!dawnOf(loadSave()); sheet('lap',true); return; }
-  writeSave({stage:0,deaths:0,lanes:false}); titleTap(e,0,false,1);
+  writeSave({stage:0,deaths:0}); titleTap(e,0,false,1);
 }
-for(const n of [1,2,3]) $('btnLap'+n).addEventListener('click',e=>{ sheet('lap',false); setLanesRun(false); writeSave({stage:0,deaths:0,loop:n,lanes:false}); titleTap(e,0,false,n); });
+for(const n of [1,2,3]) $('btnLap'+n).addEventListener('click',e=>{ sheet('lap',false); writeSave({stage:0,deaths:0,loop:n}); titleTap(e,0,false,n); });
 $('btnLapClose').addEventListener('click',()=>sheet('lap',false));
 // Stage select (unlocked after the ending): only stages you've actually reached that lap, spoiler-free otherwise.
 STAGES.forEach((d,i)=>{
   const b=document.createElement('button'); b.type='button';
   b.innerHTML='<small>STAGE '+(i+1)+'</small><span></span><em class="rec"></em>';
-  b.addEventListener('click',e=>{ if(b.disabled) return; sheet('select',false); setLanesRun(selLanes); writeSave({stage:i,deaths:0,loop:selLap,lanes:selLanes}); titleTap(e,i,true,selLap); });
+  b.addEventListener('click',e=>{ if(b.disabled) return; sheet('select',false); writeSave({stage:i,deaths:0,loop:selLap}); titleTap(e,i,true,selLap); });
   $('stageGrid').appendChild(b);
 });
 function seenOf(sv,lap){
@@ -787,25 +729,22 @@ function updateStageGrid(){
   document.querySelectorAll('#stageGrid button').forEach((b,i)=>{
     b.hidden=i>=list.length; if(b.hidden) return;
     b.querySelector('small').textContent=stageNo(i,selLap);
-    const open=seen>=i+1, r=recs[recKey(selLap,i+1,selLanes)];
+    const open=seen>=i+1, r=recs[recKey(selLap,i+1)];
     b.disabled=!open; b.querySelector('span').textContent=open?list[i].name:'？？？';
     b.querySelector('.rec').textContent=open&&r?'最少ミス '+r.d+' ・ '+fmtTime(r.t):'';
   });
 }
 // which lap the stage select starts
-let selLap=1, selLanes=false;
+let selLap=1;
 function setSelLap(n){
-  const sv=loadSave(), L=selLanes&&!LANES_FORCED;
-  if(L){ $('lapTabs').querySelector('[data-lap="2"]').hidden=!lanesOpen(sv,2); $('lapTab3').hidden=!lanesOpen(sv,3); if(!lanesOpen(sv,n)) n=1; }
-  else { $('lapTabs').querySelector('[data-lap="2"]').hidden=false; $('lapTab3').hidden=!dawnOf(sv); }
+  const sv=loadSave();
+  $('lapTabs').querySelector('[data-lap="2"]').hidden=false; $('lapTab3').hidden=!dawnOf(sv);
   selLap=n; document.querySelectorAll('#lapTabs button').forEach(b=>b.classList.toggle('on',+b.dataset.lap===n)); updateStageGrid(); }
 document.querySelectorAll('#lapTabs button').forEach(b=>b.addEventListener('click',()=>setSelLap(+b.dataset.lap)));
-$('btnSelect').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); selLanes=false; $('selectHead').textContent='Stages'; const sv=loadSave(); const l=sv.loop||(clearsOf(sv)>=1?2:1); setSelLap(l===3&&!dawnOf(sv)?2:l); sheet('select',true); });
-// the two-lane mode: the same stage select, with only the chapters cleared so far
-$('btnLanes').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); selLanes=true; $('selectHead').textContent=LANES_NAME; $('lapTabs').hidden=false; setSelLap(1); sheet('select',true); });
+$('btnSelect').addEventListener('click',e=>{ e.stopPropagation(); AU.unlock(); $('selectHead').textContent='Stages'; const sv=loadSave(); const l=sv.loop||(clearsOf(sv)>=1?2:1); setSelLap(l===3&&!dawnOf(sv)?2:l); sheet('select',true); });
 $('btnSelectClose').addEventListener('click',()=>sheet('select',false));
 $('btnStart').addEventListener('click',newGame);
-$('btnContinue').addEventListener('click',e=>{ setLanesRun(!!loadSave().lanes); titleTap(e,loadSave().stage||0); });
+$('btnContinue').addEventListener('click',e=>titleTap(e,loadSave().stage||0));
 $('btnNew').addEventListener('click',newGame);
 // ---------------------------------------------------------------------------
 // Archive: every story line read so far, to read again at your own pace
@@ -1024,52 +963,6 @@ syncTapWords();
 // Each finger on the pad steers by which half of the pad it is over (it keeps steering if it
 // slides a little past the pad's edge); the last finger to move wins if two are down.
 const padTouch=new Map();
-// In the two-lane stage one tap on the lane button (or S / the down key) steps into the other lane.
-// The button is made when two lanes is picked, and only shows in a two-lane stage.
-let laneBtn=null;
-function makeLaneBtn(){
-  if(laneBtn) return;
-  laneBtn=(()=>{
-  const jump=$('jump'), col=document.createElement('div'), b=document.createElement('button');
-  col.className='jumpcol'; b.id='laneBtn'; b.type='button'; b.textContent='奥へ'; b.setAttribute('aria-label','奥と手前を切り替え');
-  jump.parentNode.insertBefore(col,jump); col.appendChild(b); col.appendChild(jump);
-  const st=document.createElement('style');
-  st.textContent='.jumpcol{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}'+
-    '#laneBtn{width:calc(86px*var(--bs,1));height:calc(46px*var(--bs,1));border-radius:23px;font-size:16px;font-weight:700;letter-spacing:.05em}'+
-    '#laneBtn[hidden]{display:none}'+
-    '#laneBtn.hint{animation:laneHint 1.1s ease-in-out infinite}'+
-    '@keyframes laneHint{0%,100%{box-shadow:0 0 0 0 rgba(159,220,255,0)}50%{box-shadow:0 0 0 7px rgba(159,220,255,.45)}}'+
-    '@media (orientation:landscape) and (max-height:600px){#laneBtn{width:calc(78px*var(--bs,1));height:calc(40px*var(--bs,1))}}';
-  document.head.appendChild(st);
-  b.hidden=true;
-  b.addEventListener('pointerdown',e=>{ e.preventDefault(); AU.unlock(); if(S.mode==='play'&&S.world&&S.world.def.lanes) input.lane=2; b.classList.add('active'); });
-  const up=()=>b.classList.remove('active');
-  b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('pointerleave',up);
-  return b;
-  })();
-}
-if(LANES_ON) makeLaneBtn();
-function syncLaneBtn(w){
-  if(!laneBtn) return;
-  const on=!!(w&&w.def.lanes&&S.mode==='play'&&IS_TOUCH());
-  if(laneBtn.hidden===on) laneBtn.hidden=!on;
-  if(on){ const t=w.P.lane?'手前へ':'奥へ'; if(laneBtn.textContent!==t) laneBtn.textContent=t; }
-  laneTip(w,on);
-}
-// Until someone has used the lane button once, it glows (the line at the top of the screen in
-// js/lanes.js says what it does). Remembered in the save, so it glows only for a new player.
-let laneUsed=null;
-function laneTip(w,btnOn){
-  if(!laneBtn||!w||!w.def.lanes) return;
-  if(laneUsed===null) laneUsed=!!loadSave().laneUsed;
-  const want=btnOn&&!laneUsed;
-  if(laneBtn.classList.contains('hint')!==want) laneBtn.classList.toggle('hint',want);
-}
-function onLaneUsed(){
-  if(laneUsed===true) return; laneUsed=true;
-  if(laneBtn) laneBtn.classList.remove('hint');
-  writeSave({laneUsed:true});
-}
 function syncPad(){
   let dir=0; for(const d of padTouch.values()) dir=d;
   input.left=dir<0; input.right=dir>0;
@@ -1099,13 +992,11 @@ const keyIs=(e,codes,keys)=>codes.includes(e.code)||keys.includes(String(e.key||
 const isLeft=e=>keyIs(e,['ArrowLeft','KeyA'],['arrowleft','a']);
 const isRight=e=>keyIs(e,['ArrowRight','KeyD'],['arrowright','d']);
 const isJump=e=>keyIs(e,['Space','ArrowUp','KeyW','KeyZ'],['arrowup','w','z']);
-const isLane=e=>keyIs(e,['ArrowDown','KeyS'],['arrowdown','s']);
 addEventListener('keydown',e=>{
   if(e.repeat && (e.code==='Space'||e.key==='ArrowUp')) { e.preventDefault(); return; }
   if(isLeft(e)) input.left=true;
   if(isRight(e)) input.right=true;
   if(isJump(e)){ if(!input.jump){ input.press=true; skipRespawnWait(); } input.jump=true; e.preventDefault(); }
-  if(isLane(e)&&!e.repeat&&S.mode==='play'&&S.world&&S.world.def.lanes){ input.lane=2; e.preventDefault(); }
   // a help/settings sheet opened from the title: Esc closes it, other keys are ignored
   const sub=['news','archive','lap','select','help','settings'].find(id=>$(id).classList.contains('show'));
   if(sub && !S.paused){ if(e.key==='Escape'){ if(sub==='news') closeNews(); else sheet(sub,false); } return; }
@@ -1161,12 +1052,11 @@ let last=performance.now();
 function stepWorld(w,h){
   w.step(h,input);
   for(const ev of w.events){
-    if(ev.type==='se') AU.play(ev.name,1,ev.lane!==undefined&&!!w.def.lanes&&ev.lane!==w.P.lane);
+    if(ev.type==='se') AU.play(ev.name,1);
     else if(ev.type==='death') onDeath(ev);
     else if(ev.type==='clear') onClear();
     else if(ev.type==='gust') AU.whoosh(1.2,0.07,380);
     else if(ev.type==='whoosh') AU.whoosh(0.35,0.035,900);
-    else if(ev.type==='lane') onLaneUsed();
     R.onEvent(ev,w);
   }
   w.events.length=0;
@@ -1215,9 +1105,8 @@ function loop(now){
   S.ui.idleT=(active&&!busy&&w&&!w.P.dead)?(S.ui.idleT||0)+dt:0;
   S.ui.sleep=!!S.paused;
   try{
-    syncLaneBtn(w);
     if(w && (S.mode==='play'||S.mode==='dying'||S.mode==='story'||S.mode==='gameover')){
-      if(!frameLanes(w,S.ui,rdt) && !frame3D(w,S.ui,rdt)) R.frame(w,S.ui,rdt);
+      if(!frame3D(w,S.ui,rdt)) R.frame(w,S.ui,rdt);
       R.overlay(w,S.ui,now);
       if(R.debug) R.drawDebug(w,S.ui,steps);
     }
@@ -1290,7 +1179,7 @@ const load=src=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); 
   if(q.has('loop')) S.loop=+q.get('loop')||1;
   if(q.has('stage')){ $('splash').classList.add('hide'); const n=Math.max(1,Math.min(lapStages(S.loop).length,+q.get('stage')||1))-1; $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; startStage(n); }
   if(q.has('ending')){ $('splash').classList.add('hide'); $('titleScreen').classList.add('hide'); $('titleScreen').style.display='none'; S.deaths=+q.get('ending')||37; S.lives=3; startEnding(); }
-  window.__neko={S,input,R,R3,INK,LANES,useLook,END,startStage,startEnding,gov};
+  window.__neko={S,input,R,R3,INK,useLook,END,startStage,startEnding,gov};
   requestAnimationFrame(loop);
 })();
 })();
